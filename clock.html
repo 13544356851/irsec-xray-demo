@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>打卡管理 · 单位管理舱</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title"></div>
+
+      <div class="cols-2">
+        <div class="card card-pad">
+          <div class="row between mb8"><h3>今日部门打卡</h3><span class="tag tag-blue">10-07 白班</span></div>
+          <div class="row between center">
+            <div>
+              <div style="font-size:34px;font-weight:900">48<span class="small muted"> / 52 人</span></div>
+              <div class="small muted">已打卡 48 · 请假 1 · 未打卡 3</div>
+              <div class="row wrap mt16" style="gap:8px">
+                <button class="btn btn-sm btn-primary" id="btnRemindCfg">提醒设置</button>
+                <button class="btn btn-sm btn-outline" id="btnExportClock">导出考勤</button>
+              </div>
+              <div class="small muted mt8" id="remindTip"></div>
+            </div>
+            <canvas id="clockRing" style="width:150px;height:150px"></canvas>
+          </div>
+        </div>
+        <div class="card card-pad">
+          <h3 class="mb16">本月打卡日历</h3>
+          <div class="cal" id="cal"></div>
+          <div class="legend mt16" style="color:var(--ink-500)">
+            <span><i style="background:rgba(34,197,94,.5)"></i>全勤</span>
+            <span><i style="background:rgba(245,158,11,.6)"></i>请假</span>
+            <span><i style="background:rgba(239,68,68,.5)"></i>缺卡</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mt16">
+        <div class="card-head">
+          <h3>打卡范围与明细</h3>
+          <div class="row" style="gap:8px">
+            <input class="inp" style="width:170px" id="cKey" placeholder="搜索姓名 / 部门">
+            <button class="btn btn-sm btn-outline" id="btnBatchRange">批量设置部门范围</button>
+          </div>
+        </div>
+        <div class="st-scroll">
+          <table class="tb" style="min-width:1080px">
+            <thead><tr>
+              <th>姓名</th><th>部门</th><th>打卡范围</th><th>打卡方式</th>
+              <th>打卡时间</th><th>学时计入</th><th>状态</th><th style="text-align:right">操作</th>
+            </tr></thead>
+            <tbody id="clockTbody"></tbody>
+          </table>
+          <div class="pager" id="clockPager"></div>
+        </div>
+        <div class="card-pad small muted" id="rangeTip"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'clock', title: '打卡管理', });
+
+/* 写操作只属于有 org.manage 的角色；只读角色进来只看数据 */
+const CAN_MANAGE = App.can('org.manage');
+
+const esc = App.esc || (s => String(s == null ? '' : s)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+
+/* ---------- 打卡记录（演示数据） ---------- */
+const ROWS = [
+  { n: '李慕辰', p: '旅检一大队', w: '小程序定位', t: '07:52', h: '2.0 h', s: '正常', c: 'tag-green' },
+  { n: '周敏', p: '旅检一大队', w: '人脸识别', t: '07:58', h: '2.0 h', s: '迟到', c: 'tag-amber' },
+  { n: '王海涛', p: '货检中队', w: '未打卡', t: '—', h: '0 h', s: '缺卡', c: 'tag-red' },
+  { n: '张若涵', p: '旅检二大队', w: '小程序定位', t: '07:41', h: '2.0 h', s: '正常', c: 'tag-green' }
+];
+
+/* ---------- 打卡范围 ----------
+   参考飞书 / 钉钉的考勤地点：一个人绑一个地点 + 有效半径，超出半径打卡记为「范围外」。
+   部门先给一套默认值，个人可单独覆盖；存在 localStorage，刷新后仍在 */
+const K_RANGE = 'demo_clock_range_v1';
+const PLACES = [
+  '首都机场 T3 旅检通道', '首都机场 T3 货检区', '首都机场 T2 旅检通道',
+  '首都机场安检站办公楼', '大兴机场安检站', '外勤（不限制地点）'
+];
+const RADII = ['100', '200', '300', '500', '1000'];
+const MODES = ['GPS 定位', '指定 Wi-Fi', '考勤机', '人脸识别'];
+const OUTS = ['不允许', '允许'];
+
+/* 部门默认范围：没有单独设置的人走这一套 */
+const DEPT_DEFAULT = {
+  '旅检一大队': { place: '首都机场 T3 旅检通道', addr: 'T3 航站楼 2 层 A 区 12–18 号通道', radius: '200', mode: 'GPS 定位', out: '不允许', note: '' },
+  '旅检二大队': { place: '首都机场 T3 旅检通道', addr: 'T3 航站楼 2 层 B 区 01–06 号通道', radius: '200', mode: 'GPS 定位', out: '不允许', note: '' },
+  '货检中队':   { place: '首都机场 T3 货检区', addr: 'T3 货运区 1 号库安检口', radius: '300', mode: 'GPS 定位', out: '允许', note: '夜间值守可在库区内任意点打卡' }
+};
+
+function loadRange() {
+  try { return JSON.parse(localStorage.getItem(K_RANGE) || '{}'); } catch (e) { return {}; }
+}
+function saveRange(o) {
+  try { localStorage.setItem(K_RANGE, JSON.stringify(o)); } catch (e) {}
+}
+let custom = loadRange();
+
+/* 某人当前生效的范围 + 是否继承部门默认 */
+function rangeOf(row) {
+  if (custom[row.n]) return { r: custom[row.n], own: true };
+  if (DEPT_DEFAULT[row.p]) return { r: DEPT_DEFAULT[row.p], own: false };
+  return { r: null, own: false };
+}
+
+/* ---------- 未打卡自动提醒 ----------
+   原来是个「一键提醒」按钮，得有人每天记得点。改成配一次时间：
+   到点后自动向当天尚未打卡的人推送一次，只配一次长期有效 */
+const K_REMIND = 'demo_clock_remind_v1';
+const REMIND_TIMES = ['07:30', '08:00', '08:30', '09:00', '10:00', '13:30', '18:00'];
+const REMIND_WAYS = ['系统消息', 'OA 待办', '短信'];
+const DEF_REMIND = { on: true, time: '08:30', way: '系统消息' };
+function loadRemind() {
+  try { return Object.assign({}, DEF_REMIND, JSON.parse(localStorage.getItem(K_REMIND) || '{}')); }
+  catch (e) { return Object.assign({}, DEF_REMIND); }
+}
+function saveRemind(o) { try { localStorage.setItem(K_REMIND, JSON.stringify(o)); } catch (e) {} }
+let remind = loadRemind();
+
+const toMin = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || '')); return m ? (+m[1]) * 60 + (+m[2]) : -1; };
+function notYet() {
+  const miss = ROWS.filter(x => x.s === '缺卡' || x.t === '—').length;
+  return miss || DB.org.clockIn.miss;
+}
+function renderRemind() {
+  const now = new Date();
+  const passed = remind.on && toMin(remind.time) <= now.getHours() * 60 + now.getMinutes();
+  document.getElementById('remindTip').textContent = remind.on
+    ? `每日 ${remind.time} 通过${remind.way}自动提醒未打卡人员（今天 ${notYet()} 人）`
+      + (passed ? '，今日提醒已发送。' : '。')
+    : '自动提醒已关闭，需人工核对未打卡人员。';
+}
+function openRemind() {
+  App.sheet({
+    title: '打卡提醒设置', center: true, width: 600,
+    sections: [
+      { t: 'form', title: '定时任务', layout: 'grid', submit: false, fields: [
+        { k: 'on', label: '是否开启', type: 'select', options: ['开启', '关闭'], value: remind.on ? '开启' : '关闭' },
+        { k: 'time', label: '每日执行时间', type: 'select', options: REMIND_TIMES, value: remind.time },
+        { k: 'way', label: '提醒方式', type: 'select', options: REMIND_WAYS, value: remind.way }
+      ] },
+      { t: 'html', html: '<div class="small muted">到点自动向当天尚未打卡的人员推送一次提醒，'
+        + '配置保存在本机，长期有效，不需要每天手动点。</div>' }
+    ],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存', cls: 'btn-primary', on: a => {
+        const get = k => { const el = a.el.querySelector('[name="' + k + '"]'); return el ? String(el.value || '').trim() : ''; };
+        const time = REMIND_TIMES.indexOf(get('time')) >= 0 ? get('time') : DEF_REMIND.time;
+        remind = { on: get('on') === '开启', time: time, way: get('way') || REMIND_WAYS[0] };
+        saveRemind(remind);
+        a.close(); renderRemind();
+        App.toast(remind.on ? `已保存：每日 ${remind.time} 自动提醒未打卡人员` : '已关闭自动提醒');
+      } }
+    ]
+  });
+}
+
+let cKey = '';
+
+const ckPage = { page: 1, size: 10 };
+
+function renderTable() {
+  const q = cKey.trim();
+  const src = ROWS.filter(x => !q || x.n.indexOf(q) >= 0 || x.p.indexOf(q) >= 0);
+  const list = App.pageSlice(src, ckPage);
+
+  document.getElementById('clockTbody').innerHTML = list.length ? list.map(x => {
+    const inf = rangeOf(x);
+    const cell = inf.r
+      ? `<div class="small">${esc(inf.r.place)} <span class="muted">· ${esc(inf.r.radius)} m</span></div>`
+        + `<div class="small muted">${esc(inf.r.addr || '')}${inf.own ? ' · 单独设置' : ' · 部门默认'}</div>`
+      : '<span class="tag tag-gray">未设置</span>';
+    return `<tr>
+      <td class="strong">${esc(x.n)}</td>
+      <td>${esc(x.p)}</td>
+      <td>${cell}</td>
+      <td class="small">${esc(x.w)}${inf.r ? '<span class="muted"> · ' + esc(inf.r.mode) + '</span>' : ''}</td>
+      <td>${esc(x.t)}</td><td>${esc(x.h)}</td>
+      <td><span class="tag ${x.c}">${esc(x.s)}</span></td>
+      <td style="text-align:right">${CAN_MANAGE
+        ? `<button class="btn btn-sm btn-outline" data-range="${esc(x.n)}">设置范围</button>`
+        : ''}</td></tr>`;
+  }).join('')
+    : '<tr><td colspan="8"><div class="small muted" style="padding:24px 0;text-align:center">没有匹配的人员</div></td></tr>';
+
+  const miss = ROWS.filter(x => !rangeOf(x).r).length;
+  document.getElementById('rangeTip').textContent = miss
+    ? `有 ${miss} 人未设置打卡范围，无法在岗打卡；可单独设置或按部门批量下发。`
+    : '全部人员已配置打卡范围；超出半径的打卡会记为「范围外」并进入异常列表。';
+
+  document.querySelectorAll('[data-range]').forEach(b =>
+    b.addEventListener('click', () => openRange(b.dataset.range)));
+  App.pageBar('clockPager', ckPage, src.length, renderTable);
+}
+
+/* 设置弹窗：单人 / 批量共用 */
+function rangeFormFields(row) {
+  const inf = row ? rangeOf(row) : null;
+  const d = (inf && inf.r) || {};
+  return [
+    { k: 'place', label: '打卡地点', type: 'select', options: PLACES, value: d.place || PLACES[0] },
+    { k: 'radius', label: '有效半径', type: 'select', options: RADII.map(v => v + ' 米'), value: (d.radius || '200') + ' 米' },
+    { k: 'addr', label: '详细地址', wide: true, value: d.addr || '', ph: '如：T3 航站楼 2 层 A 区 12–18 号通道' },
+    { k: 'mode', label: '打卡方式', type: 'select', options: MODES, value: d.mode || MODES[0] },
+    { k: 'out', label: '外勤打卡', type: 'select', options: OUTS, value: d.out || OUTS[0] },
+    { k: 'note', label: '备注', wide: true, value: d.note || '', ph: '如：夜间值守可在库区内任意点打卡' }
+  ];
+}
+
+function openRange(name) {
+  const row = ROWS.filter(x => x.n === name)[0];
+  if (!row) return;
+  const inf = rangeOf(row);
+  App.sheet({
+    title: '设置打卡范围 · ' + name, center: true, width: 660,
+    sections: [
+      { t: 'kv', title: '', items: [['人员', name], ['部门', row.p], ['当前', inf.r ? (inf.own ? '单独设置' : '继承部门默认') : '未设置']] },
+      { t: 'form', title: '考勤地点', layout: 'grid', submit: false, fields: rangeFormFields(row) }
+    ],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存', cls: 'btn-primary', on: a => {
+        const get = k => { const el = a.el.querySelector('[name="' + k + '"]'); return el ? String(el.value || '').trim() : ''; };
+        custom[name] = {
+          place: get('place') || PLACES[0],
+          addr: get('addr'),
+          radius: get('radius').replace(' 米', '') || '200',
+          mode: get('mode'),
+          out: get('out'),
+          note: get('note')
+        };
+        saveRange(custom);
+        a.close(); renderTable();
+        App.toast('已设置 ' + name + ' 的打卡范围');
+      } }
+    ]
+  });
+}
+
+/* 批量：按部门一次下发，覆盖该部门所有人的个人设置 */
+function openBatch() {
+  const depts = ROWS.map(x => x.p).filter((v, i, a) => a.indexOf(v) === i);
+  App.sheet({
+    title: '批量设置部门范围', center: true, width: 660,
+    sections: [
+      { t: 'html', html: '<div class="small muted" style="margin-bottom:12px">选择部门后统一下发，该部门已单独设置过的人会被覆盖。</div>' },
+      { t: 'form', title: '考勤规则', layout: 'grid', submit: false, fields: [
+        { k: 'dept', label: '适用部门', type: 'select', options: depts, value: depts[0] }
+      ].concat([{ k: 'place', label: '打卡地点', type: 'select', options: PLACES, value: PLACES[0] },
+        { k: 'radius', label: '有效半径', type: 'select', options: RADII.map(v => v + ' 米'), value: '200 米' },
+        { k: 'addr', label: '详细地址', wide: true, ph: '如：T3 航站楼 2 层 A 区 12–18 号通道' },
+        { k: 'mode', label: '打卡方式', type: 'select', options: MODES, value: MODES[0] },
+        { k: 'out', label: '外勤打卡', type: 'select', options: OUTS, value: OUTS[0] }]) }
+    ],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '应用到部门', cls: 'btn-primary', on: a => {
+        const get = k => { const el = a.el.querySelector('[name="' + k + '"]'); return el ? String(el.value || '').trim() : ''; };
+        const dept = get('dept');
+        const rule = {
+          place: get('place') || PLACES[0],
+          addr: get('addr'),
+          radius: get('radius').replace(' 米', '') || '200',
+          mode: get('mode'),
+          out: get('out'),
+          note: ''
+        };
+        const targets = ROWS.filter(x => x.p === dept);
+        targets.forEach(x => { custom[x.n] = Object.assign({}, rule); });
+        saveRange(custom);
+        a.close(); renderTable();
+        App.toast(`已为「${dept}」${targets.length} 人统一下发打卡范围`);
+      } }
+    ]
+  });
+}
+
+if (!CAN_MANAGE) {
+  document.querySelectorAll('[data-act="confirm"]').forEach(el => el.classList.add('hide'));
+  const exp = document.getElementById('btnExportClock');
+  if (exp) exp.classList.add('hide');
+  ['btnBatchRange', 'btnRemindCfg'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hide');
+  });
+}
+
+document.getElementById('cKey').addEventListener('input', e => {
+  cKey = e.target.value; renderTable();
+});
+document.getElementById('btnBatchRange').addEventListener('click', openBatch);
+document.getElementById('btnRemindCfg').addEventListener('click', openRemind);
+
+renderRemind();
+renderTable();
+
+/* 打卡日历 */
+const days = ['一', '二', '三', '四', '五', '六', '日'];
+let calHtml = days.map(d => `<div class="head">${d}</div>`).join('');
+for (let i = 1; i <= 30; i++) {
+  let cls = 'ok';
+  if ([9, 17].includes(i)) cls = 'leave';
+  if ([12, 21, 26].includes(i)) cls = 'miss';
+  calHtml += `<div class="${cls}">${i}</div>`;
+}
+document.getElementById('cal').innerHTML = calHtml;
+
+App.chart.ring(document.getElementById('clockRing'), [
+  { v: DB.org.clockIn.done, c: '#22c55e' }, { v: DB.org.clockIn.leave, c: '#f59e0b' }, { v: DB.org.clockIn.miss, c: '#ef4444' }
+]);
+
+/* 导出：把打卡范围一起带上，方便核对「谁在哪个范围内打卡」 */
+document.getElementById('btnExportClock').addEventListener('click', () => {
+  const head = ['姓名', '部门', '打卡地点', '有效半径(米)', '打卡方式', '打卡时间', '学时', '状态'];
+  const rows = ROWS.map(x => {
+    const inf = rangeOf(x);
+    return [x.n, x.p, inf.r ? inf.r.place : '未设置', inf.r ? inf.r.radius : '',
+      inf.r ? inf.r.mode : x.w, x.t, x.h, x.s];
+  });
+  App.download('本月考勤明细.csv', [
+    ['单位', DB.org.name], ['应打卡', DB.org.clockIn.total], ['已打卡', DB.org.clockIn.done],
+    ['请假', DB.org.clockIn.leave], ['未打卡', DB.org.clockIn.miss], ['出勤率', DB.org.clockIn.rate + '%'],
+    []
+  ].concat([head]).concat(rows));
+});
+</script>
+</body>
+</html>

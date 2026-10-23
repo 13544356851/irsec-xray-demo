@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>个人中心 · 账号与档案</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  /* 内容区不再限宽，随主区域铺满，与页签右端对齐 */
+  .ar-wrap { max-width: none; }
+  /* 档案头：头像 + 姓名 + 关键标签 */
+  .ar-head { display: flex; gap: 18px; align-items: center; padding: 18px 20px;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+  .ar-avatar { width: 64px; height: 64px; border-radius: 50%; flex: 0 0 auto; display: grid; place-items: center;
+    font-size: 22px; font-weight: 800; color: #fff; background: linear-gradient(135deg, #38bdf8, #0f2b5b); }
+  .ar-name { font-size: 20px; font-weight: 800; color: var(--ink-900); }
+  .ar-sub { margin-top: 4px; font-size: 13px; color: var(--ink-500); }
+  .ar-tags { margin-top: 9px; display: flex; gap: 8px; flex-wrap: wrap; }
+  /* 个人信息字段网 */
+  .ar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 20px; }
+  .ar-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .ar-f > label { font-size: 12px; color: var(--ink-300); }
+  .ar-f > b { font-size: 13px; font-weight: 600; color: var(--ink-900); word-break: break-all; }
+  /* 由身份证号 / 证书模块 / 放权模块自动带出的字段，视觉上弱一档并标出来源 */
+  .ar-f.auto > b { color: var(--ink-500); font-weight: 500; }
+  .ar-f.auto > label::after { content: '自动带出'; margin-left: 6px; font-size: 11px; color: var(--cyan); }
+  /* 证书 / 荣誉 / 简历这类可多条的记录 */
+  .ar-item { display: flex; gap: 14px; padding: 11px 0; border-top: 1px dashed var(--line); }
+  .ar-item:first-child { border-top: 0; }
+  .ar-item-d { width: 104px; flex: 0 0 auto; font-size: 12px; color: var(--ink-300); }
+  .ar-item-b { font-size: 13px; color: var(--ink-900); }
+  .ar-sec-title { margin: 20px 0 10px; font-size: 14px; font-weight: 700; color: var(--ink-900);
+    display: flex; align-items: center; gap: 8px; }
+  .ar-sec-title::before { content: ''; width: 3px; height: 14px; border-radius: 2px; background: var(--cyan); }
+  .ar-tb { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .ar-tb th, .ar-tb td { padding: 9px 10px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .ar-tb th { color: var(--ink-300); font-weight: 500; }
+  .ar-tb td { color: var(--ink-700); }
+  .ar-tb tr:last-child td { border-bottom: 0; }
+  .ar-tb .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .ar-scroll { overflow-x: auto; }
+  .ar-empty { padding: 30px 16px; text-align: center; color: var(--ink-300); font-size: 13px; }
+  @media (max-width: 760px) { .ar-grid { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title"></div>
+
+      <!-- 页签与操作区同一行：页签靠左，人员选择 / 导出 PDF 靠右 -->
+      <div class="row between mb8" style="gap:12px;align-items:center;flex-wrap:wrap">
+        <div class="tabs" data-tabs="arch" style="flex:1;min-width:0">
+          <button class="active" data-key="info">个人信息</button>
+          <button data-key="skill">职业技能等级情况</button>
+          <button data-key="release">岗位放权（放单）时间</button>
+          <button data-key="train">培训信息</button>
+          <button data-key="account">账号与安全</button>
+        </div>
+        <!-- 操作区整体略微上移，避免按钮底边压在页签的下边框上 -->
+        <div class="row" id="pickBar" style="gap:10px;flex-wrap:wrap;position:relative;top:-10px">
+          <select id="pickWho" class="inp" style="min-width:170px"></select>
+          <input id="pickKey" class="inp" placeholder="按姓名 / 部门搜索" style="min-width:150px">
+          <button class="btn btn-sm btn-outline" id="btnEditInfo">编辑</button>
+          <button class="btn btn-sm btn-primary" id="btnPdf">导出 PDF</button>
+        </div>
+      </div>
+
+      <div class="ar-wrap" data-pane="arch" data-key="info" id="paneInfo"></div>
+      <div class="ar-wrap hide" data-pane="arch" data-key="skill" id="paneSkill"></div>
+      <div class="ar-wrap hide" data-pane="arch" data-key="release" id="paneRel"></div>
+      <div class="ar-wrap hide" data-pane="arch" data-key="train" id="paneTrain"></div>
+      <div class="ar-wrap hide" data-pane="arch" data-key="account" id="paneAccount"></div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script>
+/* 「个人中心」：版面与学员端档案页完全一致，数据固定为登录者本人，
+   不带人员切换与辖内查询——那些属「员工培训档案」的管理功能 */
+App.mount({
+  active: 'profile',
+  title: '个人中心',
+  aiOpt: {
+    welcome: '我可以帮你核对个人资料与绑定状态，也能规划下一阶段的持证路径。',
+    suggestions: ['我的学时还差多少？', '下一步该考什么证？']
+  }
+});
+
+/* 个人中心固定展示登录者本人档案：从 staffAll() 里按姓名取自己那一条。
+   辖内查询与人员切换属「员工培训档案」，这里不做 */
+const meName = (DB.me || {}).name || '李慕辰';
+const allStaff = LMS.staffAll();
+const list = allStaff.filter(s => s.name === meName);
+let cur = list[0] || null;
+
+const esc = App.esc || (s => String(s == null ? '' : s)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+const dash = v => (v === '' || v == null ? '—' : esc(v));
+
+/* ---------- 个人信息自助维护 ----------
+   学员能自行维护的仅限联系方式类信息：联系电话 / 家庭住址 / 婚否。
+   其余字段不在自助范围内——姓名、证件派生项（性别·出生日期·年龄）、身份证号、
+   民族籍贯与政治面貌属户籍或党组织管理；学历与入职信息需人事佐证；
+   岗位、组织、资质等级由业务与系统决定。改动存 localStorage，刷新与跨页面保留。 */
+const INFO_EDIT_KEY = 'demo_staff_info_edit';
+function loadInfoEdit() {
+  try { return JSON.parse(localStorage.getItem(INFO_EDIT_KEY) || '{}'); } catch (e) { return {}; }
+}
+function saveInfoEdit(m) {
+  try { localStorage.setItem(INFO_EDIT_KEY, JSON.stringify(m)); } catch (e) { }
+}
+/* 把自助维护过的改动合并回人员对象 */
+(function applyInfoEdit() {
+  const ed = loadInfoEdit();
+  list.forEach(function (s) { if (ed[s.id]) Object.assign(s, ed[s.id]); });
+})();
+
+/* ---------- 人员切换 ---------- */
+/* 个人中心固定看本人：人员下拉与姓名搜索直接隐藏（辖内查询属「员工培训档案」） */
+const who = document.getElementById('pickWho');
+const keyBox = document.getElementById('pickKey');
+if (who) who.style.display = 'none';
+if (keyBox) keyBox.style.display = 'none';
+
+function renderPick() {
+  const kw = (keyBox.value || '').trim();
+  const rows = list.filter(s => !kw || s.name.indexOf(kw) >= 0 || s.dept.indexOf(kw) >= 0 || s.unit.indexOf(kw) >= 0);
+  who.innerHTML = rows.map(s => `<option value="${esc(s.id)}"${cur && s.id === cur.id ? ' selected' : ''}>${esc(s.name)} · ${esc(s.dept)} ${esc(s.group)}</option>`).join('')
+    || '<option value="">无匹配人员</option>';
+  if (rows.length && !rows.some(s => cur && s.id === cur.id)) { cur = rows[0]; render(); }
+}
+
+/* ---------- 档案头 ---------- */
+function relState(s) {
+  const rec = LMS.relOf(s.id);
+  return rec ? LMS.relStatus(rec) : { t: '待放权', c: 'tag-blue' };
+}
+function headHtml(s) {
+  const st = relState(s);
+  const lv = LMS.topLevel(s.id);
+  return `<div class="ar-head">
+    <div class="ar-avatar">${esc((s.name || '').slice(-2))}</div>
+    <div style="min-width:0;flex:1">
+      <div class="ar-name">${esc(s.name)} <span class="small muted" style="font-weight:400">${esc(s.title || '')}</span></div>
+      <div class="ar-sub">${esc(s.unit)} / ${esc(s.dept)} / ${esc(s.section)} / ${esc(s.group)}</div>
+      <div class="ar-tags">
+        <span class="tag ${s.post === '安检岗' ? 'tag-green' : 'tag-gray'}">${esc(s.post || '—')}</span>
+        <span class="tag tag-blue">${esc(lv)}</span>
+        <span class="tag ${st.c}">放权状态：${esc(st.t)}</span>
+        <span class="tag tag-purple">安检工龄 ${LMS.seniorityOf(s)} 年</span>
+        <span class="tag ${s.dgCate ? 'tag-green' : 'tag-gray'}">危险品资质 ${s.dgCate || '无'}</span>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* ---------- 1. 个人信息 ----------
+   文档口径：性别 / 年龄 / 出生日期 由身份证号派生，安检工龄按安检岗上岗时间每年 +1，
+   职鉴等级与是否开机分别取自证书管理与放权管理模块——这些都不在录入范围，标「自动带出」 */
+function field(label, val, auto) {
+  return `<div class="ar-f${auto ? ' auto' : ''}"><label>${esc(label)}</label><b>${dash(val)}</b></div>`;
+}
+function paneInfo(s) {
+  const rec = LMS.relOf(s.id) || { posts: [] };
+  const xray = rec.posts.some(p => p.post === '开机');
+  return headHtml(s) + `<div class="card card-pad mt8">
+    <div class="ar-sec-title">基本信息</div>
+    <div class="ar-grid">
+      ${field('姓名', s.name)}
+      ${field('性别', LMS.sexOf(s.idNo), 1)}
+      ${field('出生日期', LMS.birthOf(s.idNo), 1)}
+      ${field('年龄', LMS.ageOf(s.idNo) + ' 岁', 1)}
+      ${field('民族', s.nation)}
+      ${field('籍贯', s.origin)}
+      ${field('政治面貌', s.politics)}
+      ${field('入党 / 入团时间', s.joinDate)}
+      ${field('婚否', s.married)}
+      ${field('身份证号', s.idNo)}
+      ${field('联系电话', s.phone)}
+      ${field('家庭住址', s.address)}
+    </div>
+    <div class="ar-sec-title">学历与入职</div>
+    <div class="ar-grid">
+      ${field('文化程度', s.edu)}
+      ${field('毕业学校', s.school)}
+      ${field('专业', s.major)}
+      ${field('入职时间', s.hire)}
+      ${field('安检上岗时间', s.secHire)}
+      ${field('安检从业工龄', LMS.seniorityOf(s) + ' 年', 1)}
+    </div>
+    <div class="ar-sec-title">岗位与组织</div>
+    <div class="ar-grid">
+      ${field('岗位', s.post)}
+      ${field('现任职务', s.title)}
+      ${field('单位', s.unit)}
+      ${field('所在部门', s.dept)}
+      ${field('科室', s.section)}
+      ${field('分队', s.team)}
+      ${field('班组', s.group)}
+      ${field('是否开机放权', xray ? '是' : '否', 1)}
+      ${field('危险品资质类别', s.dgCate)}
+      ${field('安全职鉴等级', LMS.topLevel(s.id), 1)}
+    </div>
+    <div class="ar-sec-title">所获证书或荣誉</div>
+    ${(s.honors || []).length ? s.honors.map(h => `<div class="ar-item">
+      <div class="ar-item-d">${esc(h.d)}</div>
+      <div class="ar-item-b">${esc(h.n)}<span class="small muted"> · 证明人 ${esc(h.by || '—')}</span></div>
+    </div>`).join('') : '<div class="ar-empty">暂无记录</div>'}
+    <div class="ar-sec-title">工作简历</div>
+    ${(s.resume || []).length ? s.resume.map(r => `<div class="ar-item">
+      <div class="ar-item-d">${esc(r.d)}</div>
+      <div class="ar-item-b">${esc(r.unit)} · ${esc(r.post)}<span class="small muted"> · 证明人 ${esc(r.by || '—')}</span></div>
+    </div>`).join('') : '<div class="ar-empty">暂无记录</div>'}
+  </div>`;
+}
+
+/* ---------- 2. 职业技能等级情况 ----------
+   全部取自证书管理模块；复训 / 复审 与 危险品这两个结论取的是本人最近一次对应培训班的考核结果 */
+function lastResult(staffId, kw) {
+  const rows = LMS.trainLogs(staffId)
+    .filter(x => (LMS.scopeName(x.scopeId) || '').indexOf(kw) >= 0)
+    .sort((a, b) => (String(b.to) > String(a.to) ? 1 : -1));
+  return rows[0] || null;
+}
+function certRows(kind, staffId) {
+  return LMS.certAll().filter(c => c.staffId === staffId && c.kind === kind);
+}
+function paneSkill(s) {
+  const zw = certRows('职鉴证书', s.id), dg = certRows('危险品证书', s.id);
+  const rv = lastResult(s.id, '复审'), dgr = lastResult(s.id, '危险品');
+  return `<div class="card card-pad mt8">
+    <div class="ar-sec-title">等级结论</div>
+    <div class="ar-grid">
+      ${field('当前最高等级', LMS.topLevel(s.id), 1)}
+      ${field('复训 / 复审情况', rv ? rv.result : '无', 1)}
+      ${field('危险品运输合格证', dgr ? dgr.result : '无', 1)}
+    </div>
+    <div class="ar-sec-title">职鉴证书（取自证书管理模块）</div>
+    ${zw.length ? `<div class="ar-scroll"><table class="ar-tb">
+      <tr><th>等级</th><th>证书编号</th><th>发证日期</th><th>取证时间</th><th>理论</th><th>操作</th><th>评定</th><th>最近复审时间</th></tr>
+      ${zw.map(c => `<tr>
+        <td>${esc(c.level)}</td><td class="mono">${esc(c.no)}</td><td>${esc(c.issue)}</td><td>${dash(c.take)}</td>
+        <td>${dash(c.theory)}</td><td>${dash(c.op)}</td><td>${dash(c.judge)}</td><td>${dash(c.review)}</td>
+      </tr>`).join('')}
+    </table></div>` : '<div class="ar-empty">暂无职鉴证书记录</div>'}
+    <div class="ar-sec-title">危险品证书（取自证书管理模块）</div>
+    ${dg.length ? `<div class="ar-scroll"><table class="ar-tb">
+      <tr><th>类别</th><th>证书编号</th><th>培训项目</th><th>培训地点</th><th>教材</th><th>教师</th><th>发证日期</th><th>取证时间</th><th>复审时间</th><th>结论</th></tr>
+      ${dg.map(c => `<tr>
+        <td>${esc(c.level)}</td><td class="mono">${esc(c.no)}</td><td>${esc(c.project)}</td><td>${esc(c.place)}</td>
+        <td>${esc(c.book)}</td><td>${esc(c.teacher)}</td><td>${esc(c.issue)}</td><td>${dash(c.take)}</td>
+        <td>${dash(c.review)}</td><td>${esc(c.result)}</td>
+      </tr>`).join('')}
+    </table></div>` : '<div class="ar-empty">暂无危险品证书记录</div>'}
+  </div>`;
+}
+
+/* ---------- 3. 岗位放权（放单）时间 ----------
+   只显示当前最新记录；停岗记录按文档登记起止、岗位与原因 */
+function paneRel(s) {
+  const rec = LMS.relOf(s.id);
+  if (!rec) return '<div class="card card-pad mt8"><div class="ar-empty">暂无放权记录</div></div>';
+  const st = LMS.relStatus(rec);
+  const posts = (rec.posts || []).slice().sort((a, b) => (String(a.time) > String(b.time) ? 1 : -1));
+  const stops = rec.stops || [];
+  return `<div class="card card-pad mt8">
+    <div class="ar-sec-title">放权概况</div>
+    <div class="ar-grid">
+      ${field('放权状态', st.t)}
+      ${field('放权时间 / 停岗', LMS.relSummary(rec))}
+      ${field('停岗次数', stops.length + ' 次')}
+    </div>
+    <div class="ar-sec-title">放权岗位</div>
+    ${posts.length ? `<div class="ar-scroll"><table class="ar-tb">
+      <tr><th>序号</th><th>岗位</th><th>放权时间</th><th>当前状态</th></tr>
+      ${posts.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p.post)}</td><td>${esc(p.time)}</td>
+        <td><span class="tag ${stops.filter(x => x.post === p.post && !x.to).length ? 'tag-gray' : 'tag-green'}">${
+          stops.filter(x => x.post === p.post && !x.to).length ? '停岗中' : '放权'}</span></td></tr>`).join('')}
+    </table></div>` : '<div class="ar-empty">尚未开岗放权（待放权）</div>'}
+    <div class="ar-sec-title">停岗记录</div>
+    ${stops.length ? `<div class="ar-scroll"><table class="ar-tb">
+      <tr><th>序号</th><th>停岗时间</th><th>停岗岗位</th><th>停岗原因</th></tr>
+      ${stops.map((x, i) => `<tr><td>${i + 1}</td><td>${esc(x.from)} — ${dash(x.to)}</td>
+        <td>${esc(x.post)}</td><td>${esc(x.reason)}</td></tr>`).join('')}
+    </table></div>` : '<div class="ar-empty">无停岗记录</div>'}
+  </div>`;
+}
+
+/* ---------- 4. 培训信息（培训与补训） ----------
+   文档：在培训班规定时间内完成学习考核的进培训记录；缺训后申请补训的进补训记录 */
+function trainTable(rows, s) {
+  if (!rows.length) return '<div class="ar-empty">暂无记录</div>';
+  return `<div class="ar-scroll"><table class="ar-tb">
+    <tr><th>序号</th><th>培训日期</th><th>培训班</th><th>培训课程</th><th>培训内容</th><th>教员</th><th>课时</th>
+      <th>适用范围</th><th>理论</th><th>图像</th><th>验证</th><th>手检</th><th>开包</th><th>实操合计</th><th>考核结论</th></tr>
+    ${rows.map((r, i) => {
+      const op = LMS.opTotal(LMS.topLevel(s.id), r);
+      return `<tr><td>${i + 1}</td><td>${esc(r.from)} — ${esc(r.to)}</td><td>${esc(r.cls)}</td><td>${esc(r.course)}</td>
+        <td>${esc(r.content)}</td><td>${esc(r.teacher)}</td><td>${esc(r.hours)}</td>
+        <td>${esc(LMS.scopeName(r.scopeId) || '—')}</td>
+        <td>${dash(r.theory)}</td><td>${dash(r.image)}</td><td>${dash(r.verify)}</td><td>${dash(r.body)}</td><td>${dash(r.bag)}</td>
+        <td class="strong">${op == null ? '—' : op}</td>
+        <td><span class="tag ${r.result === '合格' ? 'tag-green' : 'tag-red'}">${esc(r.result)}</span></td></tr>`;
+    }).join('')}
+  </table></div>`;
+}
+function paneTrain(s) {
+  const all = LMS.trainLogs(s.id);
+  const tr = all.filter(x => x.kind === '培训记录');
+  const mk = all.filter(x => x.kind === '补训记录');
+  return `<div class="card card-pad mt8">
+    <div class="ar-sec-title">培训记录</div>
+    ${trainTable(tr, s)}
+    <div class="ar-sec-title">补训记录</div>
+    ${trainTable(mk, s)}
+  </div>`;
+}
+
+/* ---------- 「编辑」按钮：仅在「个人信息」页签出现 ---------- */
+function syncEditBtn() {
+  const b = document.getElementById('btnEditInfo');
+  if (!b) return;
+  const tabs = document.querySelector('.tabs[data-tabs="arch"]');
+  const act = tabs ? tabs.querySelector('button.active') : null;
+  b.style.display = (act && act.dataset.key === 'info') ? '' : 'none';
+}
+(function bindTabs() {
+  const bs = document.querySelectorAll('.tabs[data-tabs="arch"] button');
+  for (let i = 0; i < bs.length; i++) {
+    bs[i].addEventListener('click', function () { setTimeout(syncEditBtn, 0); });
+  }
+  syncEditBtn();
+})();
+
+/* 编辑个人信息：只开放学员可自行维护的三个字段 */
+function openEditInfo() {
+  if (!cur) return;
+  const api = App.sheet({
+    title: '编辑个人信息', width: 560,
+    sections: [{
+      t: 'form', title: '可自行维护的信息', submit: false,
+      onSubmit: (v) => {
+        cur.phone = String(v.phone || '').trim();
+        cur.address = String(v.address || '').trim();
+        cur.married = v.married || cur.married || '未婚';
+        const ed = loadInfoEdit();
+        ed[cur.id] = { phone: cur.phone, address: cur.address, married: cur.married };
+        saveInfoEdit(ed);
+        render();
+        api.close();
+        App.toast('个人信息已更新');
+      },
+      fields: [
+        { k: 'phone', label: '联系电话', value: cur.phone || '', ph: '如：138-0000-0000' },
+        { k: 'address', label: '家庭住址', value: cur.address || '', wide: true },
+        { k: 'married', label: '婚否', type: 'select', options: ['未婚', '已婚', '离异'], value: cur.married || '未婚' }
+      ]
+    }],
+    actions: [
+      { text: '保存', cls: 'btn-primary', on: (a) => {
+        const f = a.el.querySelector('form[data-form]');
+        if (f) f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+      } },
+      { text: '取消', cls: 'btn-outline', on: (a) => a.close() }
+    ]
+  });
+}
+/* 「编辑」按角色分流：学员维护联系人方式，管理侧维护本人基本信息。
+   不能在上面再加 onclick —— addEventListener 与 onclick 是两套独立机制，会同时触发两个弹窗 */
+(function bindEdit() {
+  const b = document.getElementById('btnEditInfo');
+  if (b) b.addEventListener('click', function () {
+    if (App.getRole() === 'student') openEditInfo(); else openEditProfile();
+  });
+})();
+
+/* ---------- 5. 账号与安全（原「个人中心」功能并入）----------
+   原学员端「个人中心」入口已去掉，其资料维护与登录记录统一放在这里 */
+const POSTS = ['安检员', '班组长', '教员', '保卫管理员'];
+const GRADES = (DB.certTypes) || ['初级安检员', '高级安检员', '指挥员', '高级指挥员'];
+const POLITICS = ['中共党员', '中共预备党员', '共青团员', '群众', '民主党派'];
+const MARRIED = ['未婚', '已婚', '离异'];
+function pval(k) { const it = ((DB.profile || {}).base || []).filter(x => x.k === k)[0]; return it ? it.v : ''; }
+function pset(k, v) {
+  const it = ((DB.profile || {}).base || []).filter(x => x.k === k)[0];
+  if (it) it.v = v;
+  /* 管理侧的资料按角色存，避免和学员共用一份 */
+  if (!isStaffCard) {
+    try { localStorage.setItem(baseKey, JSON.stringify(DB.profile.base)); } catch (e) { }
+  }
+}
+function openEditProfile() {
+  /* select 的 options 必须能容纳当前值：管理侧的岗位（单位管理员 / 超级管理员）和
+     职业等级（一级安检技师 / 高级工程师）不在 POSTS / GRADES 里，
+     不补齐的话浏览器默认选中第一项，保存时会把值悄悄改成「安检员 / 初级安检员」 */
+  const optWith = function (list, cur) {
+    return (cur && list.indexOf(cur) < 0) ? [cur].concat(list) : list;
+  };
+  const KEYS = ['姓名', '身份证号', '民族', '籍贯', '政治面貌', '入党 / 入团时间', '婚否',
+    '家庭住址', '所属单位', '部门', '岗位', '职业等级', '入职日期', '联系电话', '邮箱'];
+  const p = {};
+  KEYS.forEach(function (k) { p[k] = pval(k); });
+  const idp = parseIDCard(p['身份证号']);
+
+  const api = App.sheet({
+    title: '编辑个人信息', width: 760, center: true,
+    sections: [{
+      t: 'form', title: '基本信息', submit: false, layout: 'grid',  /* 保存按钮放弹窗底部，与「取消」并排 */
+      onSubmit: function (v) {
+        pset('姓名', v.name); pset('身份证号', v.idNo);
+        pset('民族', v.nation); pset('籍贯', v.origin);
+        pset('政治面貌', v.politics); pset('入党 / 入团时间', v.joinDate);
+        pset('婚否', v.married); pset('家庭住址', v.address);
+        pset('所属单位', v.unit); pset('部门', v.dept);
+        pset('岗位', v.post); pset('职业等级', v.grade); pset('入职日期', v.hire);
+        pset('联系电话', v.tel); pset('邮箱', v.mail);
+        DB.me.name = v.name; DB.me.post = v.post; DB.me.grade = v.grade;
+        render();
+        api.close();
+        App.toast('个人信息已更新');
+      },
+      fields: [
+        { k: 'name', label: '姓名', value: p['姓名'] },
+        { k: 'sex', label: '性别', value: idp ? idp.sex : '' },
+        { k: 'birthDate', label: '出生日期', value: idp ? idp.birthDate : '' },
+        { k: 'age', label: '年龄', value: idp ? calcAge(idp.birthDate) : '' },
+        /* 派生说明只写一次，挂在身份证号上 —— 三个字段各写一遍会把网格行高撑乱 */
+        { k: 'idNo', label: '身份证号', wide: true, value: p['身份证号'], ph: '18 位',
+          hint: '性别 / 出生日期 / 年龄由身份证号自动带出，无需手填' },
+        { k: 'nation', label: '民族', value: p['民族'] },
+        { k: 'origin', label: '籍贯', value: p['籍贯'] },
+        { k: 'politics', label: '政治面貌', type: 'select', options: POLITICS, value: p['政治面貌'] },
+        { k: 'joinDate', label: '入党 / 入团时间', type: 'date', value: p['入党 / 入团时间'] },
+        { k: 'married', label: '婚否', type: 'select', options: MARRIED, value: p['婚否'] },
+        { k: 'address', label: '家庭住址', wide: true, value: p['家庭住址'] },
+        { k: 'unit', label: '所属单位', value: p['所属单位'] },
+        { k: 'dept', label: '部门', value: p['部门'] },
+        { k: 'post', label: '岗位', type: 'select', options: optWith(POSTS, p['岗位']), value: p['岗位'] },
+        { k: 'grade', label: '职业等级', type: 'select', options: optWith(GRADES, p['职业等级']), value: p['职业等级'] },
+        { k: 'hire', label: '入职日期', type: 'date', value: p['入职日期'] },
+        { k: 'tel', label: '联系电话', value: p['联系电话'] },
+        { k: 'mail', label: '邮箱', value: p['邮箱'] }
+      ]
+    }],
+    actions: [
+      { text: '保存', cls: 'btn-primary', on: (a) => {
+        const f = a.el.querySelector('form[data-form]');
+        if (f) f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+      } },
+      { text: '取消', cls: 'btn-outline', on: (a) => a.close() }
+    ]
+  });
+
+  /* 「入党 / 入团时间」有 7 个字，通用弹窗的标签位只有 82px 会折行，这里整体加宽 */
+  api.el.querySelectorAll('.form-grid > .fg > .lb').forEach(function (l) {
+    l.style.width = '104px';
+  });
+  /* 性别 / 出生日期 / 年龄是派生项，这里只展示不能手改 */
+  ['sex', 'birthDate', 'age'].forEach(function (k) {
+    const el = api.el.querySelector('[name="' + k + '"]');
+    if (el) { el.readOnly = true; el.style.color = 'var(--ink-500)'; }
+  });
+  /* 改身份证号时同步刷新这三项 */
+  const idEl = api.el.querySelector('[name="idNo"]');
+  if (idEl) {
+    idEl.addEventListener('input', function () {
+      const q = parseIDCard(idEl.value);
+      const put = function (k, v) {
+        const e = api.el.querySelector('[name="' + k + '"]');
+        if (e) e.value = v;
+      };
+      put('sex', q ? q.sex : '');
+      put('birthDate', q ? q.birthDate : '');
+      put('age', q ? calcAge(q.birthDate) : '');
+    });
+  }
+}
+function paneAccount(s) {
+  const rec = (DB.profile && DB.profile.loginRec) || [];
+  const rows = rec.map(r => `<tr><td class="small muted">${esc(r.d)}</td>
+    <td class="small">${esc(r.dev)}</td><td class="small">${esc(r.loc)}</td>
+    <td><span class="tag ${r.st === '成功' ? 'tag-green' : 'tag-red'}">${esc(r.st)}</span></td></tr>`).join('');
+  return `<div class="card card-pad mt8">
+    <div class="ar-sec-title">登录与安全记录</div>
+    <div class="ar-scroll"><table class="ar-tb">
+      <tr><th>时间</th><th>终端</th><th>地点</th><th>结果</th></tr>
+      ${rows || '<tr><td colspan="4" class="small muted">暂无记录</td></tr>'}
+    </table></div>
+  </div>`;
+}
+/* ---------- 角色分流 ----------
+   学员本人的「员工培训档案」包含职业技能等级、岗位放权、培训记录，那是安检员档案口径；
+   教员 / 单位管理员 / 超管是管理与运营侧账号，不适用这套档案，
+   这里换成「基本信息 + 账号与角色 + 登录记录」，页签也只留这两块 */
+const role = App.getRole();
+const isStaffCard = role === 'student';
+
+/* DB.profile.base 里是学员口径的资料（李慕辰 / 安检员 / 初级安检员），
+   管理侧换成各自的档案；改过的写 localStorage，刷新后仍保留。
+   性别 / 出生日期 / 年龄不入库，统一由身份证号派生，与员工档案的口径一致 */
+const ROLE_BASE = {
+  teacher: [
+    { k: '姓名', v: '陈砚秋' },
+    { k: '身份证号', v: '110101198510208422' },
+    { k: '民族', v: '汉族' }, { k: '籍贯', v: '江苏省苏州市' },
+    { k: '政治面貌', v: '中共党员' }, { k: '入党 / 入团时间', v: '2010-06-18' },
+    { k: '婚否', v: '已婚' }, { k: '家庭住址', v: '北京市朝阳区安立路 66 号院 3 号楼' },
+    { k: '所属单位', v: '智慧航安教研中心' },
+    { k: '部门', v: '教研组' }, { k: '岗位', v: '教员' },
+    { k: '职业等级', v: '高级教员' }, { k: '入职日期', v: '2015-03-01' },
+    { k: '联系电话', v: '139****2043' }, { k: '邮箱', v: 'chenyq****@irsec.cn' }
+  ],
+  org: [
+    { k: '姓名', v: '赵怀安' },
+    { k: '身份证号', v: '110101198206154017' },
+    { k: '民族', v: '汉族' }, { k: '籍贯', v: '北京市东城区' },
+    { k: '政治面貌', v: '中共党员' }, { k: '入党 / 入团时间', v: '2008-07-01' },
+    { k: '婚否', v: '已婚' }, { k: '家庭住址', v: '北京市顺义区裕龙花园 12 号楼' },
+    { k: '所属单位', v: '首都机场安检站' },
+    { k: '部门', v: '综合管理室' }, { k: '岗位', v: '单位管理员' },
+    { k: '职业等级', v: '一级安检技师' }, { k: '入职日期', v: '2012-08-16' },
+    { k: '联系电话', v: '137****8890' }, { k: '邮箱', v: 'zhaoha****@irsec.cn' }
+  ],
+  admin: [
+    { k: '姓名', v: '周允' },
+    { k: '身份证号', v: '110101199104093010' },
+    { k: '民族', v: '汉族' }, { k: '籍贯', v: '浙江省杭州市' },
+    { k: '政治面貌', v: '中共党员' }, { k: '入党 / 入团时间', v: '2014-09-12' },
+    { k: '婚否', v: '未婚' }, { k: '家庭住址', v: '北京市海淀区西二旗领秀新硅谷 8 号楼' },
+    { k: '所属单位', v: '智慧航安运营中心' },
+    { k: '部门', v: '平台运营组' }, { k: '岗位', v: '超级管理员' },
+    { k: '职业等级', v: '高级工程师' }, { k: '入职日期', v: '2018-05-02' },
+    { k: '联系电话', v: '136****1120' }, { k: '邮箱', v: 'zhouy****@irsec.cn' }
+  ]
+};
+const baseKey = 'demo_profile_base_' + role;
+if (!isStaffCard && ROLE_BASE[role]) {
+  /* 逐字段合并：早先只存了 8 个字段，这里补全新字段，同时保留用户改过的值 */
+  const def = ROLE_BASE[role].map(function (x) { return { k: x.k, v: x.v }; });
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(baseKey) || 'null'); } catch (e) { }
+  if (saved && saved.length) {
+    def.forEach(function (f) {
+      const hit = saved.filter(function (x) { return x.k === f.k; })[0];
+      if (hit) f.v = hit.v;
+    });
+  }
+  DB.profile.base = def;
+  /* 顶部与档案头的姓名也换成本人 */
+  DB.me.name = (DB.profile.base.filter(x => x.k === '姓名')[0] || {}).v || DB.me.name;
+}
+
+/* ---------- 身份证派生性别 / 出生日期 / 年龄 ----------
+   与员工档案同一套口径：这三项不入库，改身份证即自动更新 */
+function parseIDCard(id) {
+  const s = String(id || '').trim();
+  if (!/^\d{17}[\dXx]$/.test(s)) return null;
+  const sexChar = parseInt(s.charAt(16), 10);
+  if (isNaN(sexChar)) return null;
+  return {
+    birthDate: s.substring(6, 14).replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3'),
+    sex: (sexChar % 2 === 1) ? '男' : '女'
+  };
+}
+function calcAge(birthDate) {
+  if (!birthDate) return '';
+  const b = new Date(birthDate);
+  if (isNaN(b.getTime())) return '';
+  const now = new Date();
+  let age = now.getFullYear() - b.getFullYear();
+  if (now.getMonth() < b.getMonth() ||
+    (now.getMonth() === b.getMonth() && now.getDate() < b.getDate())) age--;
+  return age;
+}
+
+function baseMap() {
+  const o = {};
+  ((DB.profile || {}).base || []).forEach(function (x) { o[x.k] = x.v; });
+  return o;
+}
+
+function renderMgrInfo() {
+  const p = baseMap();
+  const me = DB.me || {};
+  const rt = (App.ROLE_TEXT || {})[role] || {};
+  const idp = parseIDCard(p['身份证号']);
+  const age = idp ? calcAge(idp.birthDate) : '';
+  document.getElementById('paneInfo').innerHTML =
+    `<div class="ar-head">
+      <div class="ar-avatar">${esc((me.name || '').slice(-2))}</div>
+      <div style="min-width:0;flex:1">
+        <div class="ar-name">${esc(p['姓名'] || me.name || '—')}</div>
+        <div class="ar-sub">${esc(p['所属单位'] || rt.u || '—')} · ${esc(p['部门'] || '—')}</div>
+        <div class="ar-tags">
+          <span class="tag tag-blue">${esc(App.roleName())}</span>
+          ${(p['岗位'] && p['岗位'] !== App.roleName()) ? `<span class="tag tag-gray">${esc(p['岗位'])}</span>` : ''}
+          ${p['职业等级'] ? `<span class="tag tag-purple">${esc(p['职业等级'])}</span>` : ''}
+        </div>
+      </div>
+    </div>
+    <div class="card card-pad mt8">
+      <div class="ar-sec-title">基本信息</div>
+      <div class="ar-grid">
+        ${field('姓名', p['姓名'])}
+        ${field('性别', idp ? idp.sex : '', 1)}
+        ${field('出生日期', idp ? idp.birthDate : '', 1)}
+        ${field('年龄', age === '' ? '' : age + ' 岁', 1)}
+        ${field('民族', p['民族'])}
+        ${field('籍贯', p['籍贯'])}
+        ${field('政治面貌', p['政治面貌'])}
+        ${field('入党 / 入团时间', p['入党 / 入团时间'])}
+        ${field('婚否', p['婚否'])}
+        ${field('身份证号', p['身份证号'])}
+        ${field('联系电话', p['联系电话'])}
+        ${field('家庭住址', p['家庭住址'])}
+        ${field('邮箱', p['邮箱'])}
+      </div>
+      <div class="ar-sec-title">工作信息</div>
+      <div class="ar-grid">
+        ${field('所属单位', p['所属单位'])}
+        ${field('部门', p['部门'])}
+        ${field('岗位', p['岗位'])}
+        ${field('职业等级', p['职业等级'])}
+        ${field('入职日期', p['入职日期'])}
+      </div>
+      <div class="ar-sec-title">账号与角色</div>
+      <div class="ar-grid">
+        ${field('权限角色', App.roleName(), 1)}
+        ${field('所属机构', rt.u || me.unit || '—', 1)}
+      </div>
+    </div>`;
+  const pa = document.getElementById('paneAccount');
+  if (pa) pa.innerHTML = paneAccount(null);
+}
+
+/* 管理侧把学员专属的页签 / 面板收起来：技能等级、放权时间、培训记录都不适用；
+   「导出 PDF」导出的是员工培训档案，一并隐藏；「编辑」改为维护本人基本信息 */
+(function switchToMgrView() {
+  if (isStaffCard) return;
+  ['skill', 'release', 'train'].forEach(function (k) {
+    const tab = document.querySelector('.tabs[data-tabs="arch"] button[data-key="' + k + '"]');
+    if (tab) tab.style.display = 'none';
+    const pane = document.querySelector('[data-pane="arch"][data-key="' + k + '"]');
+    if (pane) pane.classList.add('hide');
+  });
+  const pdf = document.getElementById('btnPdf');
+  if (pdf) pdf.style.display = 'none';
+})();
+
+function render() {
+  if (!isStaffCard) { renderMgrInfo(); return; }
+  if (!cur) {
+    document.getElementById('paneInfo').innerHTML = '<div class="ar-empty">没有可查看的档案</div>';
+    who.innerHTML = '<option value="">无匹配人员</option>';
+    return;
+  }
+  document.getElementById('paneInfo').innerHTML = paneInfo(cur);
+  document.getElementById('paneSkill').innerHTML = paneSkill(cur);
+  document.getElementById('paneRel').innerHTML = paneRel(cur);
+  document.getElementById('paneTrain').innerHTML = paneTrain(cur);
+  const pa = document.getElementById('paneAccount');
+  if (pa) pa.innerHTML = paneAccount(cur);
+}
+
+/* ---------- 导出 PDF：文档要求「有查看权限的人均可导出」，这里按现有做法生成可直接打印的档案文件 ---------- */
+function buildDoc(s) {
+  const keep = ['paneInfo', 'paneSkill', 'paneRel', 'paneTrain'];
+  const body = keep.map((id, i) => {
+    const title = ['个人信息', '职业技能等级情况', '岗位放权（放单）时间', '培训信息'][i];
+    return `<h2>${title}</h2>${document.getElementById(id).innerHTML}`;
+  }).join('');
+  return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<title>员工培训档案 · ${esc(s.name)}</title>
+<style>
+  body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;padding:24px;background:var(--surface);color:#0e1c33}
+  h1{font-size:20px;margin:0 0 4px} .cap{font-size:12px;color:#6b7d99;margin-bottom:18px}
+  h2{font-size:14px;margin:22px 0 8px;padding-bottom:6px;border-bottom:1px solid #e3eaf4}
+  .ar-head{display:flex;gap:18px;align-items:center;padding:16px;border:1px solid #e3eaf4;border-radius:12px;margin-bottom:14px}
+  .ar-avatar{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:800;background:#0f2b5b}
+  .ar-name{font-size:19px;font-weight:800}.ar-sub{font-size:12px;color:#6b7d99;margin-top:4px}
+  .ar-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .tag{font-size:11px;padding:2px 8px;border-radius:10px;background:var(--surface-2);color:#3d4f6b;border:1px solid #e3eaf4}
+  .tag-green{background:rgba(34,197,94,.14);color:#15803d;border-color:#bbf7d0}
+  .tag-blue{background:rgba(56,189,248,.14);color:#1d4ed8;border-color:#bfdbfe}
+  .tag-gray{background:var(--surface-2);color:#64748b;border-color:#e2e8f0}
+  .tag-purple{background:rgba(168, 85, 247, .16);color:#7e22ce;border-color:#e9d5ff}
+  .ar-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 18px}
+  .ar-f{display:flex;flex-direction:column;gap:3px}
+  .ar-f>label{font-size:11px;color:#94a3b8}.ar-f>b{font-size:13px}
+  .ar-f.auto>b{color:#6b7d99;font-weight:500}
+  .ar-sec-title{margin:18px 0 8px;font-size:13px;font-weight:700}
+  .ar-tb{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+  .ar-tb th,.ar-tb td{padding:7px 8px;text-align:left;border-bottom:1px solid #e3eaf4}
+  .ar-tb th{color:#94a3b8;font-weight:500}
+  .ar-item{display:flex;gap:12px;padding:9px 0;border-top:1px dashed #e3eaf4}
+  .ar-item-d{width:100px;font-size:12px;color:#94a3b8}
+  .ar-empty{padding:16px;color:#94a3b8;font-size:12px}
+  @media print{body{padding:0}}
+</style></head><body>
+<h1>员工培训档案</h1>
+<div class="cap">${esc(s.unit)} · 导出时间 ${new Date().toLocaleDateString('zh-CN')} · 本档案仅适用于安检岗位人员培训</div>
+${body}</body></html>`;
+}
+document.getElementById('btnPdf').addEventListener('click', () => {
+  if (!cur) return;
+  App.download('员工培训档案_' + cur.name + '.pdf.html', buildDoc(cur));
+});
+
+who.addEventListener('change', () => {
+  cur = allStaff.filter(s => s.id === who.value)[0] || cur;
+  render();
+});
+keyBox.addEventListener('input', renderPick);
+
+renderPick();
+render();
+</script>
+</body>
+</html>

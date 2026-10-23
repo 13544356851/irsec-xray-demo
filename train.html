@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>专项训练 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  /* 列表行：左侧信息区自适应，右侧操作区固定，不再把所有信息挤在一行 */
+  .tr-row { display: flex; align-items: flex-start; gap: 16px; padding: 14px 0; border-bottom: 1px dashed var(--line); }
+  .tr-row:last-child { border-bottom: 0; }
+  .tr-main { flex: 1; min-width: 0; }
+  .tr-act { flex: none; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  .tr-h { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .tr-h b { font-size: 14px; }
+  .tr-line { margin-top: 6px; }
+  @media (max-width: 768px) {
+    .tr-row { flex-direction: column; gap: 10px; }
+    .tr-act { align-self: flex-start; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title" id="pgTitle">
+        <div class="row center wrap" style="gap:8px"></div>
+      </div>
+
+      <!-- 筛选条件：与课程 / 题库等页同一套 .query 卡片，独立一张放在列表上方 -->
+      <div class="card">
+        <div class="query" id="trainFilter"></div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <div class="card-head">
+          <h3>训练任务</h3>
+          <div class="row" style="gap:8px">
+            <button class="btn btn-sm btn-primary hide" id="btnNew">+ 新建训练</button>
+          </div>
+        </div>
+        <div class="card-pad" id="trainList"></div>
+        <div class="pager" id="trainPager"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script src="assets/js/xray-train.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'train', title: '专项训练' });
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+/* 两条互不相交的权限线：
+   train.take   —— 只有学员开练（不创建、不管理）
+   train.manage —— 教员 / 单位管理员 / 超级管理员：创建、下发、移除，本人不参训 */
+const canTrain = App.can('train.take');
+const canManage = App.can('train.manage');
+document.getElementById('btnNew').classList.toggle('hide', !canManage);
+
+/* 场景训练任务：管理端看全部（含下发班级），学员只看本班被下发的 */
+function isScene(p) { return LMS.pracRule(p).mode === 'scene'; }
+function sceneTasks() {
+  const all = LMS.practices().filter(isScene);
+  if (canManage) return all;
+  /* 学员只看本班、且已经过单位管理员审批的那几套（未送审 / 审核中 / 未通过的看不到） */
+  const gids = LMS.myClasses().map(c => c.gid);
+  return all.filter(p => gids.indexOf(p.cls) >= 0 && LMS.isPracOpen(p));
+}
+function clsName(gid) { const c = LMS.findCls(gid); return c ? c.name : (gid || '—'); }
+/* 管理视角的参训概况（全量训练记录，非本人） */
+function taskStat(gid) {
+  const rs = LMS.pracLogs().filter(l => l.gid === gid);
+  if (!rs.length) return null;
+  const who = {};
+  rs.forEach(l => { who[l.name] = 1; });
+  return {
+    times: rs.length, people: Object.keys(who).length,
+    avg: Math.round(rs.reduce((a, b) => a + (b.acc || 0), 0) / rs.length)
+  };
+}
+
+/* ---------- 筛选 ---------- */
+const F = { kw: '', cls: 'all', scene: 'all', st: 'all' };
+function filterHTML() {
+  const clsOpt = canManage
+    ? LMS.classes().map(c => `<option value="${esc(c.gid)}"${F.cls === c.gid ? ' selected' : ''}>${esc(c.name)}</option>`).join('')
+    : '';
+  const stOpt = canManage
+    ? `<option value="trained"${F.st === 'trained' ? ' selected' : ''}>已有学员训练</option>
+       <option value="none"${F.st === 'none' ? ' selected' : ''}>暂无学员训练</option>`
+    : `<option value="todo"${F.st === 'todo' ? ' selected' : ''}>未开始</option>
+       <option value="done"${F.st === 'done' ? ' selected' : ''}>已训练</option>`;
+  return `
+    <div class="f"><label>训练名称</label><input data-f="kw" value="${esc(F.kw)}" placeholder="请输入名称关键字"></div>
+    ${clsOpt ? `<div class="f"><label>下发班级</label><select data-f="cls"><option value="all">全部班级</option>${clsOpt}</select></div>` : ''}
+    <div class="f"><label>训练场景</label>
+      <select data-f="scene">
+        <option value="all">全部场景</option>
+        ${LMS.SCENE_TPL.map(s => `<option value="${esc(s.id)}"${F.scene === s.id ? ' selected' : ''}>${esc(s.t)}</option>`).join('')}
+      </select>
+    </div>
+    <div class="f"><label>状态</label><select data-f="st"><option value="all">全部状态</option>${stOpt}</select></div>
+    <div class="acts"><button class="btn btn-sm btn-outline" data-f-reset>重置</button></div>`;
+}
+function match(p) {
+  const r = LMS.pracRule(p);
+  if (F.kw && String(p.title || '').indexOf(F.kw) < 0) return false;
+  if (F.cls !== 'all' && p.cls !== F.cls) return false;
+  if (F.scene !== 'all' && r.sceneId !== F.scene) return false;
+  if (F.st !== 'all') {
+    if (canManage) {
+      const has = !!taskStat(p.gid);
+      if (F.st === 'trained' && !has) return false;
+      if (F.st === 'none' && has) return false;
+    } else {
+      const done = !!LMS.pracStat(p.gid);
+      if (F.st === 'todo' && done) return false;
+      if (F.st === 'done' && !done) return false;
+    }
+  }
+  return true;
+}
+function bindFilter() {
+  const box = document.getElementById('trainFilter');
+  box.querySelectorAll('[data-f]').forEach(el => {
+    const k = el.dataset.f;
+    /* 输入框边打字边筛；下拉选完再筛 */
+    el.addEventListener(el.tagName === 'INPUT' ? 'input' : 'change', () => { F[k] = el.value; render(); });
+  });
+  box.querySelector('[data-f-reset]').addEventListener('click', () => {
+    F.kw = ''; F.cls = 'all'; F.scene = 'all'; F.st = 'all';
+    render();
+  });
+}
+
+const trPage = { page: 1, size: 10 };
+
+function render() {
+  const all = sceneTasks();
+  const list = all.filter(match), rows = App.pageSlice(list, trPage);
+  /* 教员四个筛选项（名称 / 班级 / 场景 / 状态），学员没有班级一项，用默认三列 */
+  const fb = document.getElementById('trainFilter');
+  fb.className = 'query' + (canManage ? ' q4' : '');
+  fb.innerHTML = filterHTML();
+  bindFilter();
+
+  const box = document.getElementById('trainList');
+  if (!list.length) {
+    box.innerHTML = all.length
+      ? '<div class="small muted">没有符合筛选条件的训练任务，点「重置」看全部。</div>'
+      : `<div class="small muted">${canManage ? '还没有场景训练，点「+ 新建场景训练」创建并下发到培训班。' : '你所在班级暂无专项训练，由教员在「专项训练」中创建并下发。'}</div>`;
+    App.pageBar('trainPager', trPage, list.length, render);
+    return;
+  }
+  box.innerHTML = rows.map(p => {
+    const r = LMS.pracRule(p);
+    /* 学员看自己的记录；管理端看全班参训概况 */
+    const st = canTrain ? LMS.pracStat(p.gid) : null;
+    const ts = canManage ? taskStat(p.gid) : null;
+    return `<div class="tr-row">
+      <div class="tr-main">
+        <div class="tr-h">
+          <b>${esc(p.title)}</b>
+          <span class="tag tag-blue">${r.count} 张</span>
+          ${r.limitSec ? '<span class="tag tag-amber">限时 ' + r.limitSec + 's / 张</span>' : '<span class="tag tag-gray">不限时</span>'}
+          ${canManage ? `<span class="tag tag-gray">${esc(clsName(p.cls))}</span>` : ''}
+          ${p.deadline ? '<span class="tag tag-gray">截止 ' + esc(p.deadline) + '</span>' : ''}
+          ${(r.caseIds || []).length ? '<span class="tag tag-purple">指定 ' + r.caseIds.length + ' 个包裹</span>' : '<span class="tag tag-gray">随机抽</span>'}
+          ${canManage ? auditTag(p) : ''}
+        </div>
+        ${(r.caseIds || []).length
+          ? '<div class="small muted tr-line">包裹：' + r.caseIds.slice(0, 6).map(esc).join('、') +
+            (r.caseIds.length > 6 ? ' 等 ' + r.caseIds.length + ' 个' : '') + '</div>'
+          : ''}
+        ${(p.audit === '未通过' && p.reason) ? '<div class="small tr-line" style="color:#fca5a5">驳回原因：' + esc(p.reason) + '</div>' : ''}
+        <div class="small muted tr-line">场景：${esc(r.scene)}</div>
+        ${p.desc ? '<div class="small muted tr-line">' + esc(p.desc) + '</div>' : ''}
+        <div class="tr-line">${canManage
+          ? (ts
+            ? `<span class="tag tag-green">${ts.people} 人已训 · ${ts.times} 次 · 平均 ${ts.avg}%</span>`
+            : '<span class="tag tag-gray">暂无学员训练</span>')
+          : (st
+            ? `<span class="tag tag-green">已训练 ${st.times} 次 · 最佳 ${st.best}%</span>`
+            : '<span class="tag tag-gray">未开始</span>')}</div>
+      </div>
+      <div class="tr-act">
+        ${canTrain ? `<a class="btn btn-sm ${st ? 'btn-outline' : 'btn-primary'}" href="train-take.html?prac=${encodeURIComponent(p.gid)}">${st ? '再练一轮' : '开始训练'} →</a>` : ''}
+        ${canManage ? `<button class="btn btn-sm btn-outline" data-edit="${p.gid}">编辑</button>
+          <button class="btn btn-sm btn-outline" data-preview="${p.gid}">预览</button>
+          ${auditBtn(p)}
+          <button class="btn btn-sm btn-outline" data-del="${p.gid}">移除</button>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+  App.pageBar('trainPager', trPage, list.length, render);
+  box.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
+    const p = LMS.findPrac(b.dataset.del);
+    if (!p) return;
+    App.confirmBox({
+      title: '移除训练', text: `「${p.title}」将从专项训练中移除，学员端不再可见。`, ok: '移除', danger: true,
+      onOk: c => { LMS.removePrac(p.gid); render(); c(); App.toast('已移除：' + p.title); }
+    });
+  }));
+  box.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
+    const p = LMS.findPrac(b.dataset.edit);
+    if (p) openForm(p);
+  }));
+  box.querySelectorAll('[data-preview]').forEach(b => b.addEventListener('click', () => {
+    const p = LMS.findPrac(b.dataset.preview);
+    if (p) openPreview(p);
+  }));
+  box.querySelectorAll('[data-audit]').forEach(b => b.addEventListener('click', () => {
+    const p = LMS.findPrac(b.dataset.audit);
+    if (p) submitAudit(p);
+  }));
+}
+
+/* ============ 审批：教员提交 → 单位管理员在「我的审核」处理 ============
+   审核状态单独存在 p.audit（练习的 status 是任务状态「进行中」，不能拿来存审核结论）。
+   历史上没有 audit 字段的数据按「已发布」处理，演示数据照常对学员可见。 */
+function auditTag(p) {
+  const a = p.audit || '已发布';
+  const cls = a === '审核中' ? 'tag-amber' : a === '已发布' ? 'tag-green' : a === '未通过' ? 'tag-red' : 'tag-gray';
+  return `<span class="tag ${cls}">${esc(a === '未提交' ? '未送审' : a)}</span>`;
+}
+/* 审核中不必再提交；已发布的没有提交入口；被打回的要重新提交 */
+function auditBtn(p) {
+  const a = p.audit || '已发布';
+  if (a === '审核中') return '<span class="small muted">审批中</span>';
+  if (a === '已发布') return '';
+  return `<button class="btn btn-sm ${a === '未通过' ? 'btn-primary' : 'btn-outline'}" data-audit="${p.gid}">${a === '未通过' ? '重新送审' : '提交审批'}</button>`;
+}
+function submitAudit(p) {
+  App.confirmBox({
+    title: '提交审批', ok: '提交',
+    text: `「${p.title}」提交给单位管理员审批；通过后学员端才能看到并开始训练。`,
+    onOk: c => {
+      LMS.reviewSubmit('专项训练', p.gid);
+      c(); render();
+      App.toast('已提交审批：' + p.title + '（待单位管理员处理）');
+    }
+  });
+}
+
+/* ============ 预览：按学员的规则走一遍，但不写训练记录 ============ */
+function openPreview(p) {
+  const r = LMS.pracRule(p);
+  const api = App.sheet({
+    title: '预览：' + p.title, tag: '预览 · 不记成绩', width: 900,
+    sections: [{
+      t: 'html',
+      html: `<div class="small muted mb8">这里按学员端的规则实际跑一遍（同样的图、同样的判定与对错提示），
+             判定不写进训练记录，关掉即可。</div>
+             <div data-pv></div>`
+    }]
+  });
+  const host = api.el.querySelector('[data-pv]');
+  if (!host || !window.XTrain) return;
+  /* 不传 pracGid —— 训练记录是靠它落的，没传就不会入库 */
+  const t = XTrain.mount(host, {
+    scene: r.scene, count: r.count, limitSec: r.limitSec, caseIds: r.caseIds || [], mock: false
+  });
+  /* 弹窗自己会销毁 DOM，引擎里的定时器要跟着收掉 */
+  const tm = setInterval(() => {
+    if (!document.body.contains(host)) { clearInterval(tm); if (t && t.destroy) t.destroy(); }
+  }, 500);
+}
+
+/* ============ 教员：新建 / 编辑训练并下发到培训班 ============ */
+/* 顺序按填写习惯：先起名 → 选班级 → 选场景（自动带出张数与限时）→ 包裹 → 微调 → 截止 → 说明。
+   p 为空是新建，传了就是编辑 —— 同一套字段，靠 value / selected 预填 */
+function newFormFields(p) {
+  const t0 = LMS.SCENE_TPL[0];
+  const r = p ? LMS.pracRule(p) : { sceneId: t0.id, count: t0.count, limitSec: t0.limitSec, caseIds: [] };
+  const ids = r.caseIds || [];
+  const sel = (a, b) => (a === b ? ' selected' : '');
+  return [
+    { k: 'title', label: '训练名称', req: true, wide: true, value: p ? p.title : '', ph: '如：早高峰 · 集中判图（第 3 轮）' },
+    {
+      k: 'cls', label: '下发班级', type: 'html',
+      html: `<select name="cls">${LMS.classes().map(c => `<option value="${esc(c.gid)}"${sel(p && p.cls, c.gid)}>${esc(c.name)}（${esc(c.type)} · ${(c.students || []).length} 人）</option>`).join('')}</select>`
+    },
+    {
+      k: 'scene', label: '训练场景', type: 'html',
+      html: `<select name="scene">${LMS.SCENE_TPL.map(s => `<option value="${esc(s.id)}"${sel(r.sceneId, s.id)}>${esc(s.t)}</option>`).join('')}</select>
+            <div class="hint" data-tip>${esc(LMS.sceneTpl(r.sceneId).d)}</div>`
+    },
+    {
+      k: 'useCase', label: '包裹来源', type: 'html',
+      html: `<select name="useCase">
+               <option value="rand"${ids.length ? '' : ' selected'}>按场景随机抽</option>
+               <option value="pick"${ids.length ? ' selected' : ''}>指定这几个包裹</option>
+             </select>
+             <div class="hint">指定后学员就练这几个包裹，不再随机</div>`
+    },
+    {
+      k: 'picks', label: '包裹清单', type: 'html', wide: true,
+      html: `<input type="hidden" name="picks" value="${esc(ids.join(','))}">
+             <div data-pickbox style="display:none">
+               <div class="pk-grid" data-pkgrid></div>
+             </div>
+             <div class="small muted mt8" data-pksum>未指定，训练时按场景随机抽取</div>`
+    },
+    { k: 'count', label: '判图张数', type: 'number', value: r.count, hint: '1–60 张；指定包裹时默认等于勾选数，改大则循环' },
+    { k: 'limitSec', label: '限时/张', type: 'number', value: r.limitSec, hint: '秒；0 表示不限时' },
+    { k: 'deadline', label: '截止日期', type: 'date', value: p ? (p.deadline || '') : '', hint: '留空表示长期有效' },
+    { k: 'desc', label: '训练说明', type: 'textarea', wide: true, value: p ? (p.desc || '') : '', ph: '留空则使用场景默认说明' }
+  ];
+}
+/* 场景切换时把模板的张数 / 限时带出来（可再手改），并更新说明提示 */
+function bindNewForm(api) {
+  const el = api.el;
+  const sc = el.querySelector('[name="scene"]');
+  const tip = el.querySelector('[data-tip]');
+  const c = el.querySelector('[name="count"]');
+  const l = el.querySelector('[name="limitSec"]');
+  if (!sc) return;
+  /* first：初次渲染时不动张数 / 限时（编辑进来要显示原来设的值），切场景时才带出模板值 */
+  let first = true;
+  const paint = () => {
+    const t = LMS.sceneTpl(sc.value);
+    if (tip) tip.textContent = t.d;
+    if (!first) {
+      if (c) c.value = t.count;
+      if (l) l.value = t.limitSec;
+    }
+  };
+  sc.addEventListener('change', paint);
+  paint();
+
+  /* 包裹清单：从真实素材里点卡片多选，选中的编号存进 hidden input 交给表单提交。
+     卡片上带判读结论是想让教员挑得准（想练火种就勾火种），学员端看不到这一屏 */
+  const use = el.querySelector('[name="useCase"]');
+  const hid = el.querySelector('[name="picks"]');
+  const box = el.querySelector('[data-pickbox]');
+  const grid = el.querySelector('[data-pkgrid]');
+  const sum = el.querySelector('[data-pksum]');
+  if (!use || !grid) return;
+  /* 编辑时 hidden input 里已经有原来选的编号，直接接着用 */
+  const picked = (hid.value || '').split(',').filter(x => !!x);
+  const paintPick = () => {
+    grid.innerHTML = (window.XRay && XRay.cases ? XRay.cases : []).map(k => `
+      <button type="button" data-pk="${esc(k.id)}" class="pk-card${picked.indexOf(k.id) >= 0 ? ' on' : ''}">
+        <img src="${esc(k.files.color)}" alt="">
+        <span class="pk-no">${esc(k.id)}</span>
+        <span class="pk-nm">${k.threat ? esc(k.name) : '无违禁品'}</span>
+      </button>`).join('');
+    grid.querySelectorAll('[data-pk]').forEach(btn => btn.addEventListener('click', () => {
+      const at = picked.indexOf(btn.dataset.pk);
+      if (at >= 0) picked.splice(at, 1); else picked.push(btn.dataset.pk);
+      hid.value = picked.join(',');
+      paintPick();
+    }));
+    if (sum) {
+      sum.textContent = picked.length
+        ? '已选 ' + picked.length + ' 个（按勾选顺序出图）：' + picked.map(x => x.replace('xrc-', '')).join('、')
+        : '未指定，训练时按场景随机抽取';
+    }
+    /* 选了 5 个就练 5 张；想在同样几张上多练几轮，把张数改大即可（清单会循环）。
+       初次渲染（编辑态）别动张数 —— 原来设的可能是「2 个包裹循环 6 张」 */
+    if (c && picked.length && !first) c.value = picked.length;
+  };
+  const paintUse = () => {
+    const on = use.value === 'pick';
+    box.style.display = on ? '' : 'none';
+    if (!on) { picked.length = 0; hid.value = ''; }
+    if (c && !on && !first) c.value = LMS.sceneTpl(sc.value).count;
+    paintPick();
+  };
+  use.addEventListener('change', paintUse);
+  paintUse();
+  first = false;
+}
+/* 新建与编辑共用一套表单：p 为空 = 新建，传了 = 编辑（保存走 patchPrac） */
+function openForm(p) {
+  if (!LMS.classes().length) return App.toast('请先创建培训班');
+  const isEdit = !!p;
+  const api = App.sheet({
+    title: isEdit ? '编辑训练' : '新建训练', tag: '专项训练', width: 640,
+    sections: [{
+      t: 'form', layout: 'grid', title: '训练设置', submit: isEdit ? '保存修改' : '创建',
+      fields: newFormFields(p),
+      onSubmit: (v, a) => {
+        if (!v.title) return App.toast('请填写训练名称');
+        if (!v.cls) return App.toast('请选择下发班级');
+        const t = LMS.sceneTpl(v.scene);
+        const limitSec = Math.max(+v.limitSec || 0, 0);
+        if (v.deadline && v.deadline < LMS.today()) return App.toast('截止日期不能早于今天');
+        const ids = (v.picks || '').split(',').filter(x => !!x).slice(0, 60);
+        if (v.useCase === 'pick' && !ids.length) return App.toast('请至少勾选一个包裹，或改回「按场景随机抽」');
+        const cnt = ids.length
+          ? Math.min(Math.max(+v.count || ids.length, 1), 60)
+          : Math.min(Math.max(+v.count || t.count, 5), 60);
+        const rule = { mode: 'scene', sceneId: t.id, scene: t.t, count: cnt, limitSec: limitSec, caseIds: ids, img: true };
+        if (isEdit) {
+          LMS.patchPrac(p.gid, {
+            cls: v.cls, title: v.title, deadline: v.deadline || '', desc: v.desc || t.d,
+            rule: rule, count: cnt, limitSec: limitSec
+          });
+        } else {
+          /* 新建进来是「未提交」，要送审通过学员才看得到 */
+          LMS.addPrac({
+            cls: v.cls, title: v.title, deadline: v.deadline || '', desc: v.desc || t.d,
+            rule: rule, audit: '未提交'
+          });
+          /* 新建的这套可能不满足当前筛选条件，重置筛选，避免"建完看不到" */
+          F.kw = ''; F.cls = 'all'; F.scene = 'all'; F.st = 'all';
+        }
+        a.close();
+        render();
+        App.toast(isEdit
+          ? '已保存：' + v.title + '（' + t.t + ' · ' + cnt + ' 张' + (limitSec ? ' · 限时 ' + limitSec + 's / 张' : '') + '）'
+          : '已创建「' + v.title + '」并提交审批后学员端可见');
+      }
+    }]
+  });
+  bindNewForm(api);
+}
+document.getElementById('btnNew').addEventListener('click', () => openForm(null));
+
+render();
+
+/* 点「开始训练 / 再练一轮」进答题页时置一个标记，答题页据此尝试自动全屏。
+   浏览器只允许在用户手势里 requestFullscreen，跨页面跳转把手势带不过去，
+   所以「全屏」这件事只能由答题页自己做（见 train-take.html 里的注释） */
+document.addEventListener('click', function (e) {
+  const a = e.target && e.target.closest ? e.target.closest('a[href*="train-take.html"]') : null;
+  if (!a) return;
+  try { sessionStorage.setItem('trainFs', '1'); } catch (err) {}
+});
+</script>
+</body>
+</html>

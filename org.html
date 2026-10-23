@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>培训总览 · 单位管理舱</title>
+<style>
+  /* 指标卡下面一行浅色小字，说明这个数是怎么算出来的 */
+  .stat .sub { font-size: 11px; color: var(--ink-300); line-height: 1.55; margin-top: 2px; }
+</style>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title"></div>
+
+      <!-- 四个指标全部按真实数据算；每张卡下面一行字说明它到底在统计什么 -->
+      <div class="stat-grid">
+        <div class="stat"><div class="lbl">累计参训人员</div><div class="val" id="kHead">—</div>
+          <div class="sub" id="sHead"></div></div>
+        <div class="stat"><div class="lbl">累计开班总数</div><div class="val" id="kCls">—</div>
+          <div class="sub" id="sCls"></div></div>
+        <div class="stat"><div class="lbl">培训计划完成度</div><div class="val" id="kPlan">—</div>
+          <div class="sub" id="sPlan"></div></div>
+        <div class="stat"><div class="lbl">持证人数</div><div class="val" id="kCert">—</div>
+          <div class="sub" id="sCert"></div></div>
+      </div>
+
+      <div class="cols-2 mt16">
+        <div class="card card-pad">
+          <div class="row between mb8"><h3>本周学习活跃度</h3></div>
+          <canvas id="activeChart" style="width:100%;height:210px"></canvas>
+        </div>
+        <div class="card card-pad">
+          <div class="row between mb8"><h3>各职鉴等级人数</h3></div>
+          <canvas id="levelChart" style="width:100%;height:210px"></canvas>
+        </div>
+      </div>
+
+    </main>
+  </div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'org', title: '培训总览', });
+
+/* ---------- 指标 ----------
+   四个数全部来自 LMS.statOf()，与「统计报表」页同一口径（原先写死的 486 人 / 68% 已废弃） */
+const YEAR = new Date().getFullYear();
+const st = LMS.statOf('unit', null, YEAR);
+
+/* 培训计划完成度：计划侧＝培训计划里登记的开班数 / 学时，
+   实际侧＝挂在该计划下的培训班汇总（与「培训计划」页同一份口径） */
+const py = LMS.planYear(YEAR);
+
+/* 累计参训人员：各培训班学员名单去重，跨年度累计（一个人上多个班只算一次） */
+const allCls = LMS.classes();
+const seen = {};
+allCls.forEach(c => (c.students || []).forEach(x => { if (x && x.name) seen[x.name] = 1; }));
+const headCount = Object.keys(seen).length;
+
+/* 累计开班总数：按状态拆开，进行中 / 已结业以外的归到「其他」 */
+const clsRun = allCls.filter(c => c.status === '进行中').length;
+const clsEnd = allCls.filter(c => c.status === '已结业').length;
+const clsOther = allCls.length - clsRun - clsEnd;
+
+/* 持证人数：证书未过期即算持证（30 天内到期的仍算持有，只是快到期了） */
+const certs = LMS.certAll();
+const certLive = certs.filter(c => LMS.certStateOf(c).t !== '已过期');
+const certOwn = {};
+certLive.forEach(c => { if (c.staffId) certOwn[c.staffId] = 1; });
+const certSoon = certLive.filter(c => LMS.certStateOf(c).t === '30 天内到期').length;
+const certDead = certs.length - certLive.length;
+
+document.getElementById('kHead').innerHTML = headCount + '<span class="small muted"> 人</span>';
+document.getElementById('kCls').innerHTML = allCls.length + '<span class="small muted"> 个</span>';
+document.getElementById('kPlan').innerHTML = py.count
+  ? py.clsRate + '<span class="small muted"> %</span>'
+  : '<span class="small muted">—</span>';
+document.getElementById('kCert').innerHTML =
+  Object.keys(certOwn).length + '<span class="small muted"> 人</span>';
+
+document.getElementById('sHead').textContent =
+  `各培训班学员去重后的累计人数，覆盖 ${allCls.length} 个班（含已结业）`;
+document.getElementById('sCls').textContent =
+  `进行中 ${clsRun} 个 · 已结业 ${clsEnd} 个` + (clsOther ? ` · 其他 ${clsOther} 个` : '');
+document.getElementById('sPlan').textContent = py.count
+  ? `${YEAR} 年计划开班 ${py.planCls} 个、已开 ${py.cls} 个（结业 ${py.doneCls} 个）；`
+    + `学时 ${py.doneHour} / ${py.planHour} h。`
+  : `${YEAR} 年还没有编制培训计划，去「培训计划」编制后可在此看完成度。`;
+document.getElementById('sCert').textContent = !certs.length
+  ? '还没有证书记录，去「证书管理」登记后可见'
+  : `持未过期证书的人数；共 ${certLive.length} 张`
+    + (certSoon ? `，${certSoon} 张 30 天内到期` : '') + (certDead ? `、${certDead} 张已过期` : '');
+
+/* 这张图的口径是「一周七天」——数据源 DB.org.trends 只有周一~周日 7 个点。
+   系统里没有按日的学习行为记录（LMS.learnLog() 是操作日志，demo 下为空），
+   所以标题写「本周」，不写成「本月按日」，免得与实际展示的时间对不上 */
+App.chart.line(document.getElementById('activeChart'), DB.org.trends, { c1: 'rgba(47,125,255,.3)', c2: '#1552c9' });
+/* 原来这张画的是各类课程完成率，数据写死在 DB.org.courseData；换成真实算出来的等级分布 */
+App.chart.bars(document.getElementById('levelChart'),
+  st.byLevel.filter(x => x.n > 0).map(x => ({ l: x.t, v: x.n })), { c1: '#60a5fa', c2: '#1d4ed8' });
+</script>
+</body>
+</html>

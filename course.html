@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>课程管理 · 教员 / 单位管理员</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+</head>
+<body>
+<div class="app app-fill">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+        <div class="card">
+          <div class="query q4">
+            <div class="f"><label>课程名称</label><input id="qName" placeholder="请输入课程名称"></div>
+            <div class="f"><label>创建人</label><input id="qCreator" placeholder="请输入创建人"></div>
+            <div class="f span2"><label>知识点分类</label>
+              <div class="kn-pick">
+                <select id="qKn1" data-kn1 class="ph"><option value="">请选择一级分类</option></select>
+                <select id="qKn2" data-kn2 class="ph" disabled><option value="">请选择二级分类</option></select>
+                <select id="qKn3" data-kn3 class="ph" disabled><option value="">请选择三级分类</option></select>
+              </div>
+            </div>
+            <div class="acts">
+              <button class="btn btn-sm btn-primary" id="courseSearch">查询</button>
+              <button class="btn btn-sm btn-outline" id="courseReset">重置</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mt16 fill">
+          <div class="tools">
+            <div class="seg" id="courseTabs"></div>
+            <div class="q">
+              <button class="btn btn-sm btn-primary" id="btnNewCourse">+ 创建课程</button>
+</div>
+</div>
+          <div class="fill-body" id="courseList" data-scroll></div>
+          <div class="pager" id="coursePager"></div>
+</div>
+    </main>
+</div>
+</div>
+
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'teach-course', title: '课程管理', });
+
+/* 课程管理（建课 / 大纲 / 课件编排 / 发布）的写操作只属于任课教员与超级管理员；单位管理员从「师资与班级」进来是只读视图：可看班级与学情，不改数据 */
+const CAN_TEACH = ['teacher', 'admin'].indexOf(App.getRole()) >= 0;
+const W_SEL = ['#btnNewCourse', '[data-course-del]', '[data-course-sub]',
+  '[data-course-copy]', '[data-kndel]'].join(',');
+function gateTeach() {
+  if (CAN_TEACH) return;
+  document.querySelectorAll(W_SEL).forEach(el => el.classList.add('hide'));
+}
+if (!CAN_TEACH) {
+  gateTeach();
+  /* 列表与抽屉会动态重渲染，重渲染后再次收口 */
+  if (window.MutationObserver) new MutationObserver(gateTeach).observe(document.body, { childList: true, subtree: true });
+}
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+/* 演示环境课件以 base64 存在浏览器本地存储里：文件过大或余量不足时提前拦截，
+   否则写满后所有页面都存不下数据（表现为页面空白 / 学习进度不保存）。
+   copies 为需要重复存储的份数（勾选「同时存入课件管理」时为 2 份）。 */
+const MEDIA_FILE_MAX = 2 * 1024 * 1024;
+function mediaFileErr(file, copies) {
+  if (!file) return '';
+  if (file.size > MEDIA_FILE_MAX) return '文件超过 2 MB：演示环境把课件存在浏览器本地，请改用课件链接';
+  if (LMS.canStore && !LMS.canStore(Math.ceil(file.size * 1.4 * (copies || 1)) + 4096)) {
+    return '浏览器本地存储空间不足，请改用课件链接，或先清理本站演示数据';
+  }
+  return '';
+}
+/* 文件大小展示（KB / MB） */
+function fileSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+function clsName(gid) { const c = LMS.findCls(gid); return c ? c.name : (gid || '—'); }
+function courseName(gid) { const c = gid ? LMS.find(gid) : null; return c ? c.t : '—'; }
+
+/* ============ 课程建设 ============ */
+const COURSE_TABS = [['all', '全部'], ['编制中', '编制中'], ['审核中', '审核中'],
+  ['已发布', '已发布'], ['审核不通过', '审核不通过']];
+let courseTab = 'all';
+/* 已应用的查询条件（点「查询」才生效） */
+let courseQ = { name: '', creator: '', kn: '' };
+const coursePage = { page: 1, size: 10 };
+const COURSE_Q_IDS = ['qName', 'qCreator'];
+const COURSE_Q_KEYS = ['name', 'creator'];
+function renderCourseList() {
+  const q = courseQ;
+  const list = LMS.courses().filter(c =>
+    (courseTab === 'all' ? true : LMS.courseStatus(c).t === courseTab)
+    && (!q.name || c.t.toLowerCase().indexOf(q.name.toLowerCase()) >= 0)
+    && (!q.creator || (c.teacher || '').toLowerCase().indexOf(q.creator.toLowerCase()) >= 0)
+    && (!q.kn || String(c.kn || '').indexOf(q.kn) === 0));
+  document.getElementById('courseTabs').innerHTML = COURSE_TABS
+    .map(t => `<button class="${courseTab === t[0] ? 'on' : ''}" data-coursetab="${t[0]}">${t[1]}</button>`).join('');
+  document.querySelectorAll('[data-coursetab]').forEach(b => b.addEventListener('click', () => {
+    courseTab = b.dataset.coursetab; coursePage.page = 1; renderCourseList();
+  }));
+  const rows = App.pageSlice(list, coursePage);
+  document.getElementById('courseList').innerHTML = rows.length ? `<table class="tb"><thead><tr>
+    <th>课程名称</th><th style="width:210px">知识点分类</th><th style="width:62px">学时</th><th style="width:62px">小节</th>
+    <th style="width:84px">创建人</th><th style="width:88px">状态</th><th style="width:104px">创建时间</th>
+    <th style="width:196px">操作</th></tr></thead><tbody>
+    ${rows.map(c => {
+      const s = LMS.courseStatus(c);
+      return `<tr>
+      <td>${esc(c.t)}${c.src === 'teacher' ? ' <span class="tag tag-purple">自建</span>' : ''}</td>
+      <td class="small">${esc(LMS.knName(c.kn) || '—')}</td>
+      <td>${c.hour}</td>
+      <td>${LMS.lessonsOf(c).length} 节</td>
+      <td>${esc(c.teacher || '—')}</td>
+      <td><span class="tag ${s.cls}">${s.t}</span></td>
+      <td>${esc(c.created || '—')}</td>
+      <td class="row" style="gap:6px">
+        <button class="btn btn-sm btn-outline" data-course-view="${c.gid}">查看</button>
+        ${(c.status === '已发布' || c.status === '审核中') ? '' : `<button class="btn btn-sm btn-primary" data-course-sub="${c.gid}">提交审核</button>`}
+        ${c.src === 'teacher' ? `<button class="btn btn-sm btn-outline" data-course-del="${c.gid}">删除</button>` : `<button class="btn btn-sm btn-outline" data-course-copy="${c.gid}">复制</button>`}
+      </td></tr>`;
+    }).join('')}
+  </tbody></table>` : `<div class="card-pad small muted">${list.length ? '当前页没有数据。' : '没有符合条件的课程。'}</div>`;
+  /* 查看：跳转到课程详情页（只读，不再弹窗） */
+  document.querySelectorAll('[data-course-view]').forEach(b => b.addEventListener('click', () => {
+    location.href = 'course-detail.html?gid=' + encodeURIComponent(b.dataset.courseView);
+  }));
+  document.querySelectorAll('[data-course-sub]').forEach(b => b.addEventListener('click', () => {
+    LMS.reviewSubmit('课程', b.dataset.courseSub);
+    App.toast('已提交审核，单位管理员通过后学员端可见');
+    renderCourseList();
+  }));
+  document.querySelectorAll('[data-course-del]').forEach(b => b.addEventListener('click', () => {
+    const gid = b.dataset.courseDel; const c = LMS.find(gid);
+    App.confirmBox({ title: '删除课程', text: `确认删除《${c.t}》？`, ok: '删除', danger: true, onOk: close => {
+      LMS.removeCourse(gid); App.toast('已删除课程'); close(); renderCourseList(); } });
+  }));
+  document.querySelectorAll('[data-course-copy]').forEach(b => b.addEventListener('click', () => {
+    const c = LMS.find(b.dataset.courseCopy);
+    const n = LMS.addCourse({ t: c.t + '（副本）', hour: c.hour, items: c.items, status: '草稿', teacher: c.teacher,
+      goal: c.goal, intro: c.intro, cover: c.cover });
+    App.toast('已复制为草稿课程：' + n.t);
+    renderCourseList();
+  }));
+  App.pageBar('coursePager', coursePage, list.length, renderCourseList);
+}
+
+function newCourse() {
+  let coverData = '';   /* 课程封面（dataURL） */
+  const api = App.sheet({
+    title: '创建课程',
+    center: true, width: 980,
+    sections: [
+      { t: 'form', title: '', layout: 'grid', submit: false, fields: [
+        { k: 't', label: '课程名称', req: true, ph: '如：伪装打火机专项判读（2026 冬）' },
+        { k: 'hour', label: '计划学时', type: 'number', value: '6' },
+        { k: 'intro', label: '课程简介', type: 'textarea', wide: true, ph: '面向对象、核心内容与学习收获（非必填）' },
+        { k: 'kn', label: '知识点分类', type: 'kn', wide: true },
+        { k: 'goal', label: '教学目标', type: 'textarea', wide: true, ph: '学完本课程后学员应具备的能力…' }
+      ], onSubmit: (v, a) => {
+        if (!v.t) return App.toast('请填写课程名称');
+        const kn = knApi.value();
+        if (!kn) return App.toast('请选择知识点分类（选到第三级）');
+        /* 勾了课时就按勾选顺序组成「模块一 · 课程大纲」；一个都没勾则不写 syl，交给课程类型的示范大纲 */
+        const picks = LS_SEL ? Array.from(LS_SEL).map(k => LS_PICK.get(k)).filter(Boolean) : [];
+        const syl = picks.length ? [{
+          i: 0, t: '模块一 · 课程大纲',
+          ls: picks.map((x, li) => ({
+            i: li, key: 'm0-' + li, t: x.t, sec: x.sec, dur: x.dur, kind: x.kind,
+            media: { type: 'video', name: '', url: '', data: '', content: '', size: 0 }
+          }))
+        }] : null;
+        const c = LMS.addCourse({
+          t: v.t, hour: v.hour, goal: v.goal, items: [], cls: '', kn: kn,
+          intro: v.intro, cover: coverData, syl: syl
+        });
+        App.toast(picks.length
+          ? '课程已保存（草稿），大纲含 ' + picks.length + ' 个课时 · 可在列表「提交审核」'
+          : '课程已保存（草稿），可在列表「提交审核」');
+        a.close(); renderCourseList();
+      } },
+      /* 课程封面：本地上传图片（预览用 dataURL，仅演示） */
+      { t: 'html', html: `
+        <div class="ttl">课程封面 <span class="muted small">建议 16:9，JPG / PNG，≤ 2 MB</span></div>
+        <label class="file-drop">
+          <input type="file" id="crsCover" accept="image/*">
+          <span class="btn btn-sm btn-outline fd-btn">选择图片</span>
+          <span class="fd-txt" id="crsCoverTxt">未选择任何文件</span>
+        </label>
+        <div class="row center mt8" id="crsCoverBox" style="gap:12px;display:none">
+          <img id="crsCoverImg" alt="课程封面预览" style="max-height:110px;border-radius:10px;border:1px solid var(--line)">
+          <button class="btn btn-sm btn-outline" type="button" id="crsCoverDel">移除封面</button>
+        </div>` },
+      /* 创建大纲：从课时库里挑课时（筛选条件 + 列表勾选），勾中的按顺序进大纲 */
+      { t: 'html', html: `
+        <div class="ttl">创建大纲</div>
+        <div class="filter-bar" id="lsFilter">
+          <div class="fc wide"><label>课程名称</label><input data-q="name" placeholder="按课程名称搜索"></div>
+          <div class="fc"><label>课件类型</label><select data-q="kind"><option value="">全部</option></select></div>
+          <div class="fc"><label>知识点分类</label><select data-q="kn1"></select></div>
+          <div class="fc"><label>&nbsp;</label><select data-q="kn2"></select></div>
+          <div class="fc"><label>&nbsp;</label><select data-q="kn3"></select></div>
+          <button type="button" class="reset" data-reset>重置</button>
+        </div>
+        <div class="pick-table grid-lesson">
+          <div class="pt-h"><div></div><div>课时</div><div>来源课程</div><div style="text-align:right">时长</div><div>类型</div><div>操作</div></div>
+          <div class="pt-scroll" id="lsBody"></div>
+          <div class="sum" id="lsSum"><span class="muted">请勾选课时</span></div>
+        </div>` }
+    ],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存', cls: 'btn-primary', submit: true }
+    ]
+  });
+  /* 知识点分类三级联动：选了一级才能选二级再选三级；不传 cur，打开时不预填 */
+  const knApi = LMS.bindKn(api.el, '', LMS.knowledge());
+  /* 课程封面上传：校验类型与大小，读成 dataURL 供预览与入库 */
+  const fin = api.el.querySelector('#crsCover'), ftxt = api.el.querySelector('#crsCoverTxt'),
+    fbox = api.el.querySelector('#crsCoverBox'), fimg = api.el.querySelector('#crsCoverImg');
+  fin.addEventListener('change', () => {
+    const f = fin.files && fin.files[0];
+    if (!f) { ftxt.textContent = '未选择任何文件'; return; }
+    if (!/^image\//.test(f.type)) { fin.value = ''; return App.toast('请选择图片文件（JPG / PNG）'); }
+    if (f.size > 2 * 1024 * 1024) { fin.value = ''; return App.toast('图片需小于 2 MB'); }
+    ftxt.textContent = f.name + ' · ' + Math.max(1, Math.round(f.size / 1024)) + ' KB';
+    const r = new FileReader();
+    r.onload = () => { coverData = r.result; fimg.src = coverData; fbox.style.display = ''; };
+    r.onerror = () => App.toast('图片读取失败');
+    r.readAsDataURL(f);
+  });
+  api.el.querySelector('#crsCoverDel').addEventListener('click', () => {
+    coverData = ''; fin.value = ''; fimg.removeAttribute('src');
+    fbox.style.display = 'none'; ftxt.textContent = '未选择任何文件';
+  });
+  /* 创建大纲：课时库勾选表 */
+  bindLessonPick(api.el);
+}
+
+/* 勾中的课时（名称 → 课时对象），提交时由 newCourse 的 onSubmit 取用 */
+let LS_SEL = null, LS_PICK = null;
+
+/* 创建大纲的勾选表：筛选条 + 表头表体 + 汇总行，与培训班「选用课程」同一套样式 */
+function bindLessonPick(root) {
+  const pool = LMS.lessonPool();
+  const byName = new Map(pool.map(x => [x.t, x]));
+  const form = root.querySelector('#lsFilter');
+  const body = root.querySelector('#lsBody');
+  const sumEl = root.querySelector('#lsSum');
+  const sel = new Set();
+  LS_SEL = sel; LS_PICK = byName;
+
+  /* 筛选条件每次从 DOM 现读：三级联动重建下拉后，增量维护容易与 DOM 里看到的值脱节 */
+  function readQ() {
+    const o = {};
+    form.querySelectorAll('[data-q]').forEach(el => {
+      o[el.dataset.q] = el.value.trim();
+    });
+    return o;
+  }
+
+  /* 课件类型下拉按课时池里的实际值生成，不写死 */
+  const kindEl = form.querySelector('[data-q="kind"]');
+  kindEl.innerHTML = '<option value="">全部</option>' +
+    Array.from(new Set(pool.map(x => x.kind))).map(v => '<option>' + esc(v) + '</option>').join('');
+
+  function filtered(q) {
+    const want = q.kn3 || q.kn2 || q.kn1;
+    return pool.filter(x => {
+      if (q.name && x.from.toLowerCase().indexOf(q.name.toLowerCase()) < 0) return false;
+      if (q.kind && x.kind !== q.kind) return false;
+      /* 知识点越选越细，取最细一级做前缀匹配 */
+      if (want && String(x.kn || '').indexOf(want) !== 0) return false;
+      return true;
+    });
+  }
+  function repaint() {
+    const q = readQ();
+    const list = filtered(q);
+    body.innerHTML = list.length ? list.map(x => {
+      const on = sel.has(x.t);
+      return '<div class="pt-r grid-lesson' + (on ? ' on' : '') + '" data-row="ls">' +
+        '<input type="checkbox" data-ls value="' + esc(x.t) + '"' + (on ? ' checked' : '') + '>' +
+        '<div class="t">' + esc(x.t) + '</div>' +
+        '<div class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(x.from) + '</div>' +
+        '<div class="num">' + esc(x.dur) + '</div>' +
+        '<div>' + esc(x.kind) + '</div>' +
+        '<div class="ops"><button type="button" data-lpv="' + esc(x.t) + '">预览</button></div>' +
+      '</div>';
+    }).join('') : '<div class="empty">没有符合条件的课时</div>';
+    const n = sel.size;
+    const sec = Array.from(sel).reduce((a, k) => a + ((byName.get(k) || {}).sec || 0), 0);
+    sumEl.innerHTML = '<b>已选 ' + n + ' 个课时</b> · 合计 ' + Math.round(sec / 60) + ' 分钟';
+  }
+  function pv(name) {
+    const x = byName.get(name);
+    if (!x) return;
+    App.sheet({
+      title: x.t, center: true, width: 460,
+      sections: [{ t: 'html', html: '<div class="sheet-sec"><div style="line-height:2;font-size:13.5px">' +
+        '<div><b>时长：</b>' + esc(x.dur) + '</div>' +
+        '<div><b>类型：</b>' + esc(x.kind) + '</div>' +
+        '<div><b>来源课程：</b>' + esc(x.from) + '（' + esc(x.ctype) + '）</div>' +
+        '</div></div>' }],
+      actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+    });
+  }
+
+  /* 三级联动会自己派发 change，这里统一只负责重画，条件一律从 DOM 读 */
+  form.addEventListener('input', () => repaint());
+  form.addEventListener('change', () => repaint());
+  form.querySelector('[data-reset]').addEventListener('click', () => {
+    form.querySelectorAll('[data-q]').forEach(i => { i.value = ''; });
+    repaint();
+  });
+  body.addEventListener('change', e => {
+    const cb = e.target.closest('input[data-ls]');
+    if (!cb) return;
+    if (cb.checked) sel.add(cb.value); else sel.delete(cb.value);
+    repaint();
+  });
+  body.addEventListener('click', e => {
+    const pvBtn = e.target.closest('[data-lpv]');
+    if (pvBtn) { e.stopPropagation(); return pv(pvBtn.dataset.lpv); }
+    if (e.target.closest('input, button, a')) return;
+    const r = e.target.closest('[data-row]');
+    if (!r) return;
+    const cb = r.querySelector('input[data-ls]');
+    if (!cb) return;
+    cb.checked = !cb.checked;
+    cb.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  App.knCascade(form);
+  repaint();
+}
+
+document.getElementById('btnNewCourse').addEventListener('click', newCourse);
+/* 知识点三级：不传 cur，打开页面时三个下拉都是空的，选一级即带出它下面全部课程 */
+const KN = LMS.bindKn(document.querySelector('.query'), '', LMS.knowledge());
+const knPicked = () => qKn3.value || qKn2.value || qKn1.value;
+/* 查询 / 重置：点查询才应用条件，重置清空后立即刷新 */
+document.getElementById('courseSearch').addEventListener('click', () => {
+  COURSE_Q_IDS.forEach((id, i) => { courseQ[COURSE_Q_KEYS[i]] = document.getElementById(id).value.trim(); });
+  courseQ.kn = knPicked();
+  coursePage.page = 1; renderCourseList(); App.toast('已按条件查询');
+});
+document.getElementById('courseReset').addEventListener('click', () => {
+  COURSE_Q_IDS.forEach(id => { document.getElementById(id).value = ''; });
+  KN.reset();
+  courseQ = { name: '', creator: '', kn: '' };
+  coursePage.page = 1; renderCourseList(); App.toast('已重置查询条件');
+});
+
+renderCourseList();
+</script>
+</body>
+</html>

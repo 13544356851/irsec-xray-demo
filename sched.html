@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>赛程管理 · 单位管理舱</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title"></div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>赛程管理</h3>
+          <button class="btn btn-primary btn-sm" data-newsched="">➕ 新建赛程</button>
+        </div>
+        <table class="tb">
+          <thead><tr>
+            <th>编号</th><th>赛程名称</th><th>类型</th><th>安检站</th>
+            <th>日期</th><th>状态</th><th>报名人数</th><th>操作</th>
+          </tr></thead>
+          <tbody id="schTbody"></tbody>
+        </table>
+        <div class="pager" id="schPager"></div>
+      </div>
+    </main>
+</div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'sched', title: '赛程管理', });
+
+/* 赛程增删改属于单位管理舱写动作；只读角色进来只看赛程表 */
+const CAN_MANAGE = App.can('org.manage');
+if (!CAN_MANAGE) {
+  document.querySelector('[data-newsched]').classList.add('hide');
+}
+
+/* ---------- 赛程管理：增删改赛程 ★ 学员侧擂台赛读同一份数据 ----------
+   字段与操作沿用旧系统 AdminDashboard.jsx:791-995 的 SchedulePanel，
+   数据落在 localStorage demo_schedules；学员侧擂台赛直接消费它，形成闭环。 */
+const SCH_KEY = 'demo_schedules';
+function schLoad() {
+  try { const a = JSON.parse(localStorage.getItem(SCH_KEY)); if (a && a.length) return a; } catch (e) {}
+  return DB.schedules.slice();
+}
+function schSave(a) {
+  try { localStorage.setItem(SCH_KEY, JSON.stringify(a)); } catch (e) {}
+  App.toast('赛程已保存 · 学员侧同步生效');
+}
+function schTag(st) {
+  return st === '进行中' ? 'tag-blue'
+    : st === '已结束' ? 'tag-gray'
+      : st === '即将开始' ? 'tag-purple' : 'tag-amber';
+}
+const schPage = { page: 1, size: 10 };
+
+function schRender() {
+  const tb = document.getElementById('schTbody');
+  if (!tb) return;
+  const src = schLoad(), list = App.pageSlice(src, schPage);
+  tb.innerHTML = list.map(function (x) {
+    return '<tr><td>' + x.id + '</td>'
+      + '<td class="strong">' + x.nm
+      + (x.arena ? ' <span class="tag tag-amber">擂台</span>' : '') + '</td>'
+      + '<td>' + x.type + '</td><td>' + x.station + '</td><td>' + x.date + '</td>'
+      + '<td><span class="tag ' + schTag(x.status) + '">' + x.status + '</span></td>'
+      + '<td>' + x.n + ' 人</td>'
+      + '<td>' + (CAN_MANAGE
+        ? '<button class="btn btn-sm btn-outline" data-ed="' + x.id + '">编辑</button> '
+          + '<button class="btn btn-sm btn-outline" data-del="' + x.id + '">删除</button>'
+        : '<span class="small muted">只读</span>') + '</td></tr>';
+  }).join('');
+  tb.querySelectorAll('[data-ed]').forEach(function (b) {
+    b.addEventListener('click', function () { schEdit(+b.getAttribute('data-ed')); });
+  });
+  tb.querySelectorAll('[data-del]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      const id = +b.getAttribute('data-del');
+      const arr = schLoad().filter(function (x) { return x.id !== id; });
+      schSave(arr); schRender(); App.toast('🗑️ 赛程已删除');
+    });
+  });
+  App.pageBar('schPager', schPage, src.length, schRender);
+}
+/* 编辑 / 新建共用同一张表单，均为旧系统 SchedulePanel 的六个字段 */
+function schForm(cur, cb) {
+  const isNew = !cur;
+  App.sheet({
+    title: isNew ? '新建赛程' : '编辑赛程',
+    tag: cur ? cur.nm : '新建',
+    width: 520,
+    sections: [{ t: 'form', title: '赛程信息', submit: isNew ? '创建' : '保存', fields: [
+      { k: 'nm', label: '赛程名称', ph: '例如：10月团队赛', value: cur ? cur.nm : '' },
+      { k: 'type', label: '类型', type: 'select', options: DB.schedTypes, value: cur ? cur.type : '排位赛' },
+      { k: 'station', label: '安检站', type: 'select', options: DB.schedStations, value: cur ? cur.station : '安检总站' },
+      { k: 'date', label: '日期', ph: 'YYYY-MM-DD', value: cur ? cur.date : '' },
+      { k: 'status', label: '状态', type: 'select', options: DB.schedStatus, value: cur ? cur.status : '报名中' },
+      { k: 'n', label: '报名人数', value: String(cur ? cur.n : 0) }],
+      onSubmit: function (v, api) {
+        if (!v.nm || !v.nm.trim()) return App.toast('⚠️ 请填写赛程名称');
+        const arr = schLoad();
+        if (isNew) {
+          const id = Math.max.apply(null, arr.map(function (x) { return x.id; }).concat([0])) + 1;
+          const it = { id: id, nm: v.nm, type: v.type, station: v.station,
+            date: v.date || new Date().toISOString().slice(0, 10), status: v.status, n: parseInt(v.n, 10) || 0 };
+          if (it.type === '擂台赛') it.arena = { id: 'AR' + id, king: '—', unit: '—', streak: 0 };
+          arr.push(it);
+          schSave(arr); App.toast('✅ 新赛程已创建');
+        } else {
+          const it = arr.filter(function (x) { return x.id === cur.id; })[0];
+          it.nm = v.nm; it.type = v.type; it.station = v.station;
+          it.date = v.date; it.status = v.status; it.n = parseInt(v.n, 10) || 0;
+          if (it.type === '擂台赛' && !it.arena) it.arena = { id: 'AR' + it.id, king: '—', unit: '—', streak: 0 };
+          if (it.type !== '擂台赛') delete it.arena;
+          schSave(arr); App.toast('✅ 赛程已更新');
+        }
+        api.close(); schRender();
+      } }],
+    actions: [{ text: '取消', cls: 'btn-outline', on: function (a) { a.close(); } }]
+  });
+}
+function schEdit(id) {
+  const it = schLoad().filter(function (x) { return x.id === id; })[0];
+  if (it) schForm(it);
+}
+(function () {
+  const btn = document.querySelector('[data-newsched]');
+  if (btn && CAN_MANAGE) btn.addEventListener('click', function () { schForm(null); });
+  schRender();
+})();
+</script>
+</body>
+</html>

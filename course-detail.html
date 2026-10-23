@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>课程详情 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title">
+        <div class="row between wrap" style="gap:10px">
+          <div class="row center wrap" style="gap:8px">
+            <a class="btn btn-sm btn-outline" href="course.html">返回</a>
+            <h2 style="margin:0" id="dName">课程详情</h2>
+            <span class="tag" id="dTag">—</span>
+          </div>
+          <span class="row" style="gap:6px" id="dAct"></span>
+        </div>
+        <p class="small muted" id="dSub" style="margin-top:6px"></p>
+      </div>
+
+      <div class="card mb16">
+        <div class="card-head"><h3>课程信息</h3></div>
+        <div class="card-pad" id="dInfo"></div>
+      </div>
+
+      <div class="card mb16">
+        <div class="card-head"><h3>教学大纲</h3>
+          <span class="small muted" id="dSylSub"></span></div>
+        <div class="card-pad" id="dSyl"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>选用本课程的培训班</h3></div>
+        <div class="card-pad" id="dCls"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script>
+/* 课程详情页：按课程 ?gid= 打开，只读查看（课程信息 / 教学大纲 / 选用的培训班） */
+const GID = (location.search.match(/gid=([^&]*)/) || [, ''])[1];
+App.mount({ active: 'teach-course', title: '课程详情' });
+
+/* 建课 / 大纲 / 课件编排的写操作只属于任课教员与超级管理员；单位管理员为只读视图 */
+const CAN_TEACH = ['teacher', 'admin'].indexOf(App.getRole()) >= 0;
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function tagOf(st) {
+  return st === '已发布' ? 'tag-green' : st === '审核中' ? 'tag-amber' : st === '已下线' ? 'tag-red' : 'tag-gray';
+}
+
+function render() {
+  const c = LMS.find(GID);
+  if (!c) {
+    document.getElementById('dName').textContent = '课程不存在';
+    document.getElementById('dTag').textContent = '—';
+    document.getElementById('dSub').textContent = '该课程可能已被删除，请返回课程管理重新选择。';
+    ['dInfo', 'dSyl', 'dCls'].forEach(id => { document.getElementById(id).innerHTML = ''; });
+    document.getElementById('dSylSub').textContent = '';
+    document.getElementById('dAct').innerHTML = '';
+    return;
+  }
+
+  document.getElementById('dName').textContent = c.t;
+  const tg = document.getElementById('dTag');
+  tg.textContent = c.status;
+  tg.className = 'tag ' + tagOf(c.status);
+  document.getElementById('dSub').innerHTML =
+    esc([c.hour + ' 学时', c.teacher, c.unit, c.created].filter(Boolean).join(' · '))
+    + (c.src === 'teacher' ? ' <span class="tag tag-purple">自建</span>' : '');
+  document.getElementById('dAct').innerHTML =
+    '<button class="btn btn-sm btn-outline" data-act="syl">导出大纲</button>'
+    + (CAN_TEACH ? '<a class="btn btn-sm btn-primary" href="course.html">去课程管理编排</a>' : '');
+
+  renderInfo(c);
+  renderSyl(c);
+  renderCls(c);
+  bind();
+}
+
+/* 课程信息：两项一组的键值表 */
+function renderInfo(c) {
+  const items = [
+    ['计划学时', (c.hour || 0) + ' 学时'],
+    ['课件总时长', Math.round(LMS.totalSec(c) / 60) + ' min'], ['合格分数', (c.pass || 80) + ' 分'],
+    ['创建人', c.teacher || '—'], ['所属单位', c.unit || '—'],
+    ['教学目标', c.goal || '—'],
+    ['覆盖知识点', (c.items || []).map(k => LMS.itemMeta(k).name).join(' / ') || '通用'],
+    ['课程来源', c.src === 'teacher' ? '教员自建' : '平台课程']
+  ];
+  /* 课程简介 + 课程封面（有封面时右侧展示，非必填） */
+  const intro = c.intro
+    ? `<div class="small" style="color:var(--ink-700);line-height:1.7">${esc(c.intro)}</div>`
+    : '<div class="small muted">暂无课程简介。</div>';
+  const cover = c.cover
+    ? `<img src="${c.cover}" alt="课程封面" style="width:280px;max-height:158px;object-fit:cover;border-radius:12px;border:1px solid var(--line)">`
+    : '';
+  document.getElementById('dInfo').innerHTML = `
+    <div class="row between wrap" style="gap:16px;margin-bottom:16px">
+      <div style="flex:1;min-width:240px">
+        <div class="strong small" style="margin-bottom:6px">课程简介</div>${intro}
+      </div>
+      ${cover}
+    </div>
+    <dl class="kv">${items.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+}
+
+/* 教学大纲：按模块分组列出小节，并标注该节课件编排情况 */
+function renderSyl(c) {
+  const syl = LMS.syllabus(c);
+  const ls = LMS.lessonsOf(c);
+  document.getElementById('dSylSub').textContent = `共 ${syl.length} 模块 ${ls.length} 节`;
+  /* 模块自己也可以挂一份课件，有就单独列一行；空模块（还没排小节）也要显示出来 */
+  document.getElementById('dSyl').innerHTML = syl.length ? syl.map(m => {
+    const mm = LMS.modMediaOf(m), hasM = LMS.modHasMedia(m);
+    const mFrom = mm.matId ? '　来源：课件 ' + esc((LMS.findMat(mm.matId) || {}).t || mm.matId) : '';
+    return `
+    <div style="margin-bottom:12px">
+      <div class="strong small" style="margin-bottom:6px">${esc(m.t)} <span class="small muted">${m.ls.length} 节</span></div>
+      ${hasM ? `<div class="small muted" style="margin-bottom:6px">模块课件：${LMS.mediaMeta(mm.type).t}${mm.name ? '（' + esc(mm.name) + '）' : ''}${mFrom}</div>` : ''}
+      <div class="crs-list">
+        ${m.ls.length ? m.ls.map((l, i) => {
+          const md = LMS.mediaOf(l), has = LMS.hasMedia(l), mt = LMS.mediaMeta(md.type);
+          const from = md.matId ? '　来源：课件 ' + esc((LMS.findMat(md.matId) || {}).t || md.matId) : '';
+          return `<div class="crs-row">
+            <span class="no">${i + 1}</span>
+            <span class="t">${esc(l.t)}<span class="m">${esc(l.dur)} · ${esc(l.kind)} · 课件：${has ? mt.t + (md.name ? '（' + esc(md.name) + '）' : '') + from : '未编排（学员端显示演示课件）'}</span></span>
+            <span class="tag ${has ? 'tag-green' : 'tag-gray'}">${has ? '已编排' : '未编排'}</span>
+          </div>`;
+        }).join('') : '<div class="small muted" style="padding:6px 0">该模块暂无小节</div>'}
+      </div>
+    </div>`;
+  }).join('') : '<div class="small muted">该课程暂无大纲。</div>';
+}
+
+/* 选用本课程的培训班：点班级名进入该班详情 */
+function renderCls(c) {
+  const cs = LMS.courseCls(GID);
+  document.getElementById('dCls').innerHTML = cs.length ? `<div class="crs-list">
+    ${cs.map(x => `<div class="crs-row">
+      <span class="t">${esc(x.name)}<span class="m">${esc(x.gid)} · ${esc(x.type)} · ${esc(x.teacher || '—')} · ${esc(x.start)} ~ ${esc(x.end || '待定')} · ${(x.students || []).length} 人</span></span>
+      <span class="tag ${x.status === '进行中' ? 'tag-blue' : x.status === '已结业' ? 'tag-green' : 'tag-amber'}">${esc(x.status)}</span>
+      <button class="btn btn-sm btn-outline" data-cls="${esc(x.gid)}">查看班级</button>
+    </div>`).join('')}</div>` : '<div class="small muted">暂无培训班选用本课程。</div>';
+}
+
+function bind() {
+  document.querySelectorAll('[data-act="syl"]').forEach(b => b.addEventListener('click', () => {
+    const c = LMS.find(GID);
+    if (!c) return;
+    const ls = LMS.lessonsOf(c);
+    App.download(`大纲-${c.t}.csv`,
+      [['模块', '小节', '时长', '形式']].concat(ls.map(l => [l.mod, l.t, l.dur, l.kind])));
+  }));
+  document.querySelectorAll('[data-cls]').forEach(b => b.addEventListener('click', () => {
+    location.href = 'class-detail.html?gid=' + encodeURIComponent(b.dataset.cls);
+  }));
+}
+
+render();
+</script>
+</body>
+</html>

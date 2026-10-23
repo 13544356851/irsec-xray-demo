@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登录 · 安检人员培训考核系统</title>
+  <meta name="description" content="安检人员培训考核系统登录入口。">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png">
+  <link rel="stylesheet" href="assets/css/site.css?v=20261014.476">
+  <style>
+    .hide { display: none !important; }
+    html, body { height: 100%; }
+    body.login-body {
+      min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px;
+      background: radial-gradient(900px 520px at 12% 4%, rgba(56,189,248,.22), transparent 60%),
+                  radial-gradient(760px 470px at 88% 94%, rgba(59,130,246,.18), transparent 58%),
+                  linear-gradient(155deg, #040a16 0%, #071226 45%, #0a1d40 100%);
+      overflow-x: hidden;
+    }
+    /* 网格底纹 */
+    body.login-body::before { content: ""; position: fixed; inset: 0; opacity: .26; pointer-events: none;
+      background-image: linear-gradient(rgba(255,255,255,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.05) 1px, transparent 1px);
+      background-size: 52px 52px; -webkit-mask-image: radial-gradient(1100px 720px at 50% 0%, #000 42%, transparent 86%);
+      mask-image: radial-gradient(1100px 720px at 50% 0%, #000 42%, transparent 86%); }
+    /* 扫描光带 */
+    body.login-body::after { content: ""; position: fixed; top: 0; left: -30%; width: 46%; height: 100%; pointer-events: none;
+      background: linear-gradient(90deg, transparent, rgba(56,189,248,.10), transparent);
+      transform: skewX(-18deg); animation: loginScan 9s linear infinite; }
+    @keyframes loginScan { 0% { left: -40%; } 100% { left: 130%; } }
+    @media (prefers-reduced-motion: reduce) { body.login-body::after { animation: none; opacity: .5; } }
+
+    /* 登录框上方：系统名称 */
+    .login-sys { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center;
+      gap: 12px; margin-bottom: 26px; text-align: center; }
+    .sys-row { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; }
+    .login-sys .sys-img { height: 40px; width: auto; display: block; filter: drop-shadow(0 0 14px rgba(56,189,248,.3)); }
+    .login-sys h1 { margin: 0; font-weight: 600; color: #fff; letter-spacing: .16em; line-height: 1.25;
+      font-size: clamp(20px, 2.8vw, 30px); text-shadow: 0 2px 24px rgba(3,10,24,.6); }
+    .login-sys .en { font-weight: 600; letter-spacing: .3em; color: rgba(56,189,248,.72);
+      font-size: clamp(9px, 1.05vw, 11.5px); }
+
+    /* 登录卡片：深色玻璃 + 冷光描边 */
+    .auth-card { position: relative; z-index: 1; width: 100%; max-width: 420px; padding: 30px 32px 26px;
+      border-radius: 18px; color: #e9f2ff; font-family: var(--font);
+      background: linear-gradient(165deg, rgba(17,34,66,.82), rgba(8,18,38,.88));
+      border: 1px solid rgba(86,166,255,.22);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 26px 70px rgba(2,8,20,.55), inset 0 1px 0 rgba(255,255,255,.07); }
+    .auth-card::before { content: ""; position: absolute; left: 30px; right: 30px; top: 0; height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(56,189,248,.9), transparent); }
+
+    .auth-card h2 { font-size: 22px; color: #fff; letter-spacing: .5px; margin-bottom: 4px; }
+    .auth-card .sub { font-size: 12.5px; color: rgba(233,242,255,.5); margin-bottom: 20px; }
+
+    .auth-tabs { display: flex; gap: 4px; padding: 4px; border-radius: 999px; margin-bottom: 20px;
+      background: rgba(255,255,255,.05); border: 1px solid rgba(120,170,230,.14); }
+    .auth-tabs button { flex: 1; border: 0; background: transparent; font: 600 13.5px var(--font);
+      color: rgba(233,242,255,.6); padding: 9px 0; border-radius: 999px; cursor: pointer; transition: .22s; }
+    .auth-tabs button.active { color: #fff; background: linear-gradient(135deg, rgba(14,165,233,.92), rgba(37,99,235,.92));
+      box-shadow: 0 4px 16px rgba(14,165,233,.34); }
+
+    /* 账号 / 密码 */
+    .fld { position: relative; margin-bottom: 14px; }
+    .fld label { display: block; font-size: 11.5px; letter-spacing: .6px; color: rgba(233,242,255,.55); margin-bottom: 6px; }
+    .fld .ic { position: absolute; left: 13px; bottom: 10px; width: 17px; height: 17px; color: rgba(56,189,248,.75); pointer-events: none; }
+    /* 输入框与身份下拉共用一套样式（与官网登录卡片一致） */
+    .fld input, .fld select { width: 100%; padding: 11px 13px; font: 14px var(--font); color: #eaf3ff;
+      background: rgba(255,255,255,.05); border: 1px solid rgba(120,170,230,.22); border-radius: 10px; transition: .2s; }
+    .fld input { padding-left: 38px; }
+    .fld input::placeholder { color: rgba(233,242,255,.28); }
+    .fld input:focus, .fld select:focus { outline: none; border-color: #38bdf8; background: rgba(56,189,248,.07);
+      box-shadow: 0 0 0 3px rgba(56,189,248,.14); }
+    .fld select { cursor: pointer; }
+    .fld select option { color: var(--ink-900); background: var(--surface); }
+
+    .btn-login { width: 100%; padding: 13px; border: 0; border-radius: 10px; cursor: pointer; color: #fff;
+      font: 700 15px var(--font); letter-spacing: 5px; margin-top: 4px;
+      background: linear-gradient(135deg, #0ea5e9, #2563eb); box-shadow: 0 10px 26px rgba(14,165,233,.32); transition: .22s; }
+    .btn-login:hover { transform: translateY(-1px); box-shadow: 0 14px 32px rgba(14,165,233,.45); }
+
+    /* 小程序：手机框里的登录页（与 mini.html 首屏同一套表单） */
+    .mp-wrap { display: flex; justify-content: center; padding: 2px 0 4px; }
+    .mp-phone { position: relative; width: 300px; border-radius: 30px; padding: 26px 22px 20px;
+      background: linear-gradient(180deg, #0d1a2e, #070e1b 62%, #060b15);
+      border: 1px solid rgba(120,170,230,.24);
+      box-shadow: 0 26px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.07); }
+    /* 屏幕上的斜向光泽，模拟玻璃反光 */
+    .mp-phone::before { content: ""; position: absolute; inset: 0; border-radius: 30px; pointer-events: none;
+      background: linear-gradient(125deg, rgba(255,255,255,.07) 0%, rgba(255,255,255,0) 38%); }
+    .mp-close { position: absolute; right: 12px; top: 12px; z-index: 2; width: 26px; height: 26px; padding: 0;
+      border: 0; border-radius: 50%; cursor: pointer; line-height: 1;
+      background: rgba(255,255,255,.14); color: #cfdcef; font: 500 15px var(--font); }
+    .mp-close:hover { background: rgba(255,255,255,.24); color: #fff; }
+    /* 听筒 */
+    .mp-phone::after { content: ""; position: absolute; top: 13px; left: 50%; transform: translateX(-50%);
+      width: 56px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.16); }
+    .mp-logo { display: block; height: 36px; width: auto; margin: 14px auto 10px; position: relative; }
+    .mp-t { position: relative; text-align: center; font-size: 18px; font-weight: 600; color: #eaf3ff;
+      letter-spacing: .5px; margin: 0 0 20px; }
+    .mp-fld { position: relative; margin-bottom: 12px; }
+    .mp-fld label { display: block; font-size: 11.5px; color: rgba(233,242,255,.55); margin-bottom: 5px; }
+    .mp-fld input { width: 100%; box-sizing: border-box; height: 42px; padding: 0 12px; font: 13.5px var(--font);
+      color: #eaf3ff; background: rgba(255,255,255,.04); border: 1px solid rgba(120,170,230,.22);
+      border-radius: 10px; transition: .2s; }
+    .mp-fld input:focus { outline: none; border-color: #38bdf8; background: rgba(56,189,248,.07);
+      box-shadow: 0 0 0 3px rgba(56,189,248,.14); }
+    .mp-pwd { position: relative; }
+    .mp-pwd input { padding-right: 46px; }
+    .mp-eye { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); border: 0; background: none;
+      padding: 2px 4px; color: #6ea8e8; font: 500 11.5px var(--font); cursor: pointer; }
+    .mp-btn { position: relative; width: 100%; height: 44px; margin-top: 4px; border: 0; border-radius: 22px;
+      cursor: pointer; color: #fff; font: 700 14.5px var(--font); letter-spacing: 3px;
+      background: linear-gradient(135deg, #22c55e, #16a34a); box-shadow: 0 10px 24px rgba(34,197,94,.28); transition: .2s; }
+    .mp-btn:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(34,197,94,.4); }
+    .mp-err { text-align: center; font-size: 11.5px; color: #fca5a5; height: 15px; margin-top: 8px; }
+    .mp-tip { position: relative; text-align: center; font-size: 10.5px; line-height: 1.6;
+      color: rgba(233,242,255,.42); margin-top: 2px; }
+    .mp-tip a { color: rgba(110,168,232,.9); text-decoration: none; }
+    /* home 指示条 */
+    .mp-home { width: 104px; height: 4px; border-radius: 2px; margin: 16px auto 2px; background: rgba(255,255,255,.22); }
+
+    @media (max-width: 760px) {
+      body.login-body { padding: 16px; }
+      .auth-card { padding: 26px 20px 22px; }
+    }
+    /* 视口过矮时改为顶部对齐，避免卡片上下被裁切 */
+    @media (max-height: 640px) {
+      body.login-body { justify-content: flex-start; padding-top: 88px; padding-bottom: 32px; }
+    }
+    /* 卡片比视口高时（笔记本 768 高常见）改成从顶部排，避免 flex 居中把上面裁掉 */
+    @media (max-height: 800px) {
+      body.login-body { justify-content: flex-start; padding: 28px 24px; }
+      .login-sys { margin-bottom: 22px; }
+    }
+  </style>
+</head>
+<body class="login-body">
+
+  <div class="login-sys">
+    <div class="sys-row">
+      <img src="assets/img/brand-logo.png" alt="智慧航安 IRSEC" class="sys-img" style="height:40px;width:auto">
+      <h1>安检人员培训考核系统</h1>
+    </div>
+    <div class="en">SECURITY SCREENING TRAINING &amp; ASSESSMENT SYSTEM</div>
+  </div>
+
+  <main class="auth-card">
+    <div class="auth-tabs" data-tabs="auth">
+      <button class="active" data-key="in">账号登录</button>
+      <button data-key="mini">小程序</button>
+    </div>
+
+    <!-- 账号登录 -->
+    <div data-pane="auth" data-key="in">
+      <div class="fld">
+        <label for="user">账号</label>
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.6 3.1-5.6 7-5.6s7 2 7 5.6"/>
+        </svg>
+        <input id="user" type="text" autocomplete="username" value="AJ-2019-0387">
+      </div>
+      <div class="fld">
+        <label for="pwd">密码</label>
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <rect x="5" y="11" width="14" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/>
+        </svg>
+        <input id="pwd" type="password" autocomplete="current-password" value="demo1234">
+      </div>
+      <div class="fld">
+        <label for="lgRole">登录身份</label>
+        <select id="lgRole">
+          <option value="student">学员</option>
+          <option value="teacher">教员</option>
+          <option value="org">单位管理员</option>
+          <option value="admin">超级管理员</option>
+        </select>
+      </div>
+      <button class="btn-login" id="btnLogin">登 录</button>
+
+    </div>
+
+    <!-- 小程序：登录页直接嵌在手机框里，登录后进小程序首页 -->
+    <div data-pane="auth" data-key="mini" class="hide">
+      <div class="mp-wrap" id="mpWrap">
+        <div class="mp-phone">
+          <button class="mp-close" id="mpClose" type="button" aria-label="关闭">×</button>
+          <img class="mp-logo" src="assets/img/brand-logo.png" alt="智慧航安">
+          <div class="mp-t">航安云智库</div>
+          <div class="mp-fld">
+            <label for="mpUser">账号</label>
+            <input id="mpUser" type="text" autocomplete="off" value="AJ-2019-0387">
+          </div>
+          <div class="mp-fld">
+            <label for="mpPwd">密码</label>
+            <div class="mp-pwd">
+              <input id="mpPwd" type="password" autocomplete="off" value="demo1234">
+              <button class="mp-eye" id="mpEye" type="button">显示</button>
+            </div>
+          </div>
+          <button class="mp-btn" id="mpLogin" type="button">登 录</button>
+          <div class="mp-err" id="mpErr"></div>
+          <div class="mp-tip">登录即代表同意<a href="javascript:;">《用户服务协议》</a>与<a href="javascript:;">《隐私政策》</a></div>
+          <div class="mp-home"></div>
+        </div>
+      </div>
+      <p class="sub" id="mpHint" style="text-align:center;margin:14px 0 0">账号与电脑端一致 · 登录后进入小程序首页</p>
+      <button class="btn-login" id="btnMini" style="display:none">打开小程序</button>
+    </div>
+  </main>
+
+  <script>
+    /* 标签页切换 */
+    document.querySelectorAll('[data-tabs=auth] button').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var wrap = btn.closest('[data-tabs]');
+        wrap.querySelectorAll('button').forEach(function (b) { b.classList.remove('active'); });
+        btn.classList.add('active');
+        document.querySelectorAll('[data-pane=' + wrap.dataset.tabs + ']').forEach(function (p) {
+          p.classList.toggle('hide', p.dataset.key !== btn.dataset.key);
+        });
+      });
+    });
+
+    /* 本地存储被禁用或写满时不阻断跳转 */
+    function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
+
+    /* 演示身份 → 各自工作台（与官网登录弹窗分流一致） */
+    var ROLE_HOME = { student: 'workbench.html', teacher: 'teacher-home.html',
+                      org: 'org.html', admin: 'admin.html' };
+    document.getElementById('btnLogin').addEventListener('click', function () {
+      var role = (document.getElementById('lgRole') || {}).value || 'student';
+      safeSet('demo_role', role);
+      /* 学员先进「段位形象」启动页（可点击跳过），其余角色直接进工作台 */
+      location.href = (role === 'student')
+        ? 'welcome.html'
+        : (ROLE_HOME[role] || 'workbench.html');
+    });
+
+    /* 回车登录 */
+    document.querySelectorAll('#user, #pwd').forEach(function (i) {
+      i.addEventListener('keydown', function (e) { if (e.key === 'Enter') document.getElementById('btnLogin').click(); });
+    });
+
+    /* 小程序页签：在手机框里登录，登录态写 sessionStorage，跳过去直接进首页 */
+    function openMini() { location.href = 'mini.html'; }
+    var mpErr = document.getElementById('mpErr');
+    function mpLogin() {
+      var u = (document.getElementById('mpUser').value || '').trim();
+      var w = document.getElementById('mpPwd').value || '';
+      if (!u) { mpErr.textContent = '请输入账号'; return; }
+      if (!w) { mpErr.textContent = '请输入密码'; return; }
+      mpErr.textContent = '';
+      try {
+        sessionStorage.setItem('demo_wx_auth', '1');
+        sessionStorage.setItem('demo_mp_user', u);
+        sessionStorage.setItem('demo_role', 'student');
+      } catch (e) {}
+      openMini();
+    }
+    document.getElementById('mpLogin').addEventListener('click', mpLogin);
+    ['mpUser', 'mpPwd'].forEach(function (id) {
+      document.getElementById(id).addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') mpLogin();
+      });
+    });
+    document.getElementById('mpEye').addEventListener('click', function () {
+      var i = document.getElementById('mpPwd'), show = i.type === 'password';
+      i.type = show ? 'text' : 'password';
+      this.textContent = show ? '隐藏' : '显示';
+    });
+    /* × 收起手机框，可从下方按钮再打开 */
+    document.getElementById('mpClose').addEventListener('click', function () {
+      document.getElementById('mpWrap').style.display = 'none';
+      document.getElementById('mpHint').textContent = '小程序窗口已关闭';
+      document.getElementById('btnMini').style.display = '';
+    });
+    document.getElementById('btnMini').addEventListener('click', function () {
+      document.getElementById('mpWrap').style.display = '';
+      document.getElementById('mpHint').textContent = '账号与电脑端一致 · 登录后进入小程序首页';
+      this.style.display = 'none';
+    });
+  </script>
+</body>
+</html>

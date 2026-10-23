@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>课程学习 · 课件与判图练习</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  /* 左：学习内容；右：教学大纲（高度对齐学习区）＋ 学习记录 */
+  .learn-body { display: grid; grid-template-columns: 1fr 300px; gap: 14px; align-items: start; }
+  .learn-side { display: flex; flex-direction: column; gap: 12px; }
+  .learn-side > .card { margin-bottom: 0; }
+  .card-syl { display: flex; flex-direction: column; }
+  .card-syl .card-pad { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .card-syl .card-pad::-webkit-scrollbar { width: 6px; }
+  .card-syl .card-pad::-webkit-scrollbar-thumb { background: rgba(255,255,255,.18); border-radius: 3px; }
+  .card-syl .card-pad::-webkit-scrollbar-thumb:hover { background: #b9c3d1; }
+  body.side-off .learn-body { grid-template-columns: 1fr; }
+  body.side-off .learn-side { display: none; }
+
+  .syl-list { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; cursor: pointer; margin-bottom: 10px; }
+  .syl-list .syl-h { padding: 8px 12px; background: var(--surface-hover); border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink-500); }
+  .syl-i { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-bottom: 1px solid var(--line); font-size: 13px; background: var(--surface); }
+  .syl-i:last-child { border-bottom: 0; }
+  .syl-i:hover { background: var(--surface-hover); }
+  .syl-i .no { width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,.06); color: var(--ink-500); display: grid; place-items: center; font-size: 11px; flex: none; }
+  .syl-i.done .no { background: rgba(34,197,94,.16); color: #16a34a; }
+  .syl-i.cur .no { background: rgba(56,189,248,.16); color: var(--blue); }
+  .syl-i.cur { background: var(--surface-hover); }
+  .syl-i .t { flex: 1; min-width: 0; line-height: 1.35; }
+  .syl-i .m { display: block; margin-top: 2px; color: var(--ink-500); font-size: 11px; }
+
+  /* 全屏学习舞台：课件按教员上传的格式呈现 */
+  .learn-stage { background: #04101f; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+  .stage-head { padding: 11px 14px; background: #0b1e38; }
+  .stage-head .st-t { color: #fff; font-size: 15px; font-weight: 600; }
+  .stage-media { flex: 1; display: flex; flex-direction: column; min-height: 400px; }
+  .stage-media .lms-player { flex: 1; display: flex; flex-direction: column; border: 0; border-radius: 0; background: transparent; }
+  .stage-media .lms-screen { flex: 1; height: auto; min-height: 320px; position: relative; }
+  .stage-media .lms-imgbox, .stage-media .lms-doc { flex: 1; height: auto; min-height: 320px; }
+  .stage-media video, .stage-media iframe { width: 100%; height: 100%; border: 0; display: block; background: #000; }
+  .stage-media .lms-ctrl { border-top: 1px solid rgba(255,255,255,.14); color: #cbd5e1; }
+  .stage-media .lms-ctrl .small.muted { color: #9fb3d1; }
+  .stage-media .lms-bar { background: rgba(255,255,255,.12); }
+  .stage-foot { padding: 10px 14px; background: #0b1e38; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  /* 深色舞台内的倍速控件与次要操作 */
+  .stage-media .lms-speed-btn { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.18); color: #cbd5e1; }
+  .stage-media .lms-speed-btn:hover { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.36); color: #fff; }
+  .stage-link { border: 0; background: none; color: #9fb3d1; font-size: 13px; padding: 6px 2px; cursor: pointer; }
+  .stage-link:hover { color: #fff; text-decoration: underline; }
+  .learn-stage:fullscreen { border-radius: 0; width: 100vw; height: 100vh; }
+
+  /* 沉浸学习模式（自动进入全屏；浏览器拒绝原生全屏时的兜底布局） */
+  body.fs .sidebar, body.fs #topbar, body.fs .page-title, body.fs .learn-side { display: none !important; }
+  body.fs .app { display: block; }
+  body.fs .main { padding: 0 !important; max-width: none !important; }
+  body.fs .learn-body { grid-template-columns: 1fr; gap: 0; }
+  body.fs .learn-stage { border-radius: 0; height: 100vh; }
+  body.fs .stage-media { min-height: 0; }
+  body.fs .learn-main > .card { margin: 0; border-radius: 0; border-left: 0; border-right: 0; }
+  .learn-stage:fullscreen .stage-media { min-height: 0; }
+  .learn-stage:fullscreen .lms-screen,
+  .learn-stage:fullscreen .lms-imgbox,
+  .learn-stage:fullscreen .lms-doc { min-height: 0; }
+
+  @media (max-width: 1180px) { .learn-body { grid-template-columns: 1fr; } .card-syl { min-height: 0; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div id="empty" class="hide">
+        <div class="card"><div class="card-pad" style="text-align:center;padding:60px 20px">
+          <div class="strong" style="font-size:16px">未选择课程</div>
+          <div class="small muted mt8">请从「学习中心 · 课程学习」中选择课程后进入学习。</div>
+          <a class="btn btn-primary mt16" href="study.html">前往课程列表</a>
+        </div></div>
+      </div>
+
+      <div id="wrap" class="hide">
+        <div class="page-title">
+          <div class="row center wrap" style="gap:8px" id="cTags"></div>
+        </div>
+
+        <div class="learn-body">
+          <div class="learn-main" id="mainCol"></div>
+          <div class="learn-side" id="sideCol"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script src="assets/js/learn.js?v=20261014.476"></script>
+<script>
+/* 课程学习是学员域页面（学习进度、笔记与提问均为学员个人数据）；
+   教员备课与选题走「知识题库 / 影像库」，不做学员视角预览，直连 URL 时回到各自工作台 */
+const ROLE_HOME = { teacher: 'teacher-home.html', org: 'org.html' };
+/* 超级管理员的菜单是全站并集且权限全开，点得到就该进得去，这里不把它踢回运营总览；
+   教员与单位管理员菜单里没有学员侧页面，仍按上表回到各自工作台 */
+if (App.getRole() !== 'student' && ROLE_HOME[App.getRole()]) location.replace(ROLE_HOME[App.getRole()]);
+
+App.mount({ active: 'study', title: '课程学习', });
+
+const esc = Learn.esc;
+const qs = new URLSearchParams(location.search);
+const GID = qs.get('gid') || '';
+const KEY = qs.get('lesson') || '';
+const CLS = qs.get('cls') || '';
+/* 课程 / 班级数据读取兜底：本地演示数据异常时不能让整页白屏 */
+let C = null, MYC = null, DATA_ERR = null;
+try {
+  C = GID ? LMS.find(GID) : null;
+  MYC = CLS ? LMS.findCls(CLS) : null;   // 班级上下文（从「我的培训班」进入）
+} catch (e) {
+  DATA_ERR = e;
+}
+
+const WANT_FS = qs.get('fs') === '1';
+function isFs() { return !!(document.fullscreenElement || document.body.classList.contains('fs')); }
+/* full: true 强制全屏进入；false 强制常规；不传则由「当前是否全屏」决定（页内切换章节不重新全屏） */
+function gotoLesson(key, full) {
+  const fs = full === true ? true : full === false ? false : isFs();
+  location.href = 'lesson.html?gid=' + encodeURIComponent(GID) + '&lesson=' + encodeURIComponent(key)
+    + (CLS ? '&cls=' + encodeURIComponent(CLS) : '') + (fs ? '&fs=1' : '');
+}
+function stateText(c) { return c.pr === 100 ? '已完成' : c.pr > 0 ? '进行中' : '未开始'; }
+function stCls(c) { return c.pr === 100 ? 'tag-green' : c.pr > 0 ? 'tag-blue' : 'tag-gray'; }
+
+/* 返回按钮在页头标签区渲染，事件在 renderHead 中绑定 */
+
+/* ---------- 右栏：教学大纲（与学习区顶部齐平，条目多时栏内滚动） ---------- */
+function renderSide(ls) {
+  const done = ls.filter(l => LMS.isDone(GID, l.key)).length;
+  document.getElementById('sideCol').innerHTML = `
+    <div class="card card-syl">
+      <div class="card-head"><h3>教学大纲</h3><span class="small muted">${done} / ${ls.length} 小节 · 完成度 ${C.pr}%</span></div>
+      <div class="card-pad">
+        <div class="bar mb16"><i style="width:${C.pr}%"></i></div>
+        ${LMS.syllabus(C).map(m => `
+          <div class="syl-list">
+            <div class="syl-h">${esc(m.t)}（${m.ls.length} 节）</div>
+            ${m.ls.map(l => {
+              const i = ls.findIndex(x => x.key === l.key);
+              const ok = LMS.isDone(GID, l.key);
+              const mt = LMS.mediaMeta(LMS.mediaOf(l).type);
+              const hasM = LMS.hasMedia(l);
+              return `<div class="syl-i ${ok ? 'done' : ''} ${KEY === l.key ? 'cur' : ''}" data-go="${l.key}">
+                <span class="no">${ok ? '✓' : i + 1}</span>
+                <span class="t">${esc(l.t)}<span class="m">${esc(l.dur)} · ${mt.icon}${hasM ? '' : '演示'}</span></span>
+              </div>`;
+            }).join('')}
+          </div>`).join('')}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h3>最近学习记录</h3></div>
+      <div class="card-pad">
+        <div class="tl">${LMS.learnLog(GID).slice(0, 5).map(l => `<div class="tl-i on"><div>${esc(l.ch)}</div><div class="tm">${esc(l.t)}</div></div>`).join('')
+          || '<div class="tl-i"><div class="small muted">暂无学习记录</div></div>'}</div>
+      </div>
+    </div>`;
+
+  const col = document.getElementById('sideCol');
+  col.querySelectorAll('[data-go]').forEach(el => el.addEventListener('click', () => gotoLesson(el.dataset.go)));
+}
+
+/* ---------- 右栏：全屏学习舞台 / 课程总览 ---------- */
+function renderMain(ls) {
+  const col = document.getElementById('mainCol');
+  const i = ls.findIndex(l => l.key === KEY);
+
+  if (i >= 0) {
+    const l = ls[i];
+    const done = LMS.isDone(GID, KEY);
+    const prev = ls[i - 1], next = ls[i + 1];
+    const m = LMS.mediaOf(l);
+    const mt = LMS.mediaMeta(m.type);
+    const hasM = LMS.hasMedia(l);
+    col.innerHTML = `
+      <div class="learn-stage" id="stage">
+        <div class="stage-head">
+          <div class="row between center wrap" style="gap:8px">
+            <div style="min-width:0">
+              <div class="st-t">第 ${i + 1} / ${ls.length} 节 · ${esc(l.t)}</div>
+            </div>
+            <span class="tag ${done ? 'tag-green' : 'tag-blue'}">${done ? '已完成' : '进行中'}</span>
+          </div>
+        </div>
+        <div class="stage-media">
+          ${Learn.mediaHTML(C, l, LMS.watchOf(GID, KEY))}
+        </div>
+        <div class="stage-foot">
+          <div class="row wrap" style="gap:8px">
+            <button class="btn btn-sm btn-outline" data-prev ${prev ? '' : 'disabled'}>← 上一节</button>
+            <button class="btn btn-sm btn-outline" data-next ${next ? '' : 'disabled'}>下一节 →</button>
+          </div>
+          <div class="row center wrap" style="gap:10px">
+            <button class="btn btn-sm btn-outline" data-full>⛶ 全屏学习</button>
+          </div>
+        </div>
+      </div>
+      <div class="card mt16"><div class="card-pad">${Learn.panelHTML(C, l)}</div></div>`;
+
+    Learn.bind(col, C, l, i);
+    if (prev) col.querySelector('[data-prev]').addEventListener('click', () => gotoLesson(prev.key));
+    if (next) col.querySelector('[data-next]').addEventListener('click', () => gotoLesson(next.key));
+    col.querySelector('[data-full]').addEventListener('click', toggleFull);
+
+    /* 学习 ≥ 90% 时自动完成本节（已取消「完成本节」按钮） */
+    const af = Learn.autoFinish(C, l);
+    if (af && af.ok) {
+      App.toast(af.msg);
+      if (af.rec) setTimeout(() => Learn.review(GID), 400);
+      else setTimeout(render, 200);
+    }
+  } else {
+    let idx = ls.findIndex(l => !LMS.isDone(GID, l.key));
+    if (idx < 0) idx = 0;
+    col.innerHTML = `
+      <div class="card">
+        <div class="card-head"><h3>课程总览</h3><span class="tag ${stCls(C)}">${stateText(C)}</span></div>
+        <div class="card-pad">
+          <div style="background:#04101f;border-radius:12px;overflow:hidden;margin-bottom:14px" data-cover></div>
+          <div class="cols-2" style="grid-template-columns:1fr 1fr">
+            <div class="pg"><div class="pg-top"><span>课程完成度</span><span class="strong">${C.pr}%</span></div><div class="pg-bar"><i style="width:${C.pr}%"></i></div></div>
+            <div class="pg"><div class="pg-top"><span>已学小节</span><span class="strong">${LMS.doneOf(GID).length} / ${ls.length}</span></div><div class="pg-bar"><i class="ok" style="width:${Math.round(LMS.doneOf(GID).length / ls.length * 100)}%"></i></div></div>
+          </div>
+          <div class="sheet-sec mt16" style="margin-bottom:0">
+            <h4>教学目标</h4>
+            <div class="lms-li"><span class="no">·</span><span>${esc(C.goal || '按认证要求掌握本课程的判读要点并达到合格标准。')}</span></div>
+            <div class="lms-li"><span class="no">·</span><span>合格标准：${C.pass || 80} 分</span></div>
+            <div class="lms-li"><span class="no">·</span><span>覆盖知识点：${esc((C.items || []).map(k => LMS.itemMeta(k).name).join(' / '))}</span></div>
+            <div class="lms-li"><span class="no">·</span><span>计划学时：${C.hour} h</span></div>
+          </div>
+          <div class="row wrap" style="gap:8px;margin-top:16px">
+            <button class="btn btn-primary" data-start>${C.pr === 0 ? '开始学习 →' : '继续学习 →'}</button>
+            <button class="btn btn-outline" data-today>加入今日任务</button>
+            ${C.pr === 100 ? '<button class="btn btn-outline" data-review>课程评价</button>' : ''}
+          </div>
+        </div>
+      </div>`;
+    /* 课程总览图：课程封面优先，未上传封面时回落到 X 光演示图 */
+    if (C.cover) col.querySelector('[data-cover]').innerHTML = `<img src="${C.cover}" alt="课程封面" style="width:100%;display:block">`;
+    else if (window.XRay) XRay.render(col.querySelector('[data-cover]'), { seed: LMS.hash(GID), caseId: (C.items||[]).filter(function(id){return /^xrc-/.test(id);})[0] || '', items: C.items });
+    col.querySelector('[data-start]').addEventListener('click', () => gotoLesson(ls[idx].key, true));
+    col.querySelector('[data-today]').addEventListener('click', () =>
+      App.toast(LMS.addToday(C.t, '课程学习', { hour: C.hour }) ? '已加入今日任务：' + C.t : '该课程已在今日任务中'));
+    const rv = col.querySelector('[data-review]');
+    if (rv) rv.addEventListener('click', () => Learn.review(GID));
+  }
+}
+
+/* ---------- 全屏 / 沉浸学习 ---------- */
+function setFs(on) {
+  document.body.classList.toggle('fs', on);
+  const b = document.querySelector('[data-full]');
+  if (b) b.textContent = on ? '⤢ 退出全屏' : '⛶ 全屏学习';
+}
+function toggleFull() {
+  const stage = document.getElementById('stage');
+  if (!stage) return;
+  if (document.fullscreenElement) { if (document.exitFullscreen) document.exitFullscreen(); return; }
+  if (document.body.classList.contains('fs')) { setFs(false); return; }   // 沉浸模式 → 退出
+  if (stage.requestFullscreen) {
+    stage.requestFullscreen().then(() => setFs(true)).catch(() => { setFs(true); App.toast('已进入沉浸学习模式（如需浏览器全屏可按 F11）'); });
+  } else { setFs(true); }
+}
+document.addEventListener('fullscreenchange', () => { setFs(!!document.fullscreenElement); setTimeout(syncSideHeight, 60); });
+/* 从课程卡片「开始学习 / 继续学习」进入时，直接全屏学习 */
+function enterFull() {
+  const stage = document.getElementById('stage');
+  if (!stage) return;
+  setFs(true);
+  if (stage.requestFullscreen) stage.requestFullscreen().catch(() => {});
+}
+
+/* ---------- 页头 ---------- */
+function renderHead(ls) {
+  const i = ls.findIndex(l => l.key === KEY);
+  /* 记录本次学习位置：「继续学习」据此接上次学习内容 */
+  if (i >= 0 && KEY) LMS.setLast(GID, KEY, MYC ? MYC.gid : '');
+  const crumb = MYC ? `学习中心 / 我的培训班 / ${MYC.name} / ${C.t}` : '学习中心 / 课程学习';
+  document.getElementById('cTags').innerHTML = `
+    <button class="btn btn-sm btn-outline" id="btnBack" title="${esc(crumb)}">← 返回</button>
+    ${MYC ? `<span class="tag tag-blue">班级课程：${esc(MYC.name)}</span>` : ''}
+    <span class="tag ${stCls(C)}">${stateText(C)} · ${C.pr}%</span>
+    ${C.src === 'teacher' ? '<span class="tag tag-purple">教员新课</span>' : ''}
+    <button class="btn btn-sm btn-outline" id="btnSide" title="收起 / 展开教学大纲">☰ 大纲</button>`;
+  const bk = document.getElementById('btnBack');
+  if (bk) bk.onclick = () => {
+    if (MYC) location.href = 'class.html?gid=' + encodeURIComponent(CLS);   // 回到该班级首页
+    else App.go('study.html', { tab: 'course' });
+  };
+  const sb = document.getElementById('btnSide');
+  if (sb) sb.addEventListener('click', () => {
+    document.body.classList.toggle('side-off');
+    App.toast(document.body.classList.contains('side-off') ? '已收起目录，课件区更宽' : '已展开目录');
+  });
+}
+
+function render() {
+  const ls = LMS.lessonsOf(C);
+  renderHead(ls);
+  renderSide(ls);
+  renderMain(ls);
+  syncSideHeight();
+}
+
+/* 教学大纲高度对齐学习区（舞台）：顶部与底部同一水平线，条目过多时大纲卡内滚动 */
+function syncSideHeight() {
+  const stage = document.getElementById('stage');
+  const syl = document.querySelector('#sideCol .card-syl');
+  if (!syl) return;
+  if (!stage || window.matchMedia('(max-width: 1180px)').matches
+    || document.body.classList.contains('side-off') || document.body.classList.contains('fs')) {
+    syl.style.height = ''; return;
+  }
+  const h = Math.max(stage.offsetHeight, 300);
+  syl.style.height = h + 'px';
+}
+window.addEventListener('resize', syncSideHeight);
+if (window.ResizeObserver) {
+  /* 舞台（含全屏 / 面板切换）尺寸变化时重新对齐 */
+  new ResizeObserver(syncSideHeight).observe(document.getElementById('mainCol'));
+}
+/* 大纲收起 / 展开后重新对齐 */
+document.addEventListener('click', e => {
+  if (e.target && e.target.closest && e.target.closest('#btnSide')) setTimeout(syncSideHeight, 50);
+});
+
+/* 兜底提示：异常时给可操作的信息，而不是半渲染的空白页 */
+function showFail(err) {
+  const em = document.getElementById('empty');
+  em.innerHTML = `<div class="card"><div class="card-pad" style="text-align:center;padding:60px 20px">
+    <div class="strong" style="font-size:16px">课程内容加载失败</div>
+    <div class="small muted mt8">${esc(String((err && err.message) || err || ''))}</div>
+    <div class="small muted mt8">多为本地演示数据异常或浏览器存储已满导致，可清除本站数据后重试。</div>
+    <a class="btn btn-primary mt16" href="study.html">返回课程列表</a>
+  </div></div>`;
+  em.classList.remove('hide');
+}
+
+if (!C) {
+  if (DATA_ERR) { console.error('[lesson] 学习页加载失败：', DATA_ERR); showFail(DATA_ERR); }
+  else document.getElementById('empty').classList.remove('hide');
+} else {
+  /* 先渲染成功再显示学习区：渲染异常时给出可操作的提示，而不是半渲染的空白页 */
+  try {
+    render();
+    document.getElementById('wrap').classList.remove('hide');
+    /* 点击「开始学习 / 继续学习」进入时，直接全屏学习本节 */
+    if (WANT_FS && KEY) setTimeout(enterFull, 120);
+  } catch (err) {
+    console.error('[lesson] 学习页渲染失败：', err);
+    showFail(err);
+  }
+}
+</script>
+</body>
+</html>

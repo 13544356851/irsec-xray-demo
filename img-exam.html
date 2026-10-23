@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>图像试卷库 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  .ie-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; max-height:380px; overflow:auto; }
+  .ie-q { border:1px solid var(--line); border-radius:10px; padding:8px; background:var(--surface); }
+  .ie-q .th { height:84px; background:#0b1220; border-radius:6px; overflow:hidden; display:flex; align-items:center; justify-content:center; cursor:zoom-in; }
+  .ie-q .th .xray-shot, .ie-q .th img { max-width:100%; max-height:100%; }
+  .ie-q .q { font-size:12px; margin-top:6px; line-height:1.5; }
+  .chk { display:flex; flex-wrap:wrap; gap:10px; }
+  .chk label { display:inline-flex; align-items:center; gap:4px; font-size:13px; }
+  /* 弹窗表单：库里 label 是 86px + nowrap，本页字段名偏长会直接顶到控件上（截图里
+     「题目数量（1 ~ 200）」压在输入框数字上），这里允许换行兜底；复选框组要占满控件区，
+     否则按内容撑开会把标签挤掉 */
+  .sheet .form-grid > .f { align-items: flex-start; }
+  .sheet .form-grid > .f > label { white-space: normal; line-height: 1.35; padding-top: 8px; }
+  .sheet .form-grid > .f > .chk { flex: 1; min-width: 0; }
+  .sheet .form-grid > .f > .chk .small { flex-basis: 100%; }
+  /* 组卷方式页签（与图像包「随机添加 / 手动添加」同一套排布） */
+  .ie-tabs { display:flex; gap:8px; }
+  .ie-tab { height:32px; padding:0 18px; border-radius:999px; border:1px solid var(--line);
+    background:transparent; color:var(--ink-500); font-size:13px; cursor:pointer; }
+  .ie-tab.on { background:rgba(34,211,238,.18); border-color:#22d3ee; color:#67e8f9; font-weight:700; }
+  .ie-panel { border:1px solid var(--line); border-radius:10px; padding:10px; background:var(--surface-2); }
+  .ie-sel2 { height:30px; max-width:180px; padding:0 8px; border:1px solid var(--line); border-radius:7px;
+    background:var(--surface); color:var(--ink-700); font-size:13px; }
+  .ie-ipt { height:30px; min-width:160px; flex:1 1 auto; padding:0 8px; border:1px solid var(--line);
+    border-radius:7px; background:var(--surface); color:var(--ink-700); font-size:13px; }
+  /* 手动添加：图库缩略图网格，点一下加、再点一下撤 */
+  .ie-pickgrid { display:grid; grid-template-columns:repeat(auto-fill,minmax(118px,1fr)); gap:8px;
+    max-height:240px; overflow:auto; align-content:start; }
+  .ie-pick { border:1px solid var(--line); border-radius:8px; padding:6px; background:var(--surface); cursor:pointer; }
+  .ie-pick.on { border-color:#22d3ee; box-shadow:0 0 0 2px rgba(34,211,238,.22); }
+  .ie-pick .th { height:62px; background:#0b1220; border-radius:6px; overflow:hidden; display:flex;
+    align-items:center; justify-content:center; }
+  .ie-pick .th svg, .ie-pick .th .xray-shot, .ie-pick .th img { max-width:100%; max-height:100%; }
+  .ie-pick .n { font-size:12px; margin-top:4px; line-height:1.3; }
+  /* 已选题目：排列顺序就是出题顺序 */
+  .ie-selbox { display:grid; grid-template-columns:repeat(auto-fill,minmax(262px,1fr)); gap:8px;
+    max-height:300px; overflow:auto; align-content:start; }
+  .ie-sel { position:relative; display:flex; gap:8px; align-items:center; border:1px solid var(--line);
+    border-radius:8px; padding:6px; background:var(--surface); }
+  .ie-sel .th { width:64px; height:52px; flex:0 0 64px; background:#0b1220; border-radius:6px;
+    overflow:hidden; display:flex; align-items:center; justify-content:center; }
+  .ie-sel .th svg, .ie-sel .th .xray-shot, .ie-sel .th img { max-width:100%; max-height:100%; }
+  .ie-sel .m { flex:1; min-width:0; font-size:12px; }
+  .ie-sel .m .small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ie-sel .m select { height:26px; margin-top:4px; padding:0 6px; border:1px solid var(--line);
+    border-radius:6px; background:var(--surface); color:var(--ink-700); font-size:12px; }
+  .ie-x { position:absolute; top:4px; right:4px; width:20px; height:20px; line-height:17px; text-align:center;
+    border-radius:50%; border:1px solid var(--line); background:var(--surface); color:var(--ink-500); cursor:pointer; }
+  /* 题的缩略图：合成图是 svg、自采影像是照片，容器给固定高度居中，两者才一样高 */
+  .ie-qth { height:62px; background:#0b1220; border-radius:6px; overflow:hidden; display:flex;
+    align-items:center; justify-content:center; }
+  .ie-qth svg, .ie-qth img { max-width:100%; max-height:100%; }
+  /* 看一道题的大图：容器紧贴图片（inline-block），定位圈才能用百分比叠准 */
+  .ie-pv-wrap { text-align:center; }
+  .ie-pv { position:relative; display:inline-block; max-width:100%; background:#0b1220;
+    border-radius:8px; overflow:hidden; }
+  .ie-pv svg { display:block; width:100%; max-width:480px; height:auto; }
+  .ie-pv img { display:block; max-height:360px; width:auto; max-width:100%; }
+  .ie-pin { position:absolute; border:2px solid #ff4d4f; border-radius:50%; aspect-ratio:1;
+    transform:translate(-50%,-50%); pointer-events:none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <!-- 筛选条件：与元素图像库同一套 .query 卡片，放在最上边 -->
+      <div class="card mb16">
+        <div class="query q3">
+          <div class="f"><label>采集设备</label><select id="ieFDev"></select></div>
+          <div class="f"><label>状态</label><select id="ieFSt">
+            <option value="">全部状态</option><option>编制中</option><option>审核中</option><option>已发布</option><option>未通过</option>
+          </select></div>
+          <div class="f"><label>试卷编号 / 名称</label><input id="ieFKey" placeholder="搜索试卷编号 / 名称"></div>
+          <div class="acts"><button class="btn btn-sm btn-outline" id="ieFReset">重置</button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <!-- 卡片头右侧放操作按钮：不再重复标题，与元素图像库同一套排布 -->
+        <div class="card-head" style="justify-content:flex-end">
+          <span class="row" style="gap:8px">
+            <button class="btn btn-sm btn-primary" id="btnNewIex">+ 制作图像试卷</button>
+          </span>
+        </div>
+        <div class="card-pad" id="ieList"></div>
+        <div class="pager" id="iePager"></div>
+</div>
+    </main>
+</div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script src="assets/js/imgview.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'teach-iex', title: '图像试卷库' });
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+const canMake = App.can('lib.manage') || App.can('paper.compose');
+function stCls(s) { return s === '已发布' ? 'tag-green' : s === '审核中' ? 'tag-amber' : s === '未通过' ? 'tag-red' : 'tag-gray'; }
+/* 试卷类型：只用了一种题型 = 题型名，多种 = 综合（与旧系统一致） */
+function paperType(e) {
+  const t = (e.qtypes || []).filter(Boolean);
+  return !t.length ? '—' : (t.length === 1 ? t[0] : '综合');
+}
+const iePage = { page: 1, size: 10 };
+
+function filtered() {
+  const dev = document.getElementById('ieFDev').value;
+  const st = document.getElementById('ieFSt').value;
+  const key = (document.getElementById('ieFKey').value || '').trim().toLowerCase();
+  return LMS.imgExams().filter(e => {
+    if (dev && e.device !== dev) return false;
+    if (st && e.status !== st) return false;
+    if (key && ((e.no || '') + ' ' + (e.t || '')).toLowerCase().indexOf(key) < 0) return false;
+    return true;
+  });
+}
+function renderList() {
+  const arr = filtered();
+  const rows = App.pageSlice(arr, iePage);
+  document.getElementById('ieList').innerHTML = rows.length ? `
+    <table class="mini-tb" style="min-width:980px">
+      <thead><tr>
+        <th style="width:13%">试卷编号</th><th style="width:20%">试卷名称</th><th style="width:12%">采集设备</th>
+        <th style="width:12%">试卷类型</th><th style="width:12%">题量 / 用时</th><th style="width:8%">状态</th>
+        <th style="width:13%">创建人 / 时间</th><th style="width:10%;text-align:right">操作</th>
+      </tr></thead>
+      <tbody>${rows.map(e => `<tr>
+        <td class="fp">${esc(e.no)}</td>
+        <td><div class="strong">${esc(e.t)}</div><div class="small muted">${esc(e.range || '—')}</div></td>
+        <td class="small">${esc(e.device || '—')}</td>
+        <td class="small"><span class="tag tag-blue">${esc(paperType(e))}</span></td>
+        <td class="small"><b>${(e.qs || []).length}</b> 题 · ${esc(e.minutes || 0)} min</td>
+        <td><span class="tag ${stCls(e.status)}">${esc(e.status)}</span></td>
+        <td class="small muted">${esc(e.by || '—')}<div class="small muted">${esc(e.created || '')}</div></td>
+        <td style="text-align:right;white-space:nowrap">
+          <button class="btn btn-sm btn-outline" data-pv="${e.id}">预览</button>
+          ${canMake ? '<button class="btn btn-sm btn-primary" data-dt="' + e.id + '">详情</button>' : ''}
+          ${canMake && (e.status === '编制中' || e.status === '未通过') ? '<button class="btn btn-sm btn-outline" data-sub="' + e.id + '">提交审核</button>' : ''}
+          ${canMake ? '<button class="btn btn-sm btn-outline" data-cp="' + e.id + '">复制</button>' : ''}
+          ${canMake ? '<button class="btn btn-sm btn-outline" data-rm="' + e.id + '">删除</button>' : ''}
+        </td>
+      </tr>`).join('')}</tbody>
+    </table>` : '<div class="small muted">没有符合条件的图像试卷。</div>';
+  document.querySelectorAll('[data-pv]').forEach(b => b.addEventListener('click', () => previewExam(b.dataset.pv)));
+  document.querySelectorAll('[data-dt]').forEach(b => b.addEventListener('click', () => detailExam(b.dataset.dt)));
+  document.querySelectorAll('[data-sub]').forEach(b => b.addEventListener('click', () => submitExam(b.dataset.sub)));
+  document.querySelectorAll('[data-cp]').forEach(b => b.addEventListener('click', () => copyExam(b.dataset.cp)));
+  document.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => delExam(b.dataset.rm)));
+  App.pageBar('iePager', iePage, arr.length, renderList);
+}
+
+/* ---------- 题目：图像试卷的题目就是图像题库里的题 ----------
+   卷子里只记题 id（qid）与分值，图 / 题型 / 答案都在题自己身上 ——
+   题怎么判是出题时定好的，卷子再把题型抄一份，两边迟早对不上。
+   早期那批卷子的题记的是图库图像 id（img + qtype），没有完整答案，读到这里走旧分支显示。 */
+function qOf(item) { return item.qid ? LMS.qbFind(item.qid) : null; }
+function qOldImg(item) { return item.img ? LMS.imgFind(item.img) : null; }
+function qThumb(q) { return '<div class="ie-qth">' + LMS.qbShotHTML(LMS.qbImg(q)) + '</div>'; }
+/* 定位位置那一步的答案：题里记的是归一化坐标，这里换成百分比画回图上 */
+function qPins(steps) {
+  const zs = [];
+  (steps || []).forEach(function (s) {
+    if (s.t === 'zone') (s.zones || []).forEach(function (z) { zs.push(z); });
+  });
+  return zs.map(function (z) {
+    return '<span class="ie-pin" style="left:' + (z.x * 100) + '%;top:' + (z.y * 100)
+      + '%;width:' + ((z.r || 0.12) * 200) + '%"></span>';
+  }).join('');
+}
+
+/* 看一道题：与图像题库那边的预览同一套内容 —— 大图（合成图可切视角与处理模式，
+   自采影像只有入库时那一张）+ 题名 + 题型 + 参考答案，定位位置把圈画回图上 */
+function openQ(qid) {
+  const q = LMS.qbFind(qid);
+  if (!q) return App.toast('题目不存在，可能已被从图像题库删除');
+  const im = LMS.qbImg(q), steps = LMS.qbSteps(q), real = !!im.src;
+  const meta = [['来源', LMS.QB_FROM_NAME[LMS.qbFrom(q)]], ['固有类别', LMS.qbCat(q) === '未分类' ? '' : LMS.qbCat(q)],
+    ['图像类型', q.itype], ['采集设备', q.dev], ['来源单位', q.org],
+    ['难度', q.level ? String(q.level) : ''], ['重要度', q.imp ? String(q.imp) : '']]
+    .filter(function (x) { return x[1]; })
+    .map(function (x) { return x[0] + '：' + esc(x[1]); }).join(' · ');
+  const html = '<div class="ie-pv-wrap"><div class="ie-pv" id="ovImg">'
+    + LMS.qbShotHTML(im) + qPins(steps) + '</div></div>'
+    + (real ? '<div class="small muted mt8">真实影像，只有入库时那一张，没有其它视角与处理版本可切</div>'
+      : '<div class="form-grid mt8">'
+        + '<div class="f"><label>视角</label><select id="ovView">'
+        + [['front', '正视'], ['mirror', '镜像过机'], ['side', '侧视'], ['top', '俯视']].map(function (v) {
+            return '<option value="' + v[0] + '"' + ((im.view || 'front') === v[0] ? ' selected' : '') + '>' + v[1] + '</option>';
+          }).join('') + '</select></div>'
+        + '<div class="f"><label>处理模式</label><select id="ovMode">'
+        + [['color', '伪彩'], ['gray', '黑白'], ['enhance', '高亮增强'], ['organic-off', '有机物剔除']].map(function (m) {
+            return '<option value="' + m[0] + '"' + ((im.mode || 'color') === m[0] ? ' selected' : '') + '>' + m[1] + '</option>';
+          }).join('') + '</select></div></div>')
+    + '<div class="mt12"><b>' + esc(q.nm) + '</b>'
+    + ' <span class="tag tag-blue">' + esc(LMS.qbTypeName(q)) + '</span></div>'
+    + '<div class="small muted mt4">参考答案：' + esc(LMS.qbAnsText(q)) + '</div>'
+    + (meta ? '<div class="small muted mt4">' + meta + '</div>' : '');
+  App.sheet({
+    title: '题目 · ' + q.nm, tag: q.id, width: 720,
+    sections: [{ t: 'html', html: '<div id="ovBox">' + html + '</div>' }],
+    actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+  });
+  if (real) return;
+  const box = document.getElementById('ovBox');
+  const repaint = () => {
+    const el = box.querySelector('#ovImg');
+    if (!el) return;
+    el.innerHTML = LMS.qbShotHTML({ caseId: im.caseId, seed: im.seed, items: im.items, src: im.src,
+      view: box.querySelector('#ovView').value, mode: box.querySelector('#ovMode').value }) + qPins(steps);
+  };
+  box.querySelector('#ovView').addEventListener('change', repaint);
+  box.querySelector('#ovMode').addEventListener('change', repaint);
+}
+
+/* 预览：逐题看图（点图打开那道题的大图） */
+function previewExam(id) {
+  const e = LMS.findImgExam(id);
+  if (!e) return App.toast('试卷不存在');
+  const api = App.sheet({
+    title: '图像试卷预览 · ' + e.no, tag: paperType(e), width: 880,
+    sections: [{ t: 'html', html: `
+      <div class="row wrap" style="gap:8px">
+        <span class="tag tag-gray">${esc(e.range || '—')}</span>
+        <span class="tag tag-gray">推荐用时 ${esc(e.minutes || 0)} min</span>
+        <span class="tag tag-gray">难度 ${esc(e.lv || '—')}</span>
+        <span class="tag tag-gray">${esc(e.scoreRule || '')}</span>
+        <span class="tag tag-gray">${esc(e.countRule || '')}</span>
+</div>
+      <div class="ie-grid mt8" id="ieQs"></div>` }],
+    actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+  });
+  const box = api.el.querySelector('#ieQs');
+  box.innerHTML = (e.qs || []).map((item, i) => {
+    const q = qOf(item);
+    if (item.qid && !q) return `<div class="ie-q">
+      <div class="th"><span class="small muted">已删除</span></div>
+      <div class="q"><b>第 ${i + 1} 题</b>
+        <div class="small muted">${esc(item.qid)} · 这道题已从图像题库删除</div>
+      </div>
+</div>`;
+    if (q) return `<div class="ie-q">
+      <div class="th" data-q="${esc(q.id)}">${LMS.qbShotHTML(LMS.qbImg(q))}</div>
+      <div class="q"><b>第 ${i + 1} 题 · ${esc(LMS.qbTypeName(q))}</b>
+        <div>参考答案：${esc(LMS.qbAnsText(q))}</div>
+        <div class="small muted">${esc(q.nm)} · ${esc(q.id)} · ${esc(item.score || 0)} 分</div>
+</div>
+</div>`;
+    const it = qOldImg(item);
+    return `<div class="ie-q">
+      <div class="th" data-old="${i}">${it ? LMS.imgHtml(it, 'front', 'color') : ''}</div>
+      <div class="q"><b>第 ${i + 1} 题 · ${esc(item.qtype || '—')}</b>
+        <div>参考答案：${item.threat ? '含违禁品' : '无违禁品'}</div>
+        <div class="small muted">${esc(it ? it.name : '')} · ${esc(item.img || '')} · ${esc(item.score || 0)} 分</div>
+</div>
+</div>`;
+  }).join('');
+  box.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => openQ(b.dataset.q)));
+  box.querySelectorAll('[data-old]').forEach(b => b.addEventListener('click', () => {
+    const it = qOldImg((e.qs || [])[+b.dataset.old]);
+    if (it) ImgView.sheet(it, [it], 0, { title: '第 ' + (+b.dataset.old + 1) + ' 题 · ' + e.no });
+  }));
+}
+
+function detailExam(id) {
+  const e = LMS.findImgExam(id);
+  if (!e) return;
+  App.sheet({
+    title: '试卷详情 · ' + e.no, tag: e.status, width: 680,
+    sections: [
+      { t: 'kv', title: '基础信息', items: [
+        ['试卷编号', e.no], ['试卷名称', e.t], ['适用范围', e.range || '—'],
+        ['采集设备', e.device], ['推荐用时', (e.minutes || 0) + ' 分钟'], ['难度', e.lv || '—'],
+        ['配分规则', e.scoreRule], ['计分规则', e.countRule],
+        ['试卷类型', paperType(e)], ['题量', (e.qs || []).length + ' 题'],
+        ['状态', e.status], ['创建人 / 时间', (e.by || '—') + ' · ' + (e.created || '')],
+        ['试卷说明', e.desc || '—']
+      ] },
+      { t: 'table', title: '题目明细', head: ['#', '题号', '题名', '题型', '参考答案', '分值'],
+        rows: (e.qs || []).map((item, i) => {
+          const q = qOf(item);
+          if (q) return [String(i + 1), q.id, q.nm || '', LMS.qbTypeName(q), LMS.qbAnsText(q), (item.score || 0) + ' 分'];
+          const it = qOldImg(item);
+          return [String(i + 1), item.img || '—', it ? it.name : (item.name || ''), item.qtype || '—',
+            item.threat ? '含违禁品' : '无违禁品', (item.score || 0) + ' 分'];
+        }) }
+    ],
+    actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+  });
+}
+function submitExam(id) {
+  const e = LMS.findImgExam(id);
+  if (!e) return;
+  if (!(e.qs || []).length) return App.toast('该试卷没有题目，请重新组卷');
+  LMS.reviewSubmit('图像试卷', id);
+  App.toast('已提交审核：' + e.no + '（可在「我的审核」处理）');
+  render();
+}
+function copyExam(id) {
+  const e = LMS.findImgExam(id);
+  if (!e) return;
+  const n = LMS.addImgExam({ t: e.t + '（副本）', range: e.range, device: e.device, minutes: e.minutes, lv: e.lv,
+    scoreRule: e.scoreRule, countRule: e.countRule, qtypes: e.qtypes, cnt: (e.qs || []).length, qs: e.qs, status: '编制中', desc: e.desc });
+  App.toast('已复制为：' + n.no); render();
+}
+function delExam(id) {
+  const e = LMS.findImgExam(id);
+  if (!e) return;
+  App.confirmBox({
+    title: '删除图像试卷', danger: true, ok: '确认删除',
+    text: '确认删除 ' + e.no + '（' + e.t + '）？共 ' + (e.qs || []).length + ' 题，删除后不可恢复。',
+    onOk: close => { LMS.removeImgExam(id); App.toast('已删除：' + e.no); close(); render(); }
+  });
+}
+
+/* ---------- 制作图像试卷：从图像题库选 / 抽题 ----------
+   题目就是图像题库里的题（含完整答案与审核状态），卷子只定用哪几道、每道几分：
+   · 自动组卷 —— 按题型 / 类别 / 来源 / 难度 / 关键字抽一批进已选区，不满意「换一批」；
+   · 手动添加 —— 从题库里逐题勾选，点一下加、再点一下撤。
+   两种方式的题都进同一个已选区，排列顺序就是出题顺序。 */
+function examForm() {
+  const ALL = LMS.qbList();
+  const TYPES = ['has', 'kind', 'zone'].map(k => LMS.QB_STEP_NAME[k]);
+  const optsOf = vals => '<option value="">不限</option>'
+    + vals.filter(Boolean).map(v => `<option>${esc(v)}</option>`).join('');
+  /* 下拉只列题库里真正出现过的值（与图像题库那套一致），否则一堆空选项点了没反应 */
+  const uniq = f => {
+    const out = [];
+    ALL.forEach(q => { const v = f(q); if (v && out.indexOf(String(v)) < 0) out.push(String(v)); });
+    return out.sort();
+  };
+  const api = App.sheet({
+    title: '制作图像试卷', tag: '组卷', width: 900,
+    sections: [{ t: 'html', html: `
+      <div class="form-grid">
+        <div class="f"><label>试卷名称</label><input id="efT" placeholder="如：10 月图像判读抽考卷"></div>
+        <div class="f"><label>难度</label><select id="efLv"><option>易</option><option selected>中</option><option>难</option></select></div>
+        <div class="f span2"><label>适用范围</label>
+          <select data-kn1></select><select data-kn2></select><select data-kn3></select></div>
+        <div class="f"><label>采集设备</label>
+          <select id="efDevBrand"></select><select id="efDevModel"></select></div>
+        <div class="f"><label>推荐用时</label><input id="efMin" type="number" value="20" min="1" max="120">
+          <span class="small muted">分钟</span></div>
+        <div class="f"><label>配分规则</label><select id="efScore">${LMS.IEX_SCORE.map(s => `<option>${s}</option>`).join('')}</select></div>
+        <div class="f"><label>每题分值</label><input id="efPer" type="number" value="5" min="1" max="50">
+          <span class="small muted">自定义配分时用</span></div>
+        <div class="f"><label>计分规则</label><select id="efCount">${LMS.IEX_COUNT.map(s => `<option>${s}</option>`).join('')}</select></div>
+        <div class="f"><label></label><span class="small muted">自动配分把 100 分均到每题，除不尽补末题</span></div>
+        <div class="f span2"><label>试卷说明</label><input id="efDesc" placeholder="如：以火种、管制器具、液体为主，含可放行包裹作干扰项"></div>
+      </div>
+
+      <div class="ie-tabs mt16">
+        <button class="ie-tab on" data-tab="auto">自动组卷</button>
+        <button class="ie-tab" data-tab="pick">手动添加</button>
+      </div>
+
+      <div class="ie-panel mt8" id="efAuto">
+        <div class="form-grid">
+          <div class="f"><label>题量</label><input id="efCnt" type="number" value="10" min="1" max="200">
+            <span class="small muted">1 ~ 200</span></div>
+          <div class="f"><label>题型</label><div class="chk" id="efType">${TYPES.map(t => `<label><input type="checkbox" value="${t}">${t}</label>`).join('')}
+            <span class="small muted">可多选，不选即不限</span></div></div>
+          <div class="f span2"><label>固有类别</label>
+            <select id="efCat1"></select><select id="efCat2"></select><select id="efCat3"></select></div>
+          <div class="f"><label>题目来源</label><select id="efSrc"></select></div>
+          <div class="f"><label>题目难度</label><select id="efQLv"></select></div>
+          <div class="f span2"><label>关键字</label><input id="efKey" placeholder="题名 / 素材编号"></div>
+        </div>
+        <div class="row wrap mt8" style="gap:12px">
+          <label class="small"><input type="checkbox" id="efPub" checked> 只抽已发布的题</label>
+          <label class="small"><input type="checkbox" id="efNoDup"> 去重：只选未出现在已有图像试卷中的题</label>
+        </div>
+        <div class="row wrap center mt8" style="gap:8px">
+          <button class="btn btn-sm btn-primary" id="efDraw">按规则抽题</button>
+          <button class="btn btn-sm btn-outline" id="efRedraw">换一批</button>
+          <span class="small muted">抽到的题进下面的已选区，可逐题删</span>
+        </div>
+      </div>
+
+      <div class="ie-panel mt8 hide" id="efPick">
+        <div class="row wrap center" style="gap:6px">
+          <select id="efPType" class="ie-sel2"></select>
+          <select id="efPSrc" class="ie-sel2"></select>
+          <input id="efPKey" class="ie-ipt" placeholder="搜索题名 / 素材编号">
+          <button class="btn btn-sm btn-outline" id="efPAll">全选当前</button>
+          <button class="btn btn-sm btn-outline" id="efPNone">取消当前选择</button>
+        </div>
+        <div class="row wrap center mt8" style="gap:6px">
+          <span class="small muted">固有类别</span>
+          <select id="efPCat1" class="ie-sel2"></select>
+          <select id="efPCat2" class="ie-sel2"></select>
+          <select id="efPCat3" class="ie-sel2"></select>
+        </div>
+        <div class="ie-pickgrid mt8" id="efPGrid"></div>
+      </div>
+
+      <div class="row wrap center mt16" style="gap:10px">
+        <span class="small">已选 <b id="efSelN">0</b> 题</span>
+        <span class="small muted" id="efSum"></span>
+        <button class="btn btn-sm btn-outline" id="efClr">清空已选</button>
+        <span class="small muted">（排列顺序就是出题顺序）</span>
+      </div>
+      <div class="ie-selbox mt8" id="efSelBox"></div>` }],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存试卷', cls: 'btn-primary', on: a => saveExam(a) }
+    ]
+  });
+
+  const q = id => api.el.querySelector('#' + id);
+  let sel = [];   /* 已选题目：题 id 数组，顺序即出题顺序 */
+  const selHas = id => sel.indexOf(id) >= 0;
+  /* 配分：自定义按卷面填的分值；自动配分把 100 分均到每题上，
+     除不尽时余数补到最后一题 —— 9 题各 11.1 分只有 99.9，卷面总分得是 100 */
+  const perScore = n => {
+    if (!n) return 0;
+    return q('efScore').value === '自定义配分'
+      ? (+q('efPer').value || 5)
+      : Math.round(100 / n * 10) / 10;
+  };
+  const scoreAt = (n, i) => {
+    const per = perScore(n);
+    if (!n || q('efScore').value === '自定义配分') return per;
+    return i === n - 1 ? Math.round((100 - per * (n - 1)) * 10) / 10 : per;
+  };
+  const curTypes = () => Array.prototype.slice.call(q('efType').querySelectorAll('input:checked')).map(x => x.value);
+
+  const drawSel = () => {
+    const n = sel.length, per = perScore(n);
+    let total = 0;
+    for (let k = 0; k < n; k++) total += scoreAt(n, k);
+    q('efSelN').textContent = n;
+    q('efSum').textContent = n
+      ? ('合计 ' + Math.round(total * 10) / 10 + ' 分（每题 ' + per + ' 分'
+        + (total > per * n + 0.01 ? '，末题 ' + scoreAt(n, n - 1) + ' 分补齐' : '') + '）')
+      : '';
+    const box = q('efSelBox');
+    box.innerHTML = n ? sel.map((id, i) => {
+      const qu = LMS.qbFind(id);
+      if (!qu) return `<div class="ie-sel">
+        <div class="m"><b>第 ${i + 1} 题</b>
+          <div class="small muted">${esc(id)} · 这道题已从图像题库删除</div>
+        </div>
+        <button class="ie-x" data-x="${i}" title="移除">×</button>
+      </div>`;
+      return `<div class="ie-sel">
+        <div class="th">${LMS.qbShotHTML(LMS.qbImg(qu))}</div>
+        <div class="m"><b>第 ${i + 1} 题</b>
+          <div class="small muted">${esc(qu.nm)} · ${esc(id)} · ${esc(LMS.qbTypeName(qu))}</div>
+          <div class="small muted">答案：${esc(LMS.qbAnsText(qu))} · ${scoreAt(n, i)} 分</div>
+        </div>
+        <button class="ie-x" data-x="${i}" title="移除">×</button>
+      </div>`;
+    }).join('') : '<div class="small muted">还没有题目，用上面的「自动组卷」或「手动添加」加题。</div>';
+    box.querySelectorAll('[data-x]').forEach(b => b.addEventListener('click', () => {
+      sel.splice(+b.dataset.x, 1);
+      drawSel(); syncPick();
+    }));
+  };
+  const syncPick = () => {
+    q('efPGrid').querySelectorAll('[data-id]').forEach(b => b.classList.toggle('on', selHas(b.dataset.id)));
+  };
+
+  /* 自动组卷：条件交给 LMS.drawImgExamQs，抽到什么先摊在已选区里看，不满意换一批 */
+  const drawByRule = () => {
+    const cnt = Math.max(1, Math.min(200, +q('efCnt').value || 10));
+    const usedIds = [];
+    if (q('efNoDup').checked) LMS.imgExams().forEach(e => (e.qs || []).forEach(x => { if (x.qid) usedIds.push(x.qid); }));
+    const qs = LMS.drawImgExamQs({
+      cnt: cnt, types: curTypes(),
+      cat1: q('efCat1').value, cat2: q('efCat2').value, cat3: q('efCat3').value,
+      src: q('efSrc').value, lv: q('efQLv').value, key: q('efKey').value,
+      onlyPub: q('efPub').checked, exclude: usedIds, seed: String(Date.now())
+    });
+    if (!qs.length) return App.toast('按当前规则没有抽到题，请放宽条件');
+    /* 抽到的题替换上一批（不是追加）—— 追加会让题量越点越多，与「题目数量」对不上 */
+    sel = qs.map(x => x.qid);
+    App.toast('已抽到 ' + sel.length + ' 题'
+      + (sel.length < cnt ? '（题库里符合条件的只有这么多）' : ''));
+    drawSel(); syncPick();
+  };
+
+  /* 手动添加：从题库里逐题勾选 */
+  const pickList = () => {
+    const t = q('efPType').value, src = q('efPSrc').value;
+    const c1 = q('efPCat1').value, c2 = q('efPCat2').value, c3 = q('efPCat3').value;
+    const key = (q('efPKey').value || '').trim().toLowerCase();
+    return ALL.filter(qu => {
+      if (t && LMS.qbTypeNames(qu).indexOf(t) < 0) return false;
+      if (c1 && (LMS.cat1Of(qu) || '') !== c1) return false;
+      if (c2 && (qu.cat || '') !== c2) return false;
+      if (c3 && (LMS.cat3Of(qu) || '') !== c3) return false;
+      /* 来源口径与抽题一致：元素图像库含出厂预置题 */
+      if (src && (src === 'gallery'
+        ? !(LMS.qbFrom(qu) === 'gallery' || !qu.from)
+        : LMS.qbFrom(qu) !== src)) return false;
+      if (key && ((qu.nm || '') + ' ' + (qu.caseId || '') + ' ' + LMS.qbCat(qu)).toLowerCase().indexOf(key) < 0) return false;
+      return true;
+    });
+  };
+  const drawGrid = () => {
+    const list = pickList();
+    const grid = q('efPGrid');
+    grid.innerHTML = list.length ? list.map(qu => `
+      <div class="ie-pick${selHas(qu.id) ? ' on' : ''}" data-id="${esc(qu.id)}">
+        ${qThumb(qu)}
+        <div class="n">${esc(qu.nm || '')}</div>
+        <div class="small muted">${esc(qu.id)} · ${esc(LMS.qbTypeName(qu))}</div>
+      </div>`).join('') : '<div class="small muted">没有符合条件的题目。</div>';
+    grid.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => {
+      const id = b.dataset.id, i = sel.indexOf(id);
+      if (i >= 0) sel.splice(i, 1); else sel.push(id);
+      b.classList.toggle('on', selHas(id));
+      drawSel();
+    }));
+  };
+
+  const saveExam = a => {
+    const t = q('efT').value.trim();
+    if (!t) return App.toast('请填写试卷名称');
+    if (!sel.length) return App.toast('请至少添加 1 道题');
+    /* 组卷期间题可能被人从题库删掉，这里按还存在的题落库 */
+    const live = sel.filter(id => !!LMS.qbFind(id));
+    if (live.length !== sel.length) App.toast((sel.length - live.length) + ' 道题已不在题库中，已跳过');
+    if (!live.length) return App.toast('所选题目都已不在图像题库中');
+    const n = live.length, per = perScore(n), qtypes = [];
+    live.forEach(id => {
+      const qu = LMS.qbFind(id);
+      if (!qu) return;
+      LMS.qbTypeNames(qu).forEach(x => { if (qtypes.indexOf(x) < 0) qtypes.push(x); });
+    });
+    const e = LMS.addImgExam({
+      t: t, range: kn.text() || '不限定', kn: kn.value(), device: devName(),
+      minutes: +q('efMin').value || 20, lv: q('efLv').value,
+      scoreRule: q('efScore').value, countRule: q('efCount').value,
+      qtypes: qtypes.length ? qtypes : [TYPES[1]], cnt: n,
+      qs: live.map((id, k) => ({ qid: id, score: scoreAt(n, k) })),
+      status: '编制中', desc: q('efDesc').value.trim()
+    });
+    App.toast('已组卷：' + e.no + ' · ' + n + ' 题');
+    a.close(); render(); previewExam(e.id);
+  };
+
+  /* 适用范围：知识点三级（与理论试卷、培训班考核的适用范围同一套目录） */
+  const kn = LMS.bindKn(api.el);
+  /* bindKn 只铺了一级，二三级要等一次 change 才有 placeholder —— 手动触发一次 */
+  api.el.querySelector('[data-kn1]').dispatchEvent(new Event('change'));
+
+  /* 采集设备：品牌 → 型号两级。库里设备存的是「品牌 型号」一个串，这里拆开做联动 */
+  const DEV = (function () {
+    const m = {};
+    const add = v => {
+      const t = String(v || '').trim();
+      if (!t) return;
+      const i = t.lastIndexOf(' ');
+      const b = i > 0 ? t.slice(0, i) : t, mo = i > 0 ? t.slice(i + 1) : '';
+      if (!m[b]) m[b] = [];
+      if (mo && m[b].indexOf(mo) < 0) m[b].push(mo);
+    };
+    LMS.IMG_DEVICES.forEach(add);
+    ALL.forEach(qu => add(qu.dev));
+    return m;
+  })();
+  q('efDevBrand').innerHTML = '<option value="">不限</option>'
+    + Object.keys(DEV).map(b => `<option>${esc(b)}</option>`).join('');
+  const fillModels = () => {
+    const list = DEV[q('efDevBrand').value] || [];
+    q('efDevModel').disabled = !list.length;
+    q('efDevModel').innerHTML = list.length
+      ? list.map(x => `<option>${esc(x)}</option>`).join('')
+      : '<option value="">型号</option>';
+  };
+  q('efDevBrand').addEventListener('change', fillModels);
+  fillModels();
+  const devName = () => {
+    const b = q('efDevBrand').value;
+    if (!b) return '不限';
+    const mo = q('efDevModel').value;
+    return mo ? b + ' ' + mo : b;
+  };
+
+  /* 固有类别三级：选项 = 图像库那棵树 + 题库里实际出现过的值
+     （出厂题与老存档没存分类，树里选不到它们；选了二级 / 三级就只剩分过类的题） */
+  const catSeen = (getter, keep) => {
+    const out = [];
+    ALL.forEach(qu => {
+      if (keep && !keep(qu)) return;
+      const v = getter(qu);
+      if (v && out.indexOf(v) < 0) out.push(v);
+    });
+    return out;
+  };
+  const C1 = qu => LMS.cat1Of(qu) || '';
+  const C2 = qu => qu.cat || '';
+  const C3 = qu => LMS.cat3Of(qu) || '';
+  const mergeVals = (a, b) => a.concat(b).filter((v, i, x) => v && x.indexOf(v) === i);
+  const bindCat = (a, b, c, onChange) => {
+    const s1 = q(a), s2 = q(b), s3 = q(c);
+    const kindKey = () => {
+      const k = LMS.catKinds().filter(x => x.n === s1.value)[0];
+      return k ? k.k : '';
+    };
+    const fill3 = () => {
+      /* catElems 给的是元素 id（knife / tool…），要换成中文名才和题里存的 cat3 对得上；
+         元素名可能是「匕首 / 管制刀具」，题里存的三级只取前一段 */
+      const elems = s2.value
+        ? LMS.catElems(s2.value).map(id => String(LMS.elemName(id) || '').split(' / ')[0])
+        : [];
+      const vals = s2.value ? mergeVals(elems, catSeen(C3, qu => C2(qu) === s2.value)) : [];
+      s3.innerHTML = '<option value="">不限</option>' + vals.map(v => `<option>${esc(v)}</option>`).join('');
+      s3.disabled = !s2.value;
+    };
+    const fill2 = () => {
+      const k = kindKey();
+      const vals = s1.value ? mergeVals(k ? LMS.catSubs(k) : [], catSeen(C2, qu => C1(qu) === s1.value)) : [];
+      s2.innerHTML = '<option value="">不限</option>' + vals.map(v => `<option>${esc(v)}</option>`).join('');
+      s2.disabled = !s1.value;
+      fill3();
+    };
+    s1.innerHTML = '<option value="">不限</option>'
+      + mergeVals(LMS.catKinds().map(x => x.n), catSeen(C1)).map(v => `<option>${esc(v)}</option>`).join('');
+    fill2();
+    s1.addEventListener('change', () => { fill2(); onChange && onChange(); });
+    s2.addEventListener('change', () => { fill3(); onChange && onChange(); });
+    s3.addEventListener('change', () => { onChange && onChange(); });
+  };
+  bindCat('efCat1', 'efCat2', 'efCat3');
+  bindCat('efPCat1', 'efPCat2', 'efPCat3', drawGrid);
+
+  q('efQLv').innerHTML = optsOf(uniq(qu => qu.level));
+  /* 来源只有两个图像库（出厂预置题并进元素图像库那一档，否则这一档一条都抽不到） */
+  const srcOpts = '<option value="">不限</option><option value="gallery">元素图像库</option>'
+    + '<option value="pkg">包裹图像库</option>';
+  q('efSrc').innerHTML = srcOpts;
+  q('efPSrc').innerHTML = srcOpts;
+  q('efPType').innerHTML = '<option value="">全部题型</option>' + TYPES.map(t => `<option>${esc(t)}</option>`).join('');
+  q('efPType').addEventListener('change', drawGrid);
+  q('efPSrc').addEventListener('change', drawGrid);
+  q('efPKey').addEventListener('input', drawGrid);
+  q('efPAll').addEventListener('click', () => {
+    pickList().forEach(qu => { if (!selHas(qu.id)) sel.push(qu.id); });
+    drawGrid(); drawSel();
+  });
+  q('efPNone').addEventListener('click', () => {
+    const ids = {}; pickList().forEach(qu => { ids[qu.id] = 1; });
+    sel = sel.filter(id => !ids[id]);
+    drawGrid(); drawSel();
+  });
+  q('efDraw').addEventListener('click', drawByRule);
+  q('efRedraw').addEventListener('click', drawByRule);
+  q('efClr').addEventListener('click', () => { sel = []; drawSel(); syncPick(); });
+  q('efScore').addEventListener('change', () => drawSel());
+  q('efPer').addEventListener('input', () => drawSel());
+  api.el.querySelectorAll('.ie-tab').forEach(b => b.addEventListener('click', () => {
+    api.el.querySelectorAll('.ie-tab').forEach(x => x.classList.toggle('on', x === b));
+    q('efAuto').classList.toggle('hide', b.dataset.tab !== 'auto');
+    q('efPick').classList.toggle('hide', b.dataset.tab !== 'pick');
+    if (b.dataset.tab === 'pick') drawGrid();
+  }));
+  drawSel();
+}
+
+function render() { renderList(); }
+
+(function init() {
+  const dev = document.getElementById('ieFDev');
+  dev.innerHTML = '<option value="">全部采集设备</option>' + LMS.IMG_DEVICES.map(d => `<option>${d}</option>`).join('') + '<option>不限</option>';
+  [dev, document.getElementById('ieFSt')].forEach(el => el.addEventListener('change', () => { iePage.page = 1; renderList(); }));
+  document.getElementById('ieFKey').addEventListener('input', () => { iePage.page = 1; renderList(); });
+  document.getElementById('ieFReset').addEventListener('click', () => {
+    dev.value = ''; document.getElementById('ieFSt').value = ''; document.getElementById('ieFKey').value = '';
+    iePage.page = 1; renderList();
+  });
+  if (!canMake) document.getElementById('btnNewIex').classList.add('hide');
+  document.getElementById('btnNewIex').addEventListener('click', examForm);
+})();
+
+App.boot(function () { render(); });
+</script>
+</body>
+</html>

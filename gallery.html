@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>元素图像库 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  /* 新增图像弹窗里的上传区 */
+  .up-zone { border:1px dashed var(--line); border-radius:12px; padding:18px; text-align:center; background:var(--bg); }
+  .up-zone.on { border-color:#22d3ee; background:rgba(34,211,238,.08); }
+  .up-zone .tag { margin-right:6px; }
+  .fp { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11px; color:var(--muted); }
+  .drop { border:2px dashed var(--line); border-radius:12px; padding:18px; text-align:center; background:var(--surface-2); }
+  .drop.on { border-color:#22d3ee; background:rgba(34,211,238,.16); }
+  .cap-bar { height:8px; border-radius:6px; background:rgba(255,255,255,.10); overflow:hidden; }
+  .cap-bar i { display:block; height:100%; background:linear-gradient(90deg,#22d3ee,#0ea5e9); }
+  /* 筛选卡三项：固有类别（三级联动，占两格）、采集设备、编号 / 名称。
+     选择器要带 .query 前缀，否则压不过 main.css 的 .query.q4（两个类） */
+  .query.gal-query { grid-template-columns: 1.9fr 1fr 1.25fr; column-gap: 18px; }
+  .query.gal-query .f.wide { grid-column: auto; }
+  /* .f 是 flex 行：子容器用 flex:1 吃剩余宽度。
+     写 width:100% 会按 .f 的整宽算，把 label 那一段也算进去、整组溢出格子贴住下一项 */
+  .query.gal-query .gal-kn { display: flex; gap: 6px; flex: 1 1 auto; min-width: 0; }
+  /* 选择器要带 .query.gal-query：main.css 的 `.query .f select`（两个类）会压过单类写法，
+     把每个下拉的最小宽度顶到 150px，三个下拉一起溢出格子、贴住下一项 */
+  .query.gal-query .gal-kn select { flex: 1 1 0; min-width: 0; }
+  .query.gal-query .gal-key { display: flex; gap: 8px; flex: 1 1 auto; min-width: 0; }
+  .gal-key input { flex: 1 1 auto; min-width: 0; }
+  .gal-key .btn { flex: none; }
+  @media (max-width: 1080px) {
+    .query.gal-query { grid-template-columns: 1fr 1fr; }
+    /* 两列时三级那一项要占满整行，否则三个下拉会被挤成半行 */
+    .query.gal-query .f.wide { grid-column: span 2; }
+  }
+  @media (max-width: 700px) { .query.gal-query { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <!-- 筛选条件：与课程 / 题库 / 专项训练同一套 .query 卡片，放在最上边 -->
+      <div class="card mb16">
+        <div class="query" id="libFilter"></div>
+      </div>
+
+      <div class="row between wrap mb16" style="gap:8px">
+        <button class="btn btn-sm btn-primary hide" id="btnNew" style="margin-left:auto">+ 新增图像</button>
+      </div>
+
+      <div class="card mb16">
+        <div class="card-pad">
+          <div class="gal-grid" id="libList"></div>
+          <div class="pager" id="libPager"></div>
+        </div>
+      </div>
+
+    </main>
+</div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/quiz-compose.js?v=20261014.476"></script>
+<script src="assets/js/imgview.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'gallery', title: '元素图像库' });
+
+/* 图库的增删改属于图库管理权限；其余角色只读查看（按钮在 initLibFilter 里按需显示） */
+const canManage = App.can('lib.manage');
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+/* 图库出题的干扰项池（判读答案取条目本身的名字，池里只出干扰项） */
+const QZ_KIND_POOL = Quiz.KINDS;   /* 干扰项池在 quiz-compose.js 里，出题弹窗共用 */
+/* 自采影像标注用的违禁品类别：值与判读口径一致 */
+const KIND_CLS = {
+  '火种': ['火种', '违禁类 I / 禁止随身和托运 / 火种'],
+  '锐器': ['锐器', '违禁类 II / 禁止随身可托运 / 锐器'],
+  '弹药': ['弹药', '违禁类 III / 禁止随身和托运 / 弹药'],
+  '爆炸装置': ['爆炸装置', '违禁类 IV / 禁止随身和托运 / 爆炸装置'],
+  '管制器具': ['管制器具', '违禁类 II / 禁止随身可托运 / 管制器具'],
+  '其他': ['其他违禁品', '违禁类 其他 / 按现场处置 / 其他']
+};
+/* 影像体积：xraylib 记的是字节（base64 长度 × 0.75 估算），这里按 B / KB / MB 三档显示 */
+function kb(n) {
+  n = n || 0;
+  if (n >= 1024 * 1024) return (n / 1024 / 1024).toFixed(1) + ' MB';
+  if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
+  return n + ' B';
+}
+function conclTag(it) {
+  if (it.threat === true) return '<span class="tag tag-red">含违禁品 · ' + esc(it.name || '—') + '</span>';
+  if (it.threat === false) return '<span class="tag tag-green">无违禁品</span>';
+  /* 未标注时不额外加一枚「未标注」——状态标签已经写着「待标注」，同一张卡上说两遍 */
+  return '';
+}
+function stTag(s) {
+  const m = { '待标注': 'tag-amber', '已入库': 'tag-blue', '已归档': 'tag-gray' };
+  return '<span class="tag ' + (m[s] || 'tag-gray') + '">' + esc(s) + '</span>';
+}
+
+/* ---------- 出题 ----------
+   图库条目与自采影像共用这一套表单，区别只在题目里记的 img：
+     图库：没有图片文件，记 seed + elem，答题端用同一组参数重绘（XRay.build 优先映射到真实素材）
+     自采：记影像编号 caseId，答题端按编号取真实照片的四个处理版本 */
+/* 出题弹窗抽到 assets/js/quiz-compose.js（包裹图像库页也要用），这里只留一层薄封装 */
+function openQuizImg(o) { Quiz.compose(o); }
+
+
+/* 图库条目：答案就是条目名称（手枪 / 刀具 / 充电宝…）；图由 XRay.build 现画，记 seed + elem */
+function libQuizOpt(it) {
+  return {
+    tag: (it.type || '').split(' / ')[0] || '元素图像',
+    title: (it.name || it.id) + ' · ' + it.cat,
+    sub: it.id + ' · ' + (it.dev || '—'),
+    pic: LMS.imgHtml(it, 'front', 'color'),
+    img: { caseId: '', seed: it.seed || 1, items: [it.elem], view: 'front', mode: 'color' },
+    ans: it.name || '违禁品', hasThreat: it.lib === 'ban' && it.threat !== false,
+    src: it.id, nm: (it.name || it.id) + ((it.cat && it.cat !== it.name) ? ' · ' + it.cat : ''), from: 'gallery',
+    cat: it.cat || '', cat1: LMS.cat1Of(it), cat3: LMS.cat3Of(it),
+    lib: it.lib || (it.threat === false ? 'daily' : 'ban'),
+    itype: (it.type || '').split(' / ')[0] || '', dev: it.dev || ''
+  };
+}
+/* 自采影像：答案取标注的判读结论，未标注时按通用池第一项起手；记影像编号，答题端取真实照片 */
+function mineQuizOpt(it) {
+  const x = it.raw || it;
+  const ans = x.threat === true ? (it.name || QZ_KIND_POOL[0]) : (it.threat === false ? '未发现危险物品' : QZ_KIND_POOL[0]);
+  return {
+    tag: '自采影像 · ' + x.gid,
+    title: (x.name || '未标注结论') + ' · ' + x.gid,
+    sub: x.w + '×' + x.h + ' · ' + (x.device || '未填机型') + ' · ' + (x.scene || '—'),
+    pic: '<div class="xray-shot"><img class="xray-photo" src="' + x.files.color + '" alt="' + esc(x.gid) + '"></div>',
+    /* 只记编号：答题端按 caseId 取影像的四个处理版本（题库里塞 base64 会撑爆本地存储）。
+       src 带一张主图路径，图像题库列表的缩略图就不再靠 caseId 反推 —— 未入库的自采影像
+       按 caseId 在 XRay.cases 里还找不到，会被退回成另一张合成图 */
+    img: { caseId: x.gid, src: x.files.color, view: 'front', mode: 'color' },
+    ans: ans, hasThreat: x.threat !== false, src: x.gid, nm: (x.name || x.gid) + ' · ' + (x.cat || '单位自采'),
+    /* 自采影像单独一个来源：库里它就在「单位自采」那一档，图像题库也照这个划分 */
+    from: 'self',
+    cat: x.cat || '单位自采', cat1: LMS.cat1Of(x), cat3: LMS.cat3Of(x),
+    lib: x.lib || (x.threat === false ? 'daily' : 'ban'),
+    itype: (it.type || '').split(' / ')[0] || '', org: x.org || '', dev: x.device || it.dev || '',
+    imp: x.imp, skill: x.skill
+  };
+}
+
+/* ============ 图像列表：元素图像库 + 单位自采，按固有类别筛 ============ */
+let libCat1 = '';              /* 当前图像大类（图库归属），空 = 全部 */
+let libCat = '';               /* 当前固有类别，空 = 全部 */
+let libElem = '';              /* 当前物品（三级），空 = 全部 */
+const libPage = { page: 1, size: 12 };
+
+/* 筛选：固有类别（三级联动，占一整行）/ 采集设备 / 关键字。
+   自采影像与系统生成条目混在同一张列表里，所以第一级末尾多一项「单位自采」（带条数） */
+function renderFilter() {
+  const box = document.getElementById('libFilter');
+  box.className = 'query gal-query';
+  box.innerHTML = `
+    <div class="f wide"><label>固有类别</label>
+      <div class="gal-kn">
+        <select id="lL1" title="图像大类"></select>
+        <select id="lCat" title="固有类别"></select>
+        <select id="lElem" title="物品"></select>
+      </div></div>
+    <div class="f"><label>采集设备</label><select id="lDev"></select></div>
+    <div class="f"><label>编号 / 名称</label>
+      <div class="gal-key"><input id="lKey" placeholder="搜索编号 / 名称">
+        <button class="btn btn-sm btn-outline" id="lReset">重置</button></div></div>`;
+  const l1 = box.querySelector('#lL1'), cat = box.querySelector('#lCat'), elm = box.querySelector('#lElem');
+  const dev = box.querySelector('#lDev');
+  const mine = LMS.xrayLib().slice();
+  /* 一级：两个图库大类（日常用品图库 / 违禁品图库），末尾「单位自采」把自采影像一次挑出来 */
+  l1.innerHTML = '<option value="">全部大类</option>'
+    + LMS.catKinds().map(k => `<option value="${esc(k.n)}">${esc(k.n)}</option>`).join('')
+    + (mine.length ? `<option value="__self">单位自采（${mine.length}）</option>` : '');
+  l1.value = libCat1;
+  /* 二级条数：生成条目按图库统计，自采影像按自己选的固有类别计入对应大类 */
+  const counts = {};
+  LMS.imgCatStats().forEach(o => { counts[o.cat] = o.n; });
+  mine.forEach(x => { if (x.cat) counts[x.cat] = (counts[x.cat] || 0) + 1; });
+  /* 三级全部物品（二级没选时列全集）。物品名取首段（「匕首 / 管制刀具」→「匕首」），
+     与 LMS.cat3Of 同一口径，否则筛选项的值跟记录里的三级对不上、永远筛不出来 */
+  const shortName = function (e) { return String(LMS.elemName(e) || '').split(' / ')[0]; };
+  const allElems = function () {
+    const out = [];
+    LMS.imgCats().forEach(c => LMS.catElems(c).forEach(e => {
+      const nm = shortName(e);
+      if (nm && out.indexOf(nm) < 0) out.push(nm);
+    }));
+    return out;
+  };
+  const names = function (list) {
+    const out = [];
+    list.forEach(e => { const nm = shortName(e); if (nm && out.indexOf(nm) < 0) out.push(nm); });
+    return out;
+  };
+  const fillElem = function () {
+    elm.innerHTML = '<option value="">全部物品</option>'
+      + (cat.value ? names(LMS.catElems(cat.value)) : allElems())
+        .map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('');
+    elm.value = libElem;
+  };
+  const fillCat = function () {
+    const k = LMS.catKinds().filter(o => o.n === l1.value)[0];
+    const subs = l1.value === '__self' ? [] : LMS.catSubs(k ? k.k : '');
+    cat.innerHTML = '<option value="">全部类别</option>'
+      + subs.map(c => `<option value="${esc(c)}">${esc(c)}（${counts[c] || 0}）</option>`).join('');
+    cat.value = libCat;
+    fillElem();
+  };
+  fillCat();
+  /* 设备下拉 = 预置机型 + 库里实际用过的（自采影像带自己的品牌型号） */
+  const devs = LMS.IMG_DEVICES.slice();
+  mine.forEach(x => { if (x.device && devs.indexOf(x.device) < 0) devs.push(x.device); });
+  dev.innerHTML = '<option value="">全部采集设备</option>' + devs.map(d => `<option>${esc(d)}</option>`).join('');
+  l1.addEventListener('change', () => { libCat1 = l1.value; libCat = ''; libElem = ''; libPage.page = 1; fillCat(); renderLibList(); });
+  cat.addEventListener('change', () => { libCat = cat.value; libElem = ''; libPage.page = 1; fillElem(); renderLibList(); });
+  elm.addEventListener('change', () => { libElem = elm.value; libPage.page = 1; renderLibList(); });
+  dev.addEventListener('change', () => { libPage.page = 1; renderLibList(); });
+  box.querySelector('#lKey').addEventListener('input', () => { libPage.page = 1; renderLibList(); });
+  box.querySelector('#lReset').addEventListener('click', () => {
+    libCat1 = ''; libCat = ''; libElem = ''; libPage.page = 1; renderLib();
+  });
+}
+
+/* 自采影像 → 条目形态：与系统生成条目共用同一张卡片、同一套操作 */
+function asItem(x) {
+  return {
+    id: x.gid, lib: x.lib || 'ban', cat: x.cat || '单位自采', elem: x.elem || '', seed: 0,
+    /* 三级：一级（图库）与三级（物品）在老记录里没存，由 LMS.cat1Of / cat3Of 派生补齐 */
+    cat1: LMS.cat1Of(x), cat3: LMS.cat3Of(x),
+    name: x.name || (x.threat === false ? '未发现危险物品' : (x.threat === true ? '违禁品' : '待标注')),
+    dev: x.device || '',
+    type: x.threat === true ? '违禁类 I / 禁止随身和托运' : (x.threat === false ? '安全类 / 可放行' : ''),
+    status: x.status || '待标注', self: true, raw: x
+  };
+}
+/* 当前图库的全部图像：自采在前，系统生成在后 */
+function libAll() {
+  return LMS.xrayLib().map(asItem).concat(LMS.imgItems());
+}
+function itemOf(id) { return libAll().filter(it => it.id === id)[0] || null; }
+
+function libFiltered() {
+  const l1 = document.getElementById('lL1').value;
+  const cat = document.getElementById('lCat').value;
+  const elm = document.getElementById('lElem').value;
+  const dev = document.getElementById('lDev').value;
+  const key = (document.getElementById('lKey').value || '').trim().toLowerCase();
+  return libAll().filter(it => {
+    /* 三级：一级比对图库归属（自采没有一级时按它自己那档算），三级比对物品名 */
+    if (l1 === '__self') { if (!it.self) return false; }
+    else if (l1 && LMS.cat1Of(it) !== l1) return false;
+    if (cat && it.cat !== cat) return false;
+    if (elm && LMS.cat3Of(it) !== elm) return false;
+    if (dev && it.dev !== dev) return false;
+    if (key) {
+      const hay = it.self
+        ? [it.id, it.raw.device, it.raw.scene, it.raw.source, (it.raw.tags || []).join(' '), it.name].join(' ')
+        : [it.id, it.name, it.cat, LMS.cat3Of(it)].join(' ');
+      if (hay.toLowerCase().indexOf(key) < 0) return false;
+    }
+    return true;
+  });
+}
+
+function libCard(it) {
+  const x = it.self ? it.raw : null;
+  /* 自采有真实照片，直接取彩色版本；生成条目仍按 seed + elem 现画 */
+  const thumb = it.self
+    ? '<img src="' + x.files.color + '" alt="' + esc(it.id) + '">'
+    : LMS.imgHtml(it, 'front', 'color');
+  const tags = it.self
+    ? conclTag(x) + stTag(x.status)
+    : '<span class="tag ' + (it.lib === 'ban' ? 'tag-red' : 'tag-green') + '">' + esc(it.type.split(' / ')[0]) + '</span>';
+  /* 两行写：上行类别 + 机型，下行尺寸 + 体积，与生成条目那两行对齐，卡片高度不会被撑开。
+     类别写完整三级里的后两级（一级 = 图库归属，已经由上面的红 / 绿库标表达了） */
+  const meta = it.self
+    ? esc(x.cat || '未分类') + (LMS.cat3Of(x) ? ' / ' + esc(LMS.cat3Of(x)) : '')
+      + ' · ' + esc(x.device || '未填机型') + '<br>' + x.w + '×' + x.h + ' · ' + kb(x.bytes || 0)
+    : esc(it.cat) + (LMS.cat3Of(it) ? ' / ' + esc(LMS.cat3Of(it)) : '') + ' · ' + esc(it.id) + ' · 四视角';
+  return `
+    <div class="gal-card">
+      <div class="img-thumb" data-pv="${it.id}"><span class="no">${esc(it.id)}</span>${thumb}</div>
+      <div class="gal-body">
+        <div class="row wrap center" style="gap:6px">${tags}</div>
+        <div class="t mt8">${esc(it.name || '—')}</div>
+        <div class="gal-meta">${meta}</div>
+        <div class="gal-acts">
+          <button class="btn btn-sm btn-outline" data-pv="${it.id}">预览</button>
+          ${canManage ? '<button class="btn btn-sm btn-primary" data-qz="' + it.id + '">出题</button>' : ''}
+          ${canManage ? '<button class="btn btn-sm btn-outline" data-ed="' + it.id + '">' + (it.self ? '标注' : '编辑') + '</button>' +
+            '<button class="btn btn-sm btn-outline" data-rm="' + it.id + '">删除</button>' : ''}
+</div>
+</div>
+</div>`;
+}
+
+function renderLibList() {
+  const arr = libFiltered();
+  const rows = App.pageSlice(arr, libPage);
+  const box = document.getElementById('libList');
+  box.innerHTML = rows.length ? rows.map(libCard).join('')
+    : '<div class="small muted">当前筛选条件下没有图像。</div>';
+  /* 两种来源的操作走各自的弹窗：自采是标注，生成条目是编辑 */
+  box.querySelectorAll('[data-pv]').forEach(b => b.addEventListener('click', () => {
+    const it = itemOf(b.dataset.pv); if (!it) return;
+    if (it.self) preview(it.id); else previewImg(it.id);
+  }));
+  box.querySelectorAll('[data-qz]').forEach(b => b.addEventListener('click', () => {
+    const it = itemOf(b.dataset.qz); if (!it) return;
+    openQuizImg(it.self ? mineQuizOpt(it) : libQuizOpt(it));
+  }));
+  box.querySelectorAll('[data-ed]').forEach(b => b.addEventListener('click', () => {
+    const it = itemOf(b.dataset.ed); if (!it) return;
+    if (it.self) openLabel(it.id); else editImg(it.id);
+  }));
+  box.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => {
+    const it = itemOf(b.dataset.rm); if (!it) return;
+    if (it.self) delImg(it.id); else delImgItem(it.id);
+  }));
+  App.pageBar('libPager', libPage, arr.length, renderLibList);
+}
+function renderLib() { renderFilter(); renderLibList(); }
+
+/* ---------- 自采影像：预览 / 标注 / 删除 ---------- */
+function preview(gid) {
+  const api = App.sheet({
+    title: '影像预览 · ' + gid, tag: '自采', width: 640,
+    sections: [{ t: 'html', html: '<div id="pvBox" style="min-height:320px"></div>' }],
+    actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+  });
+  setTimeout(() => {
+    const el = api.el.querySelector('#pvBox');
+    if (el && window.XRay && XRay.viewer) XRay.viewer(el, { caseId: gid, seed: 1, dual: true });
+  }, 60);
+}
+
+/* 标注判读结论：只有标注过的影像才会同步进 XRay.cases 被题库抽中 */
+function openLabel(gid) {
+  const it = LMS.findImg(gid);
+  if (!it) return App.toast('影像不存在');
+  const kinds = Object.keys(KIND_CLS);
+  const api = App.sheet({
+    title: '标注判读结论 · ' + gid, tag: '影像标注', width: 540,
+    sections: [{ t: 'html', html: `
+      <div class="form-grid">
+        <div class="f"><label>是否有违禁品</label><select id="lbTh">
+          <option value="1"${it.threat === true ? ' selected' : ''}>含违禁品</option>
+          <option value="0"${it.threat === false ? ' selected' : ''}>无违禁品</option>
+          <option value=""${it.threat !== true && it.threat !== false ? ' selected' : ''}>未标注</option></select></div>
+        <div class="f"><label>违禁品类别</label><select id="lbKind">${kinds.map(k => `<option${it.name === k ? ' selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
+        <div class="f"><label>入库状态</label><select id="lbSt">${['已入库', '待标注', '已归档'].map(s => `<option${s === it.status ? ' selected' : ''}>${s}</option>`).join('')}</select></div>
+        <div class="f"><label>判读说明</label><input id="lbNote" value="${esc(it.label || '')}" placeholder="选填"></div>
+</div>
+      <div class="small muted mt8">标注后影像同步进判图引擎，题库 / 练习 / 专项训练 / 考核会自动抽到它。</div>` }],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存', cls: 'btn-primary', on: a => {
+        const t = a.el.querySelector('#lbTh').value;
+        const kind = a.el.querySelector('#lbKind').value;
+        LMS.patchImg(gid, {
+          threat: t === '' ? null : t === '1',
+          name: t === '1' ? kind : '',
+          cls: t === '1' ? (KIND_CLS[kind] || [kind, kind])[1] : (t === '0' ? '未发现危险物品' : ''),
+          status: a.el.querySelector('#lbSt').value,
+          label: a.el.querySelector('#lbNote').value.trim()
+        });
+        XRayLib.sync();
+        App.toast('已保存：' + gid);
+        a.close(); renderLibList();
+      } }
+    ]
+  });
+}
+
+function delImg(gid) {
+  const it = LMS.findImg(gid);
+  if (!it) return;
+  const us = LMS.imgUsage(gid);
+  App.confirmBox({
+    title: '删除影像', danger: true, ok: '确认删除',
+    text: `确认删除 ${gid}？${us.length ? '该影像当前被 ' + us.length + ' 道题目引用，删除后这些题目同步失效。' : ''}影像本体与判读结论将一并移除（演示环境不可恢复）。`,
+    onOk: close => {
+      LMS.removeImg(gid);
+      XRayLib.sync();
+      App.toast('已删除：' + gid);
+      close(); renderLibList();
+    }
+  });
+}
+
+/* 图像预览：复用看图组件（四视角 / 处理预设 / 缩放 / 目录） */
+function previewImg(id, list, idx) {
+  const it = LMS.imgFind(id);
+  if (it) ImgView.sheet(it, list, idx || 0);
+  else App.toast('图像不存在');
+}
+
+/* ---------- 新增图像：上传真实影像 ----------
+   字段照旧系统那条表单：名称 / 添加人 / 固有类别（三级）/ 采集设备（品牌 + 型号）/ 来源单位 /
+   重要度 / 职业技能鉴定 / 六个位置的图片 / 图像描述 / 补充说明。
+   正视角图是主图，走 XRayLib.ingest 生成四个处理版本并注册进判图引擎；其余五张压成 dataURL 随记录存。
+   判读结论不在这张表单里——入库为「待标注」，之后在卡片上点「标注」补，与原来的流程一致。 */
+const GAL_DEV = {
+  '公安一所': ['CMEX-8380', 'CMEX-6550', 'CMEX-7555'],
+  '同方威视': ['CX6040BI', 'CX10080TI', 'CX5030TI'],
+  '中盾': ['ZD-6550', 'ZD-8065'],
+  '华力兴': ['HLX-6550']
+};
+const GAL_ORGS = ['智慧航安-演示', '虹桥机场安检站', '浦东机场安检站', '首都机场安检站', '大兴机场安检站', '白云机场安检站'];
+const GAL_SLOTS = [['front', '正视角图片', true], ['top', '顶视角图片', false], ['side', '斜视角图片', false],
+  ['other', '其他视角图片', false], ['photo', '实物照片', false], ['label', '注解照片', false]];
+
+/* data.js 用的是 const DB（词法声明），取不到 window.DB，这里直接读局部作用域里的 DB */
+function me() { return (typeof DB !== 'undefined' && DB.me && DB.me.name) || '—'; }
+
+function galSlot(k, label, must) {
+  return '<div class="f span2"><label>' + label + (must ? ' *' : '') + '</label>'
+    + '<div class="np-pick"><label class="btn btn-sm btn-outline" for="uf_' + k + '">选择图片</label>'
+    + '<input type="file" id="uf_' + k + '" class="hide" accept="image/*">'
+    + '<span class="nm" id="un_' + k + '">未选择</span></div></div>';
+}
+
+function upFormHTML() {
+  const b0 = Object.keys(GAL_DEV)[0];
+  return `
+  <div class="form-grid">
+    <div class="f"><label>名称 *</label><input id="upName" placeholder="如：火种 · 打火机 01"></div>
+    <div class="f"><label>添加人</label><input id="upBy" value="${esc(me())}" readonly></div>
+    <div class="f span2"><label>固有类别 *</label>
+      <select id="upL1"></select>
+      <select id="upL2"></select>
+      <select id="upL3"></select></div>
+    <div class="f span2"><label>采集设备 *</label>
+      <select id="upBrand">${Object.keys(GAL_DEV).map(b => `<option>${b}</option>`).join('')}</select>
+      <select id="upModel">${GAL_DEV[b0].map(m => `<option>${m}</option>`).join('')}</select></div>
+    <div class="f"><label>来源单位 *</label><select id="upOrg">${GAL_ORGS.map(o => `<option>${o}</option>`).join('')}</select></div>
+    <div class="f"><label>重要度</label><select id="upImp">${[0, 1, 2, 3, 4, 5].map(n => `<option>${n}</option>`).join('')}</select></div>
+    <div class="f"><label>职业技能鉴定</label>
+      <label class="qz-r"><input type="radio" name="upSkill" value="1"> 是</label>
+      <label class="qz-r"><input type="radio" name="upSkill" value="0" checked> 否</label></div>
+  </div>
+  <div class="form-grid mt12">${GAL_SLOTS.map(s => galSlot(s[0], s[1], s[2])).join('')}</div>
+  <div class="form-grid mt12">
+    <div class="f span2"><label>图像描述</label><textarea id="upDesc" class="np-ta" rows="3" placeholder="画面里有什么、放在哪、有无遮挡"></textarea></div>
+    <div class="f span2"><label>补充说明</label><textarea id="upMemo" class="np-ta" rows="2" placeholder="选填"></textarea></div>
+  </div>
+  <div class="small muted mt8" id="upTip"></div>`;
+}
+
+function openNew() {
+  const api = App.sheet({
+    title: '新增图像', width: 720,
+    sections: [{ t: 'html', html: upFormHTML() }],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存', cls: 'btn-primary', on: a => submitUp(a) }
+    ]
+  });
+  const q = id => api.el.querySelector('#' + id);
+  /* 固有类别三级：大类（图库）→ 固有类别 → 物品 */
+  const l1 = q('upL1'), l2 = q('upL2'), l3 = q('upL3');
+  const fillL3 = function () {
+    l3.innerHTML = LMS.catElems(l2.value)
+      .map(el => `<option value="${el}">${esc(LMS.elemName(el))}</option>`).join('');
+  };
+  const fillL2 = function () {
+    /* 一级的 option 值是大类 key（ban / daily），比对要按 key 来 */
+    const k = LMS.catKinds().filter(o => o.k === l1.value)[0];
+    l2.innerHTML = LMS.catSubs(k ? k.k : '').map(c => `<option>${esc(c)}</option>`).join('');
+    fillL3();
+  };
+  l1.innerHTML = LMS.catKinds().map(k => `<option value="${k.k}">${esc(k.n)}</option>`).join('');
+  l1.addEventListener('change', fillL2);
+  l2.addEventListener('change', fillL3);
+  fillL2();
+  /* 采集设备：品牌 → 型号 */
+  const b = q('upBrand'), m = q('upModel');
+  b.addEventListener('change', function () {
+    m.innerHTML = (GAL_DEV[b.value] || []).map(x => `<option>${x}</option>`).join('');
+  });
+  /* 选了图就在按钮旁显示文件名 + 小预览 */
+  GAL_SLOTS.forEach(function (s) {
+    const inp = q('uf_' + s[0]), nm = q('un_' + s[0]);
+    inp.addEventListener('change', function () {
+      const f = inp.files && inp.files[0];
+      nm.className = 'nm' + (f ? ' on' : '');
+      const old = nm.parentNode.querySelector('img');
+      if (old) old.remove();
+      if (!f) { nm.textContent = '未选择'; return; }
+      nm.innerHTML = esc(f.name) + ' · ' + Math.round(f.size / 1024) + ' KB';
+      const im = document.createElement('img');
+      im.src = URL.createObjectURL(f);
+      nm.parentNode.appendChild(im);
+    });
+  });
+}
+
+/* 图片压到指定长边 + 质量，转 dataURL 存本地 */
+function shrink(file, side, q) {
+  return new Promise(function (res, rej) {
+    const fr = new FileReader();
+    fr.onload = function () {
+      const im = new Image();
+      im.onload = function () {
+        const k = Math.min(1, side / Math.max(im.width, im.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(im.width * k));
+        cv.height = Math.max(1, Math.round(im.height * k));
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+        res(cv.toDataURL('image/jpeg', q));
+      };
+      im.onerror = function () { rej(new Error('图片解码失败')); };
+      im.src = fr.result;
+    };
+    fr.onerror = function () { rej(new Error('文件读取失败')); };
+    fr.readAsDataURL(file);
+  });
+}
+
+async function submitUp(a) {
+  const q = function (id) { return a.el.querySelector('#' + id); };
+  const val = function (id) { const e = q(id); return e ? (e.value || '').trim() : ''; };
+  const tip = q('upTip');
+  const name = val('upName');
+  const front = q('uf_front').files && q('uf_front').files[0];
+  if (!name) return App.toast('请填写名称');
+  if (!front) return App.toast('请选择正视角图片');
+  const kind = val('upL1'), cat = val('upL2'), elem = val('upL3');
+  if (!cat || !elem) return App.toast('请选择固有类别');
+  const brand = val('upBrand'), model = val('upModel');
+
+  tip.textContent = '正在处理正视角图片（压缩 + 生成四个处理版本）…';
+  try {
+    const res = await XRayLib.ingest([front], {
+      lib: LMS.catLib(cat), device: brand + ' ' + model, source: val('upOrg'),
+      scene: '元素采集', by: me(), full: true
+    });
+    if (!res.ok.length) {
+      tip.textContent = '';
+      return App.toast('保存失败：' + ((res.fail[0] || res.dup[0] || {}).why || '未知原因'));
+    }
+    const rec = res.ok[0];
+    const sk = a.el.querySelector('input[name=upSkill]:checked');
+    const extra = {
+      name: name, author: me(),
+      /* 固有类别三级整条存下来：一级图库归属 / 二级类别 / 三级物品名 */
+      cat1: LMS.imgLibName(kind), cat: cat, cat3: LMS.cat3Of({ elem: elem }), elem: elem,
+      brand: brand, model: model, org: val('upOrg'),
+      imp: +val('upImp') || 0, skill: !!(sk && sk.value === '1'),
+      desc: val('upDesc'), memo: val('upMemo'),
+      created: new Date().toISOString().slice(0, 10)
+    };
+    /* 其余位置的图片压缩后挂上（正视角已在影像库里，不重复存） */
+    for (let i = 1; i < GAL_SLOTS.length; i++) {
+      const key = GAL_SLOTS[i][0];
+      const f = q('uf_' + key).files && q('uf_' + key).files[0];
+      if (!f) continue;
+      tip.textContent = '正在处理' + GAL_SLOTS[i][1] + '…';
+      extra[key] = await shrink(f, 520, 0.62);
+    }
+    if (LMS.canStore && !LMS.canStore(JSON.stringify(extra).length + 4096)) {
+      tip.textContent = '';
+      return App.toast('本地存储余量不足，附加图片未保存，请清理影像库后重试');
+    }
+    /* 只合并字段，status 仍是 ingest 给的「待标注」 */
+    LMS.patchImg(rec.gid, extra);
+    XRayLib.sync();
+    App.toast('已新增图像：' + name);
+    libCat = ''; libPage.page = 1;
+    a.close(); renderLib();
+  } catch (e) {
+    tip.textContent = '';
+    App.toast('上传失败：' + ((e && e.message) || e));
+  }
+}
+
+/* 编辑图库条目（新增走 openNew，编辑沿用这里） */
+function imgForm(it) {
+  const isNew = !it;
+  const cur = it || { cat: libCat || LMS.imgCats()[0], elem: '', dev: LMS.IMG_DEVICES[0], type: LMS.IMG_TYPES[0], name: '' };
+  /* 采集设备：条目里存的是「品牌 型号」一个串，反拆成两级回填；老数据的型号不在表里就临时补一项 */
+  const devStr = String(cur.dev || '');
+  const bands = Object.keys(GAL_DEV);
+  const dBand = bands.filter(b => devStr.indexOf(b) === 0)[0] || bands[0];
+  const dModelRaw = devStr.slice(dBand.length).trim();
+  const dModels = GAL_DEV[dBand].slice();
+  if (dModelRaw && dModels.indexOf(dModelRaw) < 0) dModels.unshift(dModelRaw);
+  const opt = (arr, v) => arr.map(x => `<option ${String(x) === String(v) ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  const api = App.sheet({
+    title: isNew ? '制作图像' : '编辑图像 · ' + it.id,
+    tag: isNew ? '新增' : '编辑', width: 720,
+    sections: [{ t: 'html', html: `
+      <div class="form-grid">
+        <div class="f"><label>名称 *</label><input id="ifName" value="${esc(cur.name || '')}" placeholder="如：火种 · 打火机 01"></div>
+        <div class="f"><label>添加人</label><input id="ifBy" value="${esc(cur.by || me())}" readonly></div>
+        <div class="f span2"><label>固有类别 *</label>
+          <select id="ifL1"></select>
+          <select id="ifCat"></select>
+          <select id="ifElem"></select></div>
+        <div class="f span2"><label>采集设备 *</label>
+          <select id="ifBrand">${opt(bands, dBand)}</select>
+          <select id="ifModel">${opt(dModels, dModelRaw || dModels[0])}</select></div>
+        <div class="f"><label>来源单位 *</label><select id="ifOrg">${opt(GAL_ORGS, cur.org || GAL_ORGS[0])}</select></div>
+        <div class="f"><label>重要度</label><select id="ifImp">${opt([0, 1, 2, 3, 4, 5], cur.imp || 0)}</select></div>
+        <div class="f"><label>职业技能鉴定</label>
+          <label class="qz-r"><input type="radio" name="ifSkill" value="1"${cur.skill ? ' checked' : ''}> 是</label>
+          <label class="qz-r"><input type="radio" name="ifSkill" value="0"${cur.skill ? '' : ' checked'}> 否</label></div>
+        <div class="f"><label>图像类型</label><select id="ifType"></select></div>
+        <div class="f"><label>入库状态</label><select id="ifSt">${['已入库', '待标注', '已归档'].map(x => `<option ${x === (cur.status || '已入库') ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+      </div>
+      <div class="form-grid mt12">
+        <div class="f span2"><label>图像描述</label><textarea id="ifDesc" class="np-ta" rows="3" placeholder="画面里有什么、放在哪、有无遮挡">${esc(cur.desc || '')}</textarea></div>
+        <div class="f span2"><label>补充说明</label><textarea id="ifMemo" class="np-ta" rows="2" placeholder="选填">${esc(cur.memo || '')}</textarea></div>
+      </div>` }],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: isNew ? '创建' : '保存', cls: 'btn-primary', on: a => {
+        const qv = function (id) { const e = a.el.querySelector('#' + id); return e ? e.value : ''; };
+        const kind = qv('ifL1'), cat = qv('ifCat'), elem = qv('ifElem');
+        const v = {
+          name: qv('ifName').trim(), by: qv('ifBy'),
+          cat1: LMS.imgLibName(kind), cat: cat, cat3: LMS.cat3Of({ elem: elem }), elem: elem,
+          dev: qv('ifBrand') + ' ' + qv('ifModel'), org: qv('ifOrg'), imp: +qv('ifImp') || 0,
+          skill: (a.el.querySelector('input[name=ifSkill]:checked') || {}).value === '1',
+          desc: qv('ifDesc'), memo: qv('ifMemo'),
+          type: qv('ifType'), status: qv('ifSt')
+        };
+        if (!v.name) return App.toast('请填写名称');
+        if (!cat) return App.toast('请选择固有类别');
+        if (isNew) { const n = LMS.imgAdd(v); App.toast('已制作图像：' + n.id); }
+        else { LMS.imgPatch(it.id, v); App.toast('已保存：' + it.id); }
+        a.close(); renderLib();
+      } }
+    ]
+  });
+  /* 固有类别三级：一级回填老记录存的 cat1（没有就按类别反推），二级类别，三级物品 */
+  const sL1 = api.el.querySelector('#ifL1'), sCat = api.el.querySelector('#ifCat'), sElem = api.el.querySelector('#ifElem');
+  const k1 = (function () {
+    const hit = LMS.catKinds().filter(o => o.n === cur.cat1)[0];
+    return hit ? hit.k : LMS.catKindOf(cur.cat);
+  })();
+  const fillElems = () => {
+    sElem.innerHTML = LMS.catElems(sCat.value).map(e => `<option value="${e}" ${e === cur.elem ? 'selected' : ''}>${esc(LMS.elemName(e))}</option>`).join('');
+  };
+  const fillCats = () => {
+    sCat.innerHTML = LMS.catSubs(sL1.value).map(c => `<option ${c === cur.cat ? 'selected' : ''}>${esc(c)}</option>`).join('');
+    fillElems();
+  };
+  sL1.innerHTML = LMS.catKinds().map(k => `<option value="${k.k}" ${k.k === k1 ? 'selected' : ''}>${esc(k.n)}</option>`).join('');
+  fillCats();
+  /* 图像类型必须跟类别对得上：安全类别只给「安全类」那一组，违禁类别只给违禁两组 */
+  const sType = api.el.querySelector('#ifType');
+  const fillType = function (keep) {
+    const list = LMS.IMG_TYPES.filter(t => LMS.catLib(sCat.value) === 'ban' ? t.indexOf('安全类') !== 0 : t.indexOf('安全类') === 0);
+    const want = list.indexOf(keep) >= 0 ? keep : list[0];
+    sType.innerHTML = list.map(t => `<option ${t === want ? 'selected' : ''}>${esc(t)}</option>`).join('');
+  };
+  sCat.addEventListener('change', function () { fillElems(); fillType(); });
+  sL1.addEventListener('change', function () { fillCats(); fillType(); });
+  fillType(cur.type);
+  /* 采集设备：品牌 → 型号 */
+  const sBrand = api.el.querySelector('#ifBrand'), sModel = api.el.querySelector('#ifModel');
+  sBrand.addEventListener('change', function () {
+    sModel.innerHTML = GAL_DEV[sBrand.value].map(m => `<option>${esc(m)}</option>`).join('');
+  });
+}
+function editImg(id) { const it = LMS.imgFind(id); if (it) imgForm(it); }
+function delImgItem(id) {
+  const it = LMS.imgFind(id); if (!it) return;
+  App.confirmBox({
+    title: '删除图像', danger: true, ok: '确认删除',
+    text: '确认从图库删除 ' + id + '（' + (it.name || '') + '）？已打包进图像包或图像试卷的引用会同步失效。',
+    onOk: close => { LMS.imgRemove(id); App.toast('已删除：' + id); close(); renderLib(); }
+  });
+}
+
+/* 筛选控件由 renderFilter 动态创建（固有类别三级 / 采集设备 / 编号名称），这里只管右上角的新增按钮 */
+(function initNewBtn() {
+  if (canManage) document.getElementById('btnNew').classList.remove('hide');
+  document.getElementById('btnNew').addEventListener('click', () => openNew());
+})();
+
+App.boot(function () {
+  renderLib();
+});
+</script>
+</body>
+</html>

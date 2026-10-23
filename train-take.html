@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>专项训练 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  html, body { height: 100%; }
+  body { background: var(--surface-2); }
+  .pk { display: flex; flex-direction: column; height: 100vh; }
+  .pk-top { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; }
+  .pk-top .sp { flex: 1; }
+  .pk-main { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
+  .pk-wrap { max-width: 920px; margin: 0 auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+  body.pk-wide .pk-wrap { max-width: none; width: 100%; margin: auto; border-radius: 0; border: 0; padding: 0; }
+  /* flex + margin:auto：内容矮时垂直居中（免得下半屏一片空），
+     内容超出时自动退回顶部并可滚动，不会被居中裁掉 */
+  body.pk-wide .pk-main { padding: 0; display: flex; flex-direction: column; }
+  .pk-empty { max-width: 420px; margin: 12vh auto; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 32px 24px; }
+</style>
+</head>
+<body class="pk-wide">
+<div class="pk">
+  <div class="pk-top">
+    <a class="btn btn-sm btn-outline" href="train.html">← 返回专项训练</a>
+    <span class="small muted" id="tkScene"></span>
+    <span class="small muted">/</span>
+    <span class="strong small" id="tkTitle"></span>
+    <span class="tag tag-purple" id="tkCount"></span>
+    <span class="sp"></span>
+    <button class="btn btn-sm btn-outline" id="tkFs" title="全屏训练（Esc 退出）">全屏</button>
+  </div>
+  <div class="pk-main">
+    <div class="pk-wrap"><div id="host"></div></div>
+  </div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script src="assets/js/xray-train.js?v=20261014.476"></script>
+<script>
+/* =========================================================
+ *  专项训练答题页（独立页面）
+ *  从「专项训练」点「开始训练 / 再练一轮」进入：train-take.html?prac=<gid>
+ *  连续判图引擎由 assets/js/xray-train.js 承载，逐张即时判定、结束后给小结。
+ *  成绩写入练习记录（LMS.savePracLog），不计入考核。
+ * ========================================================= */
+/* 只有学员参训：教员 / 管理等角色回到专项训练列表 */
+if (App.getRole() !== 'student') { location.replace('train.html'); }
+
+const PID = new URLSearchParams(location.search).get('prac') || '';
+const P = PID ? LMS.findPrac(PID) : null;
+
+function empty(msg) {
+  document.querySelector('.pk-main').innerHTML =
+    `<div class="pk-empty"><div class="strong mb8">${msg}</div>
+      <a class="btn btn-sm btn-primary" href="train.html">返回专项训练</a></div>`;
+}
+
+if (!P) {
+  empty(PID ? '该训练不存在或已被移除' : '未指定训练任务');
+} else {
+  const r = LMS.pracRule(P);
+  document.title = (P.title || '专项训练') + ' · 专项训练';
+  document.getElementById('tkTitle').textContent = P.title || '专项训练';
+  document.getElementById('tkScene').textContent = '场景：' + (r.scene || '集中判图');
+  /* 指定了包裹清单时，把这套练的是哪几张写在标题栏上（学员看着心里有数） */
+  const ids = r.caseIds || [];
+  document.getElementById('tkCount').textContent = (ids.length ? '指定 ' + ids.length + ' 个包裹 · ' : '')
+    + (r.count || 10) + ' 张'
+    + (r.limitSec ? ' · 限时 ' + r.limitSec + 's/张' : ' · 不限时');
+
+  const host = document.getElementById('host');
+  if (!window.XTrain) {
+    empty('训练组件加载失败，请刷新重试');
+  } else {
+    XTrain.mount(host, {
+      scene: r.scene, count: r.count, limitSec: r.limitSec, mock: false,
+      caseIds: r.caseIds || [],
+      pracGid: P.gid, wrongFrom: P.title,
+      onFinish: res => {
+        const st = LMS.savePracLog(P.gid, { right: res.right, total: res.total, acc: res.acc, avg: res.avg });
+        App.toast(`「${P.title}」完成：正确率 ${res.acc}%（已记录，不计入考核）`);
+        const t = document.getElementById('tkCount');
+        if (t && st) t.textContent = (r.count || 10) + ' 张 · 已练 ' + st.times + ' 次 · 最佳 ' + st.best + '%';
+      }
+    });
+  }
+}
+
+/* 训练页：进入即默认宽屏（<body class="pk-wide">）。全屏分三步：
+   ① 从「开始训练」点进来（sessionStorage 有标记）时，载入即试一次 requestFullscreen ——
+      多数浏览器这时候已经没有用户手势，会 reject；
+   ② 没成就等学员下一次按下页面（勾类别 / 点提交判定，这时有手势）自动进全屏，不弹窗、不打断；
+   ③ 顶栏留「全屏 / 退出全屏」按钮兜底，按 Esc 也能退。
+   全屏只作用于本页，返回列表时浏览器自己就退出了。 */
+(function () {
+  const btn = document.getElementById('tkFs');
+  const root = document.documentElement;
+  const on = () => !!document.fullscreenElement;
+  const paint = () => { if (btn) btn.textContent = on() ? '退出全屏' : '全屏'; };
+  const enter = () => {
+    if (on() || !root.requestFullscreen) return Promise.resolve(false);
+    return root.requestFullscreen().then(() => true).catch(() => false);
+  };
+  if (btn) btn.addEventListener('click', () => {
+    if (on()) document.exitFullscreen().catch(() => {});
+    else enter();
+  });
+  document.addEventListener('fullscreenchange', paint);
+  paint();
+  let want = false;
+  try { want = sessionStorage.getItem('trainFs') === '1'; sessionStorage.removeItem('trainFs'); } catch (e) {}
+  if (!want) return;
+  enter().then(ok => {
+    if (ok) return;
+    /* 没有手势进不去：学员下一次按下页面（勾类别 / 点提交）时顺手进全屏 */
+    document.addEventListener('pointerdown', function once() {
+      document.removeEventListener('pointerdown', once);
+      enter();
+    }, { once: true });
+  });
+})();
+
+</script>
+</body>
+</html>

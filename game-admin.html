@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>游戏管理 · 玩法参数配置</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  /* 玩法参数改为「卡片 + 弹窗配置」：卡片上只放摘要，字段不再直接铺在页面上，
+     所以六张卡高度接近，用默认 stretch 同行等高即可，不再需要 align-items:start。
+     （原先字段全铺开时成长主线下方会空出约 460px，那是因为内容长度差了一个量级。） */
+  .gm-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  @media (max-width:1240px){ .gm-grid { grid-template-columns:repeat(2,1fr); } }
+  @media (max-width:820px){ .gm-grid { grid-template-columns:1fr; } }
+  /* 数据看板：四块内容各自独立，同行等高更整齐 */
+  .gk-grid { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  @media (max-width:1000px){ .gk-grid { grid-template-columns:1fr; } }
+  /* 看板卡片原本没有 .card-pad，标题和说明直接贴着 1px 边框，加内边距 */
+  .gk-grid .card { padding:16px 18px; display:flex; flex-direction:column; }
+  .gk-grid .card h3 { font-size:15px; margin-bottom:4px; }
+  .gk-grid .card > .small.muted { display:block; margin-bottom:10px; }
+  /* 卡片内是「标题 + 说明 + 图表」，让图表撑满剩余高度，四张卡底部对齐 */
+  .gk-grid .card > div:last-child { flex:1; }
+  .gm-card { border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow:hidden; }
+  /* 整张卡是「打开配置弹窗」的入口 */
+  .gm-card.gm-click { cursor:pointer; transition:border-color .15s, transform .15s, box-shadow .15s; }
+  .gm-card.gm-click:hover { border-color:var(--blue); transform:translateY(-2px);
+    box-shadow:0 6px 18px rgba(0,0,0,.14); }
+  .gm-card.gm-click:focus-visible { outline:none; border-color:var(--blue); }
+  .gm-head { display:flex; align-items:center; justify-content:space-between;
+    padding:10px 14px; background:var(--surface-2); border-bottom:1px solid var(--line); }
+  .gm-head b { font-size:14px; }
+  .gm-body { padding:12px 14px; }
+  /* 卡面摘要：两项一行，值右对齐 */
+  .gm-sum { display:flex; flex-direction:column; gap:4px; }
+  .gm-sum-i { display:flex; align-items:baseline; justify-content:space-between; gap:8px; font-size:12px; }
+  .gm-sum-i span:first-child { color:var(--ink-500); }
+  .gm-sum-i span:last-child { font-weight:600; }
+  .gm-foot { display:flex; align-items:center; justify-content:space-between;
+    padding:8px 14px; border-top:1px solid var(--line); font-size:12px; color:var(--ink-500); }
+  /* 参数含义直接挂在卡片底部（原先集中在「下发说明」页签，翻页才能看到） */
+  .gm-desc { padding:0 14px 10px; font-size:12px; line-height:1.6; color:var(--ink-500); }
+  .gm-foot b { color:var(--amber, #f59e0b); }
+  .gm-foot .gm-go { color:var(--blue); font-weight:600; }
+  .gm-f { display:flex; align-items:center; gap:10px; padding:7px 0; }
+  .gm-f label { flex:1; font-size:13px; color:var(--ink-700); }
+  /* 弹窗是深色底，输入框若用浏览器默认样式就是白底黑字，一长列白块非常刺眼。
+     统一成与卡片同色系的深色填充 + 青色描边，焦点时才提亮 */
+  .gm-f input, .gm-f select {
+    width:100px; height:32px; padding:0 9px;
+    border:1px solid var(--line); border-radius:8px;
+    font-size:13px; font-family:inherit; text-align:right;
+    color:var(--ink-900); background:rgba(255,255,255,.04);
+    outline:none; transition:border-color .15s, box-shadow .15s, background .15s;
+  }
+  .gm-f input:hover, .gm-f select:hover { border-color:rgba(0,212,255,.32); }
+  .gm-f input:focus, .gm-f select:focus {
+    border-color:var(--cyan); background:rgba(0,212,255,.06);
+    box-shadow:0 0 0 3px rgba(34,211,238,.14);
+  }
+  /* 上下微调箭头：原生 spinner 的颜色由浏览器决定（浅底下是灰三角，深色底上要么发白
+     要么干脆看不见），无法通过 CSS 着色。这里隐藏原生箭头，自己画一对 ——
+     颜色跟着主题走，点击调 stepUp / stepDown，行为和原生一致。 */
+  .gm-num { position:relative; display:inline-flex; width:100px; }
+  .gm-num input { width:100%; padding-right:24px; }
+  .gm-num input::-webkit-outer-spin-button,
+  .gm-num input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+  .gm-num input[type=number] { -moz-appearance:textfield; appearance:textfield; }
+  .gm-step { position:absolute; right:2px; width:18px; height:14px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    color:var(--ink-500); border-radius:4px; transition:color .12s, background .12s; }
+  .gm-step::before { content:''; width:0; height:0;
+    border-left:4px solid transparent; border-right:4px solid transparent; }
+  .gm-up { top:2px; } .gm-up::before { border-bottom:5px solid currentColor; }
+  .gm-dn { bottom:2px; } .gm-dn::before { border-top:5px solid currentColor; }
+  .gm-step:hover { color:var(--cyan); background:rgba(0,212,255,.14); }
+  .gm-step:active { background:rgba(0,212,255,.24); }
+  /* 下拉框同样去白底；默认箭头随系统样式走，换成自绘浅色箭头 */
+  .gm-f select {
+    text-align:left; padding-right:26px; cursor:pointer;
+    appearance:none; -webkit-appearance:none;
+    background-image:url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%238ea3c4' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right 9px center;
+  }
+  /* 展开后的选项列表是系统绘制的，只能给底色，避免又变成白底黑字 */
+  .gm-f select option { background:var(--surface); color:var(--ink-900); }
+  .gm-tip { font-size:11px; color:var(--ink-500); margin-top:-2px; padding-bottom:4px; }
+  .gm-bar { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:8px;
+    padding:10px 0; background:var(--bg, var(--surface-2)); }
+  .gm-msg { font-size:13px; color:#16a34a; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title">
+        <div class="row" style="gap:8px">
+          <button class="btn btn-outline btn-sm" id="gmReset">恢复出厂参数</button>
+        </div>
+      </div>
+
+      <div class="tabs mt16" data-tabs="gm">
+        <button class="active" data-key="cfg">玩法参数</button>
+        <button data-key="gk">数据看板</button>
+      </div>
+
+      <div data-pane="gm" data-key="cfg">
+        <div class="gm-bar">
+          <span class="small muted">点卡片进弹窗改参数，保存后学员刷新页面即可看到新规则</span>
+          <span class="gm-msg" id="gmMsg"></span>
+        </div>
+        <div class="gm-grid" id="gmGrid"></div>
+        <div class="pager" id="gmPager"></div>
+      </div>
+
+
+      <div data-pane="gm" data-key="gk" class="hide">
+        <div class="gk-grid">
+          <div class="card">
+            <h3>玩法热度</h3>
+            <p class="small muted">学员侧每次开局记一次；没数据时用静态示例。</p>
+            <div id="gkPlay" style="margin-top:10px"></div>
+          </div>
+          <div class="card">
+            <h3>段位分布</h3>
+            <p class="small muted">统计全学员落在各段位的人数；成长值 = ⌊累计积分 / 兑换比率⌋。</p>
+            <div id="gkTier" style="margin-top:10px"></div>
+          </div>
+          <div class="card">
+            <h3>擂主更替</h3>
+            <p class="small muted">从赛程管理中筛 type='擂台赛' 的赛程。</p>
+            <div id="gkArena" style="margin-top:10px"></div>
+          </div>
+          <div class="card">
+            <h3>学员排行</h3>
+            <p class="small muted">按得分排序的竞赛榜，默认展示前 10 名，其余可展开查看。</p>
+            <div id="gkRank" style="margin-top:10px"></div>
+          </div>
+        </div>
+      </div>
+</main>
+</div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'gm', title: '游戏管理' });
+
+/* ---------- 玩法参数配置：以 DB.gameCfg 为出厂默认，改过的部分写进 demo_game_cfg ---------- */
+const GM_DEF = [
+  { g: 'growth', nm: '成长主线', desc: '兑换比率 = 多少积分折算 1 点成长值；其后 4 项是第 2～5 段的升级阈值（第 1 段固定为 0）。', f: [
+    { k: 'exchange', l: '兑换比率（积分 / 成长值）', t: '100 表示 100 积分 = 1 成长值' },
+    { k: 'need2', l: '第 2 段所需成长值', t: '青鸾（第 1 段固定为 0）' },
+    { k: 'need3', l: '第 3 段所需成长值', t: '丹凤' },
+    { k: 'need4', l: '第 4 段所需成长值', t: '金凤' },
+    { k: 'need5', l: '第 5 段所需成长值', t: '九天圣凰' } ] },
+  { g: 'match', nm: '🧩 元素图像消消乐', desc: '单次操作得分 = 总消除数 × 基础分 × 连锁倍率。结束条件三选一：限时（倒计时归零）/ 步数（走完上限）/ 目标（达到目标分）。', f: [
+    { k: 'mode', l: '游戏模式', type: 'select', t: '限时=倒计时结束 / 步数=走完限定步 / 目标=先达到目标分',
+      opts: [['time', '限时模式'], ['moves', '步数模式'], ['target', '目标分数模式']] },
+    { k: 'rows', l: '棋盘行数', t: '建议 4~8：过小会导致频繁「无步可走」而自动重排' },
+    { k: 'cols', l: '棋盘列数', t: '建议 4~8：小于 3 会被自动兜底为 3（三连至少需要 3 格）' },
+    { k: 'time', l: '单局时长（秒）', t: '限时模式生效' },
+    { k: 'moveLimit', l: '步数上限', t: '步数模式生效' },
+    { k: 'targetScore', l: '目标分数', t: '目标分数模式生效' },
+    { k: 'base', l: '每格基础分', t: '单次操作得分 = 总消除数 × 基础分 × 连锁倍率' },
+    { k: 'chainBase', l: '连锁倍率基数', t: '第 2 连起的起始倍率' },
+    { k: 'chainStep', l: '连锁倍率递增', t: '每多 1 连锁，倍率累加此值' },
+    { k: 'star1', l: '一星阈值' }, { k: 'star2', l: '二星阈值' }, { k: 'star3', l: '三星阈值' } ] },
+  { g: 'arena', nm: '🏅 技能擂台赛', desc: 'AI 守擂者正确率 = 基础 + 连胜 × 加成，且不超过上限。抢擂成功与达到达标比例的参与者各得一份积分。', f: [
+    { k: 'rounds', l: '回合数' }, { k: 'time', l: '每题限时（秒）' },
+    { k: 'correct', l: '答对得分' }, { k: 'wrong', l: '答错扣分（填负数）' },
+    { k: 'timeout', l: '超时扣分（填负数）' },
+    { k: 'aiBase', l: 'AI 基础正确率', t: '0 ~ 1，例如 0.65' },
+    { k: 'aiStep', l: 'AI 每连胜加成' },
+    { k: 'aiMax', l: 'AI 正确率上限' },
+    { k: 'winPts', l: '抢擂成功奖励积分' },
+    { k: 'joinPts', l: '参与积分' },
+    { k: 'joinRatio', l: '参与分达标比例', t: '达到擂主该比例才发参与分' } ] },
+  { g: 'team', nm: '🛡️ 技能团队赛', desc: '分「先锋赛局」与「主将对决」两阶段，各自配置每人题数与每题分值，两阶段分数相加决胜负。', f: [
+    { k: 'size', l: '每边人数' }, { k: 'time', l: '每题限时（秒）' },
+    { k: 'vanQ', l: '先锋赛局 · 每人题数' }, { k: 'vanScore', l: '先锋赛局 · 每题分值' },
+    { k: 'aceQ', l: '主将对决 · 每人题数' }, { k: 'aceScore', l: '主将对决 · 每题分值' },
+    { k: 'wrong', l: '答错扣分（填负数）' } ] },
+  { g: 'ranked', nm: '🎖️ 排位赛', desc: '胜 / 平 / 负对应三档积分；MVP 评选取「正确率优先、同分看正确数」，获额外加成。', f: [
+    { k: 'q', l: '题目数量' }, { k: 'time', l: '整场限时（秒）' },
+    { k: 'perQ', l: '每题答对得分' },
+    { k: 'win', l: '获胜积分' }, { k: 'draw', l: '战平积分' }, { k: 'lose', l: '告负积分' },
+    { k: 'mvp', l: 'MVP 额外加成' },
+    { k: 'ai.easy', l: 'AI 难度 · 简单' }, { k: 'ai.medium', l: 'AI 难度 · 普通' },
+    { k: 'ai.hard', l: 'AI 难度 · 困难' } ] },
+  { g: 'solo', nm: '🔥 个人赛（单兵突围）', desc: '自第 N 题起、每答完 M 题随机淘汰一名存活对手；坚持到最后未出局即得突围奖励。', f: [
+    { k: 'people', l: '同场人数' }, { k: 'q', l: '题目数量' }, { k: 'time', l: '整场限时（秒）' },
+    { k: 'perQ', l: '每题答对得分' },
+    { k: 'elimFrom', l: '开始淘汰的题序', t: '填 5 表示自第 6 题起' },
+    { k: 'elimEvery', l: '每隔几题淘汰一人' },
+    { k: 'reward', l: '突围成功奖励积分' } ] }
+];
+
+/* 取当前生效值：先看存档，没有则取出厂默认 */
+function gmGet(g, k) {
+  const saved = gmSaved();
+  if (saved && saved[g] && saved[g][k] !== undefined) return saved[g][k];
+  /* 支持 'ai.hard' 这类嵌套键 —— 默认值要往里再取一层 */
+  if (k.indexOf('.') < 0) return DB.gameCfg[g][k];
+  const seg = k.split('.');
+  return (DB.gameCfg[g][seg[0]] || {})[seg[1]];
+}
+/* ai.easy 这类键要取到嵌套对象的默认值 */
+function gmDef(g, k) {
+  if (k.indexOf('.') < 0) return DB.gameCfg[g][k];
+  const seg = k.split('.');
+  return (DB.gameCfg[g][seg[0]] || {})[seg[1]];
+}
+function gmSaved() { try { return JSON.parse(localStorage.getItem('demo_game_cfg')); } catch (e) { return null; } }
+
+/* 卡面摘要要显示文案而不是内部值（如 time -> 限时模式） */
+function gmShow(g, fd) {
+  const v = gmGet(g, fd.k);
+  if (fd.type === 'select') {
+    const hit = fd.opts.filter(function (o) { return String(v) === o[0]; })[0];
+    return hit ? hit[1] : String(v);
+  }
+  return v;
+}
+/* 该玩法相对出厂默认改了几项（ai 这类嵌套键要展开算） */
+function gmChangedCount(g) {
+  const s = gmSaved();
+  if (!s || !s[g]) return 0;
+  return Object.keys(s[g]).reduce(function (n, k) {
+    return n + (s[g][k] && typeof s[g][k] === 'object' ? Object.keys(s[g][k]).length : 1);
+  }, 0);
+}
+
+/* 卡片只放摘要，字段改到弹窗里配置 */
+const gmPage = { page: 1, size: 10 };
+
+function gmRender() {
+  const el = document.getElementById('gmGrid');
+  el.innerHTML = App.pageSlice(GM_DEF, gmPage).map(function (grp) {
+    const n = gmChangedCount(grp.g);
+    return '<div class="gm-card gm-click" data-g="' + grp.g + '" tabindex="0" role="button"'
+      + ' aria-label="' + grp.nm + ' 参数配置">'
+      + '<div class="gm-head"><b>' + grp.nm + '</b>'
+      + '<span class="tag tag-blue">' + grp.f.length + ' 项</span></div>'
+      + '<div class="gm-body"><div class="gm-sum">'
+      + grp.f.slice(0, 4).map(function (fd) {
+        return '<div class="gm-sum-i"><span>' + fd.l + '</span><span>' + gmShow(grp.g, fd) + '</span></div>';
+      }).join('')
+      + '</div>'
+      + (grp.desc ? '<div class="gm-desc">' + grp.desc + '</div>' : '')
+      + '</div>'
+      + '<div class="gm-foot"><span>' + (n ? '已改 <b>' + n + '</b> 项' : '保持出厂默认') + '</span>'
+      + '<span class="gm-go">点击配置 →</span></div></div>';
+  }).join('');
+  App.pageBar('gmPager', gmPage, GM_DEF.length, gmRender);
+  el.querySelectorAll('.gm-click').forEach(function (c) {
+    const open = function () { gmOpen(c.getAttribute('data-g')); };
+    c.addEventListener('click', open);
+    c.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+    });
+  });
+}
+
+/* 单个字段的编辑控件 */
+function gmField(grp, fd) {
+  const cur = gmGet(grp.g, fd.k);
+  let ctl;
+  if (fd.type === 'select') {
+    ctl = '<select data-g="' + grp.g + '" data-k="' + fd.k + '">'
+      + fd.opts.map(function (o) {
+          return '<option value="' + o[0] + '"' + (String(cur) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+        }).join('') + '</select>';
+  } else {
+    /* 外面包一层 .gm-num，右侧放自绘的上下箭头（原生 spinner 无法着色）。
+       step 不能用 "any" —— 那样 stepUp() 会抛 InvalidStateError，箭头点了没反应；
+       整数值按 1 走，小数值（如连锁递增 0.5）按 0.1 走 */
+    const stepAttr = (String(cur).indexOf('.') >= 0) ? '0.1' : '1';
+    ctl = '<span class="gm-num">'
+      + '<input type="number" step="' + stepAttr + '" data-g="' + grp.g + '" data-k="' + fd.k + '" value="' + cur + '">'
+      + '<i class="gm-step gm-up" data-dir="1" aria-label="增加"></i>'
+      + '<i class="gm-step gm-dn" data-dir="-1" aria-label="减少"></i>'
+      + '</span>';
+  }
+  return '<div class="gm-f"><label>' + fd.l + '</label>' + ctl + '</div>'
+    + (fd.t ? '<div class="gm-tip">' + fd.t + '</div>' : '');
+}
+
+/* 自绘箭头的点击：行为对齐原生 spinner（stepUp / stepDown），
+   并补发 input + change，避免以后谁挂了监听收不到 */
+document.addEventListener('click', function (e) {
+  const st = e.target && e.target.closest && e.target.closest('.gm-step');
+  if (!st) return;
+  const inp = st.parentNode && st.parentNode.querySelector('input');
+  if (!inp) return;
+  e.preventDefault();
+  if (st.getAttribute('data-dir') === '1') inp.stepUp(); else inp.stepDown();
+  inp.dispatchEvent(new Event('input', { bubbles: true }));
+  inp.dispatchEvent(new Event('change', { bubbles: true }));
+});
+
+/* 点卡片 → 弹窗配置这一个玩法 */
+function gmOpen(g) {
+  const grp = GM_DEF.filter(function (x) { return x.g === g; })[0];
+  if (!grp) return;
+  App.sheet({
+    title: grp.nm + ' · 参数配置',
+    width: 660,
+    sections: [{ html: '<div class="gm-body" data-cfg="' + grp.g + '">'
+      + grp.f.map(function (fd) { return gmField(grp, fd); }).join('') + '</div>' }],
+    actions: [
+      { text: '取消', on: function (api) { api.close(); } },
+      { text: '保存并下发', cls: 'btn-primary', on: function (api) { gmSaveGroup(grp, api.el, api); } }
+    ]
+  });
+}
+
+/* 收集 root 内控件的值并合并进 saved；与出厂默认相同的项会被剔除，保持只存差异 */
+function gmCollect(root, saved) {
+  root.querySelectorAll('input, select').forEach(function (inp) {
+    const g = inp.getAttribute('data-g'), k = inp.getAttribute('data-k');
+    if (!g || !k) return;
+    saved[g] = saved[g] || {};
+    /* 下拉（如游戏模式）直接存字符串，不能走 parseFloat。
+       与出厂默认相同的也要剔除，否则没动过也会让卡片显示「已改 N 项」。 */
+    if (inp.tagName === 'SELECT') {
+      if (inp.value === gmDef(g, k)) delete saved[g][k];
+      else saved[g][k] = inp.value;
+      if (!Object.keys(saved[g]).length) delete saved[g];
+      return;
+    }
+    const v = parseFloat(inp.value);
+    if (isNaN(v)) return;
+    const def = gmDef(g, k);
+    /* 嵌套键（如 ranked.ai.easy）拆为子对象，与 Object.assign 合并保持结构一致 */
+    if (k.indexOf('.') >= 0) {
+      const seg = k.split('.');
+      saved[g][seg[0]] = saved[g][seg[0]] || {};
+      if (v === def) delete saved[g][seg[0]][seg[1]];
+      else saved[g][seg[0]][seg[1]] = v;
+      if (!Object.keys(saved[g][seg[0]]).length) delete saved[g][seg[0]];
+    } else {
+      if (v === def) delete saved[g][k];
+      else saved[g][k] = v;
+    }
+    if (!Object.keys(saved[g]).length) delete saved[g];
+  });
+  return saved;
+}
+
+function gmMsg(t) {
+  const el = document.getElementById('gmMsg');
+  if (!el) return;
+  el.textContent = t;
+  setTimeout(function () { if (el.textContent === t) el.textContent = ''; }, 4000);
+}
+
+/* 弹窗内保存：只处理当前这一个玩法的字段 */
+function gmSaveGroup(grp, root, api) {
+  GameCfg.save(gmCollect(root, gmSaved() || {}));
+  gmMsg('✅ ' + grp.nm + ' 已保存并下发（学员端刷新后生效）');
+  App.toast(grp.nm + ' 参数已下发');
+  gmRender();
+  api.close();
+}
+document.getElementById('gmReset').addEventListener('click', function () {
+  GameCfg.reset(); gmRender();
+  document.getElementById('gmMsg').textContent = '已恢复出厂参数';
+  App.toast('已恢复出厂默认');
+  setTimeout(function () { document.getElementById('gmMsg').textContent = ''; }, 3000);
+});
+gmRender();
+
+/* =========================================================
+ * 数据看板：玩法热度 / 段位分布 / 擂主更替 / 学员排行
+ * 纯客户端渲染：玩法次数读 localStorage demo_play_count，段位读 TierCfg（阈值可配），
+ * 擂主从 DB.schedules 筛 type='擂台赛'，排行用 DB.contest.rank。
+ * =======================================================*/
+function gkPlayCount() {
+  try { return JSON.parse(localStorage.getItem('demo_play_count') || '{}'); } catch (e) { return {}; }
+}
+const rankPage = { page: 1, size: 10 };
+
+function gkRender() {
+  /* ① 玩法热度（6 个玩法；无数据时用示例） */
+  const LABELS = [
+    { k: 'match',  n: '元素图像消消乐' },
+    { k: 'arena',  n: '技能擂台赛' },
+    { k: 'team',   n: '技能团队赛' },
+    { k: 'ranked', n: '排位赛' },
+    { k: 'solo',   n: '个人赛' }
+  ];
+  const pc = gkPlayCount();
+  const empty = !Object.keys(pc).length;
+  const ex = { match: 12, arena: 8, team: 5, ranked: 14, solo: 9 };
+  const max = Math.max(1, ...LABELS.map(function (x) { return pc[x.k] || ex[x.k]; }));
+  document.getElementById('gkPlay').innerHTML = (empty ? '<div class="small amber" style="padding:0 0 6px">⚠ 暂无实战数据，展示静态示例</div>' : '')
+    + LABELS.map(function (x) {
+        const v = pc[x.k] || ex[x.k], w = (v / max * 100).toFixed(1);
+        return '<div style="display:grid;grid-template-columns:120px 1fr 40px;gap:8px;align-items:center;margin:6px 0">'
+          + '<div class="small">' + x.n + '</div>'
+          + '<div style="background:var(--line);border-radius:6px;height:14px;overflow:hidden">'
+          + '<div style="width:' + w + '%;height:14px;background:linear-gradient(90deg,var(--blue),var(--blue-deep))"></div></div>'
+          + '<div class="small muted" style="text-align:right">' + v + '</div></div>';
+      }).join('');
+
+  /* ② 段位分布：统计全学员落在各段位的人数 —— 这是给教员看的学员分布图，
+     不是当前登录账号自己的段位（教员不参加竞赛，拿自己的成长值来统计没有意义）。
+     每个学员的段位由他的累计积分折算：成长值 = ⌊积分 / 兑换比率⌋ */
+  const tiers = TierCfg.load();
+  const roster = (DB.contest && DB.contest.rank || []).slice();
+  const counts = tiers.map(function () { return 0; });
+  roster.forEach(function (r) {
+    const g = TierCfg.valueOf(r.s);
+    let lv = 0;
+    for (let i = 0; i < tiers.length; i++) if (g >= tiers[i].need) lv = i;
+    counts[lv]++;
+  });
+  const tot = roster.length || 1;
+  const maxC = Math.max(1, Math.max.apply(null, counts));
+  /* growthTiers 字段是 t（名称）+ color（色值），用色值着色以保留凤凰主题配色 */
+  const tagT = function (t) {
+    return '<span class="tag" style="background:' + t.color + '1a;color:' + t.color + '">' + t.t + '</span>';
+  };
+  document.getElementById('gkTier').innerHTML =
+    '<div class="small muted" style="margin-bottom:8px">按学员累计积分折算段位，共 <b>' + roster.length + '</b> 人</div>'
+    + tiers.map(function (t, i) {
+        const c = counts[i], w = (c / maxC * 100).toFixed(1);
+        return '<div style="display:grid;grid-template-columns:110px 1fr 58px;gap:8px;align-items:center;margin:6px 0">'
+          + '<div>' + tagT(t) + '</div>'
+          + '<div style="background:var(--line);border-radius:6px;height:14px;overflow:hidden">'
+          + '<div style="width:' + w + '%;height:14px;background:' + t.color + '"></div></div>'
+          + '<div class="small" style="text-align:right"><b>' + c + '</b> 人'
+          + '<span class="muted">　' + Math.round(c / tot * 100) + '%</span></div></div>';
+      }).join('')
+    + '<div class="small muted mt8">升级阈值：'
+    + tiers.map(function (t) { return t.t + ' ≥ ' + t.need; }).join(' · ') + '</div>';
+
+  /* ③ 擂主更替（DB.schedules 筛擂台赛） */
+  const sc = (DB.schedules || []).filter(function (x) { return x.type === '擂台赛' && x.arena; });
+  document.getElementById('gkArena').innerHTML = (sc.length ? sc : []).length === 0
+    ? '<div class="small muted">赛程管理里暂无擂台赛</div>'
+    : sc.map(function (a) {
+        return '<div style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:6px 0">'
+          + '<div class="strong">' + (a.nm || a.station) + '</div>'
+          + '<div class="small muted">' + a.station + ' · ' + a.date + '</div>'
+          + '<div class="row" style="gap:8px;margin-top:6px">'
+          + '<span class="tag tag-amber">🏆 ' + (a.arena.king || '—') + '</span>'
+          + '<span class="tag tag-blue">连胜 ' + (a.arena.streak || 0) + '</span>'
+          + '<span class="small muted">所属 ' + (a.arena.unit || '—') + '</span></div></div>';
+      }).join('');
+
+  /* ④ 学员排行：真实环境会有成百上千学员，整张表铺开既慢也没人看。
+     这里固定展示 Top 10，其余折进「展开」按需查看。
+     注：原「本地周赛得分」来自已移除的极速判图小游戏，现直接采用竞赛榜原始分 */
+  const rk = (DB.contest && DB.contest.rank || []).slice();
+  const me = (DB.me && DB.me.name) || '我';
+  rk.sort(function (a, b) { return b.s - a.s; });
+  const TOP = 10;
+  const row = function (r, i) {
+    const isMe = r.n === me;
+    return '<tr' + (isMe ? ' style="background:rgba(47,125,255,.08)"' : '') + '><td>'
+      + (i < 3 ? '<span class="tag tag-amber">' + (i + 1) + '</span>' : (i + 1))
+      + '</td><td class="strong">' + r.n + (isMe ? ' <span class="small" style="color:var(--blue)">（我）</span>' : '') + '</td>'
+      + '<td class="small muted">' + r.u + '</td>'
+      + '<td style="text-align:right" class="strong">' + r.s + '</td>'
+      + '<td class="small muted">' + r.t + '</td></tr>';
+  };
+  const head = '<table class="tb"><thead><tr><th>#</th><th>姓名</th><th>单位</th>'
+    + '<th style="text-align:right">得分</th><th>用时</th></tr></thead><tbody>';
+  document.getElementById('gkRank').innerHTML =
+    head + '<tbody id="gkRankBody"></tbody></table><div class="pager" id="gkRankPager"></div>';
+  const base = (rankPage.page - 1) * rankPage.size;
+  document.getElementById('gkRankBody').innerHTML = App.pageSlice(rk, rankPage)
+    .map(function (r, i) { return row(r, i + base); }).join('');
+  App.pageBar('gkRankPager', rankPage, rk.length, function () { gkRender(); });
+
+  /* 切到看板页时再刷一次，避免打开就停 */
+  if (gkTim) clearInterval(gkTim);
+  gkTim = setInterval(gkRender, 4000);
+}
+let gkTim = null;
+gkRender();
+</script>
+</body>
+</html>

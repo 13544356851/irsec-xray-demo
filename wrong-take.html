@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>错题重练 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  html, body { height: 100%; }
+  body { background: var(--surface-2); }
+  .pk { display: flex; flex-direction: column; height: 100vh; }
+  .pk-top { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; }
+  .pk-top .sp { flex: 1; }
+  .pk-main { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
+  .pk-wrap { max-width: 920px; margin: 0 auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; container-type: inline-size; }
+  body.pk-wide .pk-wrap { max-width: none; margin: 0; border-radius: 0; border-left: 0; border-right: 0; border-top: 0; }
+  body.pk-wide .pk-main { padding: 0; }
+  :fullscreen .pk-wrap { max-width: none; margin: 0; border-radius: 0; }
+  .pk-empty { max-width: 420px; margin: 12vh auto; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 32px 24px; }
+  /* 重练答题区的 .wt-* 样式统一在 main.css 里（错题集页内的全屏层与本页面共用同一套） */
+</style>
+</head>
+<body>
+<div class="pk">
+  <div class="pk-top">
+    <a class="btn btn-sm btn-outline" id="wtBack" href="wrong.html">← 返回错题集</a>
+    <span class="strong small" id="wtTitle">错题重练</span>
+    <span class="tag tag-purple" id="wtProg"></span>
+    <span class="sp"></span>
+    <button class="btn btn-sm btn-outline" id="btnFs">⛶ 全屏</button>
+  </div>
+  <div class="pk-main">
+    <div class="pk-wrap"><div id="host"></div></div>
+  </div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script src="assets/js/wrong.js?v=20261014.476"></script>
+<script>
+/* =========================================================
+ *  错题重练页（独立页面）
+ *  从「错题集」点「一键重练 / 重练」进入：wrong-take.html?mode=prac|exam[&k=题键|&all=1]
+ *    &all=1  一键重练：本轮全部待掌握错题，答完倒计时自动进入下一题
+ *    &k=xx   单题重练：先做这一题，做完可继续下一道错题
+ *  答对即标记掌握（从待掌握移出），答错保留在错题集。
+ * ========================================================= */
+if (App.getRole() !== 'student') { location.replace('wrong.html'); }
+
+const qs = new URLSearchParams(location.search);
+const MODE = qs.get('mode') === 'exam' ? 'exam' : 'prac';
+const KEY = qs.get('k') || '';
+const ALL = qs.get('all') === '1';
+
+document.getElementById('wtTitle').textContent = MODE === 'exam' ? '考核错题重练' : '练习错题重练';
+const BACK = 'wrong.html?tab=' + encodeURIComponent(MODE);
+document.getElementById('wtBack').href = BACK;
+
+const host = document.getElementById('host');
+const list = Wrong.collect(MODE);
+const todo = list.filter(x => !Wrong.isMastered(x));
+let items = [];
+if (ALL) {
+  items = todo.slice();
+} else {
+  const one = list.filter(x => x.key === KEY)[0];
+  items = one ? [one].concat(todo.filter(x => x.key !== KEY)) : todo.slice();
+}
+
+if (!items.length) {
+  host.innerHTML = `<div class="pk-empty"><div class="strong mb8">${ALL ? '当前没有待掌握的错题' : '这道题已不在错题集'}</div>
+    <div class="small muted mb8">答对的题会自动移出待掌握列表。</div>
+    <a class="btn btn-sm btn-primary" href="wrong.html?tab=${encodeURIComponent(MODE)}">返回错题集</a></div>`;
+} else {
+  Wrong.mountTake({
+    host: host, items: items, auto: ALL, mode: MODE,
+    onStep: p => { document.getElementById('wtProg').textContent = `第 ${p.i + 1} / ${p.n} 题 · 已答对 ${p.right}`; }
+  });
+  /* 进入即请求全屏（非用户手势，可能被拒 → 降级宽屏并提示点一下进全屏） */
+  setTimeout(() => enterFs(false), 120);
+}
+
+/* ---------- 全屏：进页先铺满（宽屏兜底），拿到手势再补真全屏；退出全屏即回错题集列表 ---------- */
+function markWide() { document.body.classList.add('pk-wide'); }
+markWide();
+let wasFs = false;   /* 记录是否真的进过全屏：退出全屏即回错题集列表 */
+function applyFsBtn() {
+  const fs = !!document.fullscreenElement;
+  const b = document.getElementById('btnFs');
+  if (b) b.textContent = fs ? '⤢ 退出全屏' : '⛶ 全屏';
+  if (fs) { wasFs = true; const h = document.getElementById('fsHint'); if (h) h.remove(); return; }
+  if (wasFs) location.replace(BACK);   /* Esc 或「⤢ 退出全屏」→ 直接回错题集 */
+}
+function showFsHint() {
+  if (document.getElementById('fsHint')) return;
+  const btn = document.getElementById('btnFs');
+  if (!btn) return;
+  const s = document.createElement('span');
+  s.id = 'fsHint';
+  s.className = 'tag tag-amber';
+  s.style.cursor = 'pointer';
+  s.title = '浏览器不允许页面自动全屏，点一下即可进入';
+  s.textContent = '点答题区任意处进入全屏';
+  s.addEventListener('click', e => { e.stopPropagation(); enterFs(true); });
+  btn.parentNode.insertBefore(s, btn);
+}
+function enterFs(userClick) {
+  const el = document.documentElement;
+  if (el.requestFullscreen) {
+    el.requestFullscreen().then(applyFsBtn).catch(() => {
+      markWide();
+      showFsHint();
+      if (!userClick) App.toast('已进入宽屏模式；浏览器不允许自动全屏，点答题区任意处即可进入全屏');
+    });
+  } else { markWide(); showFsHint(); }
+  /* 兜底：部分环境下请求既未成功也未失败（一直挂起），超时后直接降级宽屏，保证进来就是铺满的 */
+  setTimeout(() => {
+    if (!document.fullscreenElement && !document.body.classList.contains('pk-wide')) markWide();
+  }, 800);
+}
+document.getElementById('btnFs').addEventListener('click', () => {
+  /* 已在全屏 → 退出（fullscreenchange 里自动回错题集）；否则带着这次点击的手势请求全屏 */
+  if (document.fullscreenElement) { if (document.exitFullscreen) document.exitFullscreen(); return; }
+  enterFs(true);
+});
+document.addEventListener('fullscreenchange', applyFsBtn);
+
+/* 答题区首次点击 / 按键（带回用户手势）时补一次全屏请求 —— 这是浏览器唯一放行的时机 */
+(function retryFsOnGesture() {
+  const main = document.querySelector('.pk-main');
+  if (!main) return;
+  const once = () => {
+    main.removeEventListener('pointerdown', once, true);
+    main.removeEventListener('keydown', once, true);
+    if (!document.fullscreenElement) enterFs(true);
+  };
+  main.addEventListener('pointerdown', once, true);
+  main.addEventListener('keydown', once, true);
+})();
+</script>
+</body>
+</html>

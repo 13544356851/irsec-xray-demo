@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的培训班 · 班级首页</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  .cls-hero { display: flex; justify-content: flex-end; gap: 14px; flex-wrap: wrap; }
+  .mem-row { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+  .mem-row:last-child { border-bottom: 0; }
+  .news-row { padding: 8px 0; border-bottom: 1px dashed var(--line); }
+  .news-row:last-child { border-bottom: 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <!-- 未选择班级时的空态 -->
+      <div id="empty" class="hide">
+        <div class="card"><div class="card-pad" style="text-align:center;padding:60px 20px">
+          <div class="strong" style="font-size:16px" id="emptyTitle">你还没有被编入培训班</div>
+          <div class="small muted mt8" id="emptyText">请联系所在部门 / 培训管理员分配培训班；也可在学习中心自主学习课程库。</div>
+          <a class="btn btn-primary mt16" href="study.html">前往学习中心</a>
+</div></div>
+</div>
+
+      <div id="wrap" class="hide">
+        <div class="page-title cls-hero">
+          <div class="row center wrap" style="gap:8px" id="clsTags"></div>
+</div>
+
+        <!-- 页签：本班课程（默认）｜本班练习 -->
+        <div class="tabs" data-tabs="cls" id="clsTabs" style="margin-bottom:14px">
+          <button data-key="course" class="active">本班课程</button>
+          <button data-key="prac">本班练习 <span class="small muted" id="tabPracNum"></span></button>
+</div>
+
+        <!-- 班级首页（课程 / 公告） -->
+        <div data-pane="cls" data-key="course">
+        <div class="stat-grid" style="grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px" id="clsStats"></div>
+
+        <div class="card mb16">
+          <div class="card-head">
+            <h3>本班课程</h3>
+            <div class="row wrap" style="gap:8px">
+              <button class="btn btn-sm btn-primary" id="btnContinue">继续学习 →</button>
+</div>
+</div>
+          <div class="card-pad"><div id="courseBox"></div></div>
+</div>
+
+        <div class="card">
+          <div class="card-head"><h3>班级公告</h3></div>
+          <div class="card-pad" id="newsList"></div>
+          <div class="pager" id="newsPager"></div>
+</div>
+</div>
+
+        <!-- 本班练习页签：一套练习＝一张练习试卷，点「开始练习」进入全屏答题页 -->
+        <div data-pane="cls" data-key="prac" class="hide">
+          <div class="stat-grid" style="grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px" id="pracStatTop"></div>
+          <div class="card">
+            <div class="card-head"><h3>本班练习</h3></div>
+            <div class="card-pad" id="pracList"></div>
+            <div class="pager" id="pracPager"></div>
+</div>
+</div>
+</div>
+    </main>
+</div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script src="assets/js/course-ui.js?v=20261014.476"></script>
+<script>
+/* 班级首页是学员域页面（本班课程 / 本班练习）；
+   教员与单位管理员的班级管理在「课程管理 · 培训班管理」，直连 URL 时回到各自工作台 */
+const ROLE_HOME = { teacher: 'teacher-home.html', org: 'org.html' };
+/* 超级管理员的菜单是全站并集且权限全开，点得到就该进得去，这里不把它踢回运营总览；
+   教员与单位管理员菜单里没有学员侧页面，仍按上表回到各自工作台 */
+if (App.getRole() !== 'student' && ROLE_HOME[App.getRole()]) location.replace(ROLE_HOME[App.getRole()]);
+
+App.mount({ active: 'study', title: '我的培训班', });
+
+const esc = CUI.esc;
+const qs = new URLSearchParams(location.search);
+let GID = qs.get('gid') || '';
+const mine = LMS.myClasses();
+/* 未带班级参数时落到我的第一个班；保留 ?prac= 以便从其它页面直达某一套练习 */
+if (!GID && mine.length) {
+  const pid0 = qs.get('prac');
+  location.replace('class.html?gid=' + encodeURIComponent(mine[0].gid) + (pid0 ? '&prac=' + encodeURIComponent(pid0) : ''));
+}
+const C = GID ? LMS.findCls(GID) : null;
+
+/* 非学员账号不会被「编入」培训班，沿用学员那句「请联系所在部门 / 培训管理员」不合适 */
+if (App.getRole() !== 'student' && !GID) {
+  const et = document.getElementById('emptyTitle'), ex = document.getElementById('emptyText');
+  if (et) et.textContent = '当前账号未编入培训班';
+  if (ex) ex.textContent = '可从学习中心进入自主学习课程库，或在「培训班管理」中打开具体班级查看本班内容。';
+}
+
+/* 学习页跳转（CUI 课程卡片回调，带班级上下文） */
+function openCourse(gid, cls) {
+  location.href = 'lesson.html?gid=' + encodeURIComponent(gid) + (cls ? '&cls=' + encodeURIComponent(cls) : '');
+}
+function openLessonAt(gid, cls, full) {
+  const c = LMS.find(gid);
+  if (!c) return;
+  const ls = LMS.lessonsOf(c);
+  let i = ls.findIndex(l => !LMS.isDone(gid, l.key));
+  if (i < 0) i = 0;
+  location.href = 'lesson.html?gid=' + encodeURIComponent(gid) + '&lesson=' + encodeURIComponent(ls[i].key)
+    + (cls ? '&cls=' + encodeURIComponent(cls) : '') + (full === false ? '' : '&fs=1');
+}
+
+if (!C) {
+  document.getElementById('empty').classList.remove('hide');
+} else {
+  document.getElementById('wrap').classList.remove('hide');
+  /* 顶部只留返回按钮：班级名与「进行中」状态标签均不再展示（面包屑只到「我的培训班」为止） */
+  document.getElementById('clsTags').innerHTML = `
+    <button class="btn btn-sm btn-outline" id="btnBack" title="返回学习中心 / 我的培训班">← 返回</button>
+    <span id="clsPeriod"></span>`;
+  const bk = document.getElementById('btnBack');
+  if (bk) bk.onclick = () => { location.href = 'study.html?cls=' + encodeURIComponent(GID); };
+
+  const list = LMS.clsCourses(C);
+  const hrs = list.reduce((s, x) => s + (x.hour || 0), 0);
+  const st = LMS.myClsStat(C);
+
+  function renderStats() {
+    const done = list.filter(x => x.pr === 100).length;
+    const prs = LMS.clsPractices(GID);
+    const pTodo = prs.filter(p => !LMS.pracStat(p.gid)).length;
+    const stx = LMS.myClsStat(C);
+    document.getElementById('clsStats').innerHTML = [
+      ['本班课程', list.length + ' 门', '已完成 ' + done + ' 门 · ' + hrs + ' 学时'],
+      ['本班练习', prs.length + ' 套', '待开始 ' + pTodo + ' 套'],
+      ['班级平均进度', stx.avg + '%', '本班 ' + stx.members + ' 人'],
+      ['我的进度', (stx.mine ? stx.mine.pr : 0) + '%', '班级课程平均 ' + stx.courseAvg + '%']
+    ].map(x => `<div class="stat" style="box-shadow:none"><div class="lbl">${x[0]}</div><div class="val">${x[1]}</div></div>`).join('');
+  }
+  renderStats();
+
+  /* ---------- 培训班期限与重新开放（文档第七章第 4 节）----------
+     培训班有固定期限（cls.end），超期后本班课程关闭；因休假等原因缺训的人员可申请重新开放：
+     ① 学员提交申请 → ② 短信＋站内消息通知负责人 → ③ 负责人审批
+     → ④ 通过后本班所有课程对申请人重新开放，且保留原来的学习记录
+     → ⑤ 培训结束后，该学员记录不再进培训记录，只进补训记录。 */
+  function periodText() {
+    const left = LMS.clsDaysLeft(C);
+    if (left == null) return { t: '无期限', c: 'tag-gray' };
+    if (left < 0) return { t: '已结束 · 超期 ' + Math.abs(left) + ' 天', c: 'tag-red' };
+    if (left === 0) return { t: '今天截止', c: 'tag-amber' };
+    return { t: '剩余 ' + left + ' 天', c: left <= 7 ? 'tag-amber' : 'tag-green' };
+  }
+  function renderReopen() {
+    const box2 = document.getElementById('clsPeriod');
+    if (!box2) return;
+    const meId = (DB.me && DB.me.id) || '';
+    const p = periodText();
+    const open = LMS.clsOpenTo(C, meId);
+    const req = LMS.reopenOf(C.gid, meId);
+    let h = '<span class="tag ' + p.c + '">' + esc(p.t) + '</span>';
+    if (open && LMS.clsExpired(C)) {
+      h += ' <span class="tag tag-green">已重新开放 · 保留原学习记录</span>';
+    } else if (req && req.state === '待审批') {
+      h += ' <span class="tag tag-blue">重新开放申请审批中</span>';
+    } else if (req && req.state === '已驳回') {
+      h += ' <span class="tag tag-red">重新开放申请已驳回'
+      + (req.by ? ' · ' + esc(req.by) : '') + '</span>';
+    } else if (LMS.clsExpired(C)) {
+      h += ' <button class="btn btn-sm btn-primary" id="btnReopen">申请重新开放</button>';
+    }
+    box2.innerHTML = h;
+    const rb = box2.querySelector('#btnReopen');
+    if (rb) rb.addEventListener('click', openReopenForm);
+  }
+  /* 短信＋站内消息通知培训班负责人（文档第七章第 4 节要求）：
+     短信在演示环境不实际下发（仅提示）；站内消息真实写入 DB.messages，
+     负责人打开消息中心即可看到待审批的重新开放申请。 */
+  function notifyTeacher(r, reason) {
+    try {
+      const to = C.teacher || '管理员';
+      if (!DB.messages) DB.messages = [];
+      DB.messages.unshift({
+        t: '重新开放申请待审批 · ' + (C.name || '—'),
+        b: (r.staff || '—') + ' 因「' + (reason || '—') + '」申请重新开放《' + (C.name || '—')
+          + '》。审批通过后，本班所有课程将对其重新开放，并保留原来的学习记录。'
+          + '（演示环境：短信不实际下发，此处以站内消息留痕）',
+        ty: '流程待办', lv: '高',
+        d: String(r.at || '').slice(0, 10), read: false
+      });
+      if (window.syncReopenNum) window.syncReopenNum();
+    } catch (e) { }
+  }
+  function openReopenForm() {
+    App.sheet({
+      title: '申请重新开放培训班', width: 560, center: true,
+      sections: [{
+        t: 'form', layout: 'grid',
+        fields: [{ k: 'reason', label: '申请原因', type: 'textarea',
+          value: '', ph: '如：休产假缺训，申请重新开放本班课程' }],
+        onSubmit: (v, api) => {
+          if (!v.reason || !String(v.reason).trim()) return App.toast('请填写申请原因');
+          const rr = LMS.addReopenReq({ cls: C.gid, reason: String(v.reason).trim() });
+          api.close();
+          /* 短信＋站内消息通知培训班负责人：短信不实际下发，站内消息真实落盘 */
+          notifyTeacher(rr, String(v.reason).trim());
+          App.toast('申请已提交，已通过短信与站内消息通知培训班负责人 ' + (C.teacher || '管理员'));
+          renderReopen();
+        }
+      }],
+      actions: [
+        { text: '取消', cls: 'btn-outline', on: api => api.close() },
+        { text: '提交申请', cls: 'btn-primary', submit: true }
+      ]
+    });
+  }
+  renderReopen();
+
+  /* 本班课程卡片（可切到全部课程自主学习） */
+  document.getElementById('courseBox').innerHTML = CUI.filterHTML(true, 3);
+  CUI.bind(document.getElementById('courseBox'), only => only ? list : LMS.learnable(), { cls: GID, cols: 3, pager: true });
+
+  /* 「继续学习 →」：有学习进度接上次学习内容，无进度从本班第一节开始 */
+  document.getElementById('btnContinue').addEventListener('click', () => CUI.continueLearn(GID));
+
+  /* 本班练习页签：每套练习＝一张练习试卷（教员端按规则组卷或组卷下发），题型含判断 / 单选 / 多选 / 连线 / 配对；
+     场景判图训练已独立为「专项训练」菜单，不在此展示 */
+  function pracMeta(p) {
+    const r = LMS.pracRule(p);
+    return {
+      r: r,
+      fixed: !!r.fixed,
+      types: (r.types || []).map(t => LMS.QTYPE[t] || t).join('、') || (r.fixed ? '按教员组好的卷面' : '未设定题型'),
+      lv: (r.levels || [1, 2, 3]).join('/'),
+      kn: (r.kns || []).length ? r.kns.length + ' 个知识点' : '不限知识点'
+    };
+  }
+  const pracPage = { page: 1, size: 10 };
+
+  function renderPrac() {
+    const box = document.getElementById('pracList');
+    if (!box) return;
+    const list = LMS.clsPractices(GID).filter(p => LMS.pracRule(p).mode !== 'scene');
+    const rows = App.pageSlice(list, pracPage);
+    const num = document.getElementById('tabPracNum');
+    if (num) num.textContent = list.length ? '（' + list.length + '）' : '';
+    /* 练习页签概览 */
+    const top = document.getElementById('pracStatTop');
+    if (top) {
+      const done = list.filter(p => LMS.pracStat(p.gid)).length;
+      const totQ = list.reduce((s, p) => s + (LMS.pracRule(p).total || 0), 0);
+      const best = list.reduce((m, p) => { const st = LMS.pracStat(p.gid); return st && st.best > m ? st.best : m; }, 0);
+      top.innerHTML = [
+        ['练习', list.length + ' 套'],
+        ['已完成', done + ' 套', '待开始 ' + (list.length - done) + ' 套'],
+        ['题量合计', totQ + ' 题 / 张', best ? '最佳成绩 ' + best + '%' : '暂无成绩']
+      ].map(x => `<div class="stat" style="box-shadow:none"><div class="lbl">${x[0]}</div><div class="val">${x[1]}</div></div>`).join('');
+    }
+    box.innerHTML = rows.length ? rows.map(p => {
+      const st = LMS.pracStat(p.gid);
+      const m = pracMeta(p);
+      const stat = st ? `${st.times} 次 · 最佳 ${st.best}%` : '未开始';
+      return `<div class="row between" style="padding:10px 0;border-bottom:1px dashed var(--line)">
+        <div style="min-width:0">
+          <div class="row wrap center" style="gap:6px">
+            <span class="strong">${esc(p.title)}</span>
+            <span class="tag tag-blue">${m.r.total} 题</span>
+            ${m.fixed ? '<span class="tag tag-purple">固定卷面</span>' : ''}
+            ${m.r.ai ? '<span class="tag tag-purple">AI 自适应</span>' : ''}
+            ${m.r.prof === true ? '<span class="tag tag-amber">职业技能鉴定</span>' : ''}
+            <span class="tag ${st ? 'tag-green' : 'tag-gray'}">${st ? '已练习 · ' + stat : stat}</span>
+</div>
+          <div class="small muted">题型：${esc(m.types)} · 难度 ${m.lv} · ${esc(m.kn)}${m.r.limitSec ? ' · 限时 ' + m.r.limitSec + 's / 题' : ' · 不限时'}${p.deadline ? ' · 截止 ' + esc(p.deadline) : ''}</div>
+          ${p.desc ? '<div class="small muted">' + esc(p.desc) + '</div>' : ''}
+</div>
+        <button class="btn btn-sm ${st ? 'btn-outline' : 'btn-primary'}" data-prac="${p.gid}">${st ? '再练一次' : '开始练习'} →</button>
+</div>`;
+    }).join('') : '<div class="small muted">本班暂无配置的练习。</div>';
+    box.querySelectorAll('[data-prac]').forEach(b => b.addEventListener('click', () => startPrac(b.dataset.prac)));
+    App.pageBar('pracPager', pracPage, list.length, renderPrac);
+  }
+
+  /* 班级公告 */
+  const ns = LMS.clsNotices(GID);
+  const newsPage = { page: 1, size: 10 };
+  function renderNews() {
+    const rows = App.pageSlice(ns, newsPage);
+    document.getElementById('newsList').innerHTML = rows.length ? rows.map(n => `<div class="news-row">
+      <div class="row between wrap" style="gap:8px">
+        <div class="strong small">${esc(n.title)}</div><span class="small muted">${esc(n.at)}</span></div>
+      <div class="small muted">${esc(n.by)}${n.body ? ' · ' + esc(n.body) : ''}</div>
+</div>`).join('') : '<div class="small muted">本班暂无公告。</div>';
+    App.pageBar('newsPager', newsPage, ns.length, renderNews);
+  }
+  renderNews();
+
+  renderPrac();
+}
+
+/* ============ 本班练习：点「开始练习」进入全屏答题页 prac.html ============
+   答卷 / 判分由 assets/js/practice.js 承载（判断题、单选题、多选题、连线题、配对题）；
+   从答题页退出（返回按钮 / 关闭页面 / 未交卷强退）均回到本页「本班练习」页签 */
+function pracUrl(pid) {
+  return 'prac.html?gid=' + encodeURIComponent(GID) + '&prac=' + encodeURIComponent(pid);
+}
+function startPrac(pid) {
+  if (!LMS.findPrac(pid)) return App.toast('该练习不存在或已被移除');
+  location.href = pracUrl(pid);
+}
+/* 页签：?tab=prac 定位到本班练习（答题页返回时使用） */
+(function () {
+  const wrap = document.getElementById('wrap');
+  if (!wrap || wrap.classList.contains('hide')) return;
+  const pr = new URLSearchParams(location.search);
+  const want = pr.get('tab') || '';
+  const pid = pr.get('prac') || '';
+  const tab = document.querySelector('#clsTabs [data-key="prac"]');
+  if (want === 'prac' && tab) tab.click();
+  /* 带 ?prac=<练习编号> 直达：直接进全屏答题页 */
+  if (pid) location.replace(pracUrl(pid));
+})();
+</script>
+</body>
+</html>

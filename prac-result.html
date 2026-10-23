@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>练习小结 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  html, body { height: 100%; }
+  body { background: var(--surface-2); }
+  .pr { display: flex; flex-direction: column; min-height: 100%; }
+  .pr-top { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; position: sticky; top: 0; z-index: 5; }
+  .pr-top .sp { flex: 1; }
+  .pr-main { flex: 1; padding: 14px; }
+  .pr-wrap { max-width: 960px; margin: 0 auto; }
+  .pr-score { font-size: 34px; font-weight: 800; line-height: 1; }
+  .pr-top2 { background: linear-gradient(90deg, rgba(37,99,235,.06), rgba(255,255,255,0)); }
+  .res-img { width: 100%; max-width: 230px; border-radius: 10px; overflow: hidden; background: #061229; line-height: 0; }
+  .res-img img.xray-photo { width: 100%; height: auto; display: block; }
+  .res-img svg { width: 100%; height: auto; display: block; }
+  .pr-empty { max-width: 420px; margin: 10vh auto; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 32px 24px; }
+  @media (max-width: 640px) { .pr-score { font-size: 26px; } }
+</style>
+</head>
+<body>
+<div class="pr">
+  <div class="pr-top">
+    <button class="btn btn-sm btn-outline" id="btnBack">← 返回本班练习</button>
+    <span class="small muted" id="rCls"></span>
+    <span class="small muted">/</span>
+    <span class="strong small" id="rTitle"></span>
+    <span class="sp"></span>
+    <span class="small muted" id="rAt"></span>
+    <button class="btn btn-sm btn-primary" id="btnAgain">再来一轮</button>
+</div>
+  <div class="pr-main"><div class="pr-wrap" id="host"></div></div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script src="assets/js/practice.js?v=20261014.476"></script>
+<script>
+/* =========================================================
+ *  练习小结页（独立页面）
+ *  答题页交卷后跳转到此：练习结果按 key 存本地，本页只读不重算，
+ *  保证与提交那一刻的答案、用时、解析完全一致（刷新也不变）。
+ * ========================================================= */
+/* 练习小结是学员个人的答题结果页（无侧边栏，不受菜单门控），非学员不进入 */
+if (App.getRole() !== 'student') {
+  const HOME = { teacher: 'teacher-home.html', org: 'org.html', admin: 'admin.html' };
+  location.replace(HOME[App.getRole()] || 'index.html');
+}
+
+const qs = new URLSearchParams(location.search);
+const GID = qs.get('gid') || '';
+const PID = qs.get('prac') || '';
+const KEY = qs.get('key') || '';
+const P = PID ? LMS.findPrac(PID) : null;
+const CID = GID || (P && P.cls) || '';
+const CLS = CID ? LMS.findCls(CID) : null;
+const R = (window.Practice && Practice.resultOf) ? Practice.resultOf(KEY, PID) : null;
+const QT = (window.Practice && Practice.QT) || {};
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function mmss(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+function fmtAt(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function backUrl() { return 'class.html?gid=' + encodeURIComponent(CID) + '&tab=prac'; }
+function pracUrl() { return 'prac.html?gid=' + encodeURIComponent(GID) + '&prac=' + encodeURIComponent(PID); }
+
+document.getElementById('btnBack').addEventListener('click', () => { location.href = backUrl(); });
+document.getElementById('btnAgain').addEventListener('click', () => { location.href = pracUrl(); });
+document.getElementById('rCls').textContent = CLS ? CLS.name : (P ? (P.cls || '') : '');
+document.getElementById('rTitle').textContent = ((P && P.title) || (R && R.title) || '练习小结') + ' · 练习小结';
+if (R) document.getElementById('rAt').textContent = '完成于 ' + fmtAt(R.at);
+
+const host = document.getElementById('host');
+
+/* ---------- 无结果：直接打开本页 / 数据已清理 ---------- */
+if (!R) {
+  host.innerHTML = `<div class="pr-empty">
+    <div class="strong" style="font-size:16px">没有可展示的练习小结</div>
+    <div class="small muted mt8">本次练习结果未找到，可能已清理浏览器数据。<br>回到本班练习重新做一套即可生成小结。</div>
+    <div class="row" style="gap:8px;justify-content:center;margin-top:16px">
+      <button class="btn btn-primary btn-sm" id="eAgain">再练一次</button>
+      <button class="btn btn-outline btn-sm" id="eHome">返回本班练习</button>
+</div>
+</div>`;
+  host.querySelector('#eAgain').addEventListener('click', () => { location.href = pracUrl(); });
+  host.querySelector('#eHome').addEventListener('click', () => { location.href = backUrl(); });
+} else {
+  render();
+}
+
+function gradeOf(acc) { return acc >= 80 ? ['tag-green', '优秀'] : acc >= 60 ? ['tag-blue', '合格'] : ['tag-red', '待加强']; }
+function rateTag(r) { return r >= 80 ? 'tag-green' : r >= 60 ? 'tag-blue' : 'tag-red'; }
+
+function imgPreview(x) {
+  if (!x.img || !window.XRay || !XRay.build) return '';
+  const html = XRay.build({ caseId: x.img.caseId || '', seed: x.img.seed, items: x.img.items, view: 'main', mode: 'color' });
+  return '<div class="res-img">' + html + '</div>';
+}
+
+function itemHTML(x) {
+  return `<div class="mt8" style="padding:10px;border:1px solid ${x.ok ? '#bbf7d0' : '#fecaca'};border-radius:10px;background:${x.ok ? 'rgba(34,197,94,.05)' : 'rgba(239,68,68,.05)'}">
+    <div class="row between wrap">
+      <span class="strong small">第 ${x.n} 题 · ${esc(QT[x.type] || x.type)} ${x.ok ? '✔' : '✘'}</span>
+      <span class="small muted">${esc(x.knName || '')}</span>
+</div>
+    <div class="small mt8">${esc(x.stem)}</div>
+    ${x.img ? '<div class="mt8">' + imgPreview(x) + '</div>' : ''}
+    <div class="small mt8">你的答案：<b>${esc(x.mine)}</b>　｜　正确答案：<b>${esc(x.right)}</b></div>
+    ${x.tip ? '<div class="small muted mt8">' + esc(x.tip) + '</div>' : ''}
+</div>`;
+}
+
+function render() {
+  const acc = R.acc, g = gradeOf(acc);
+  const wrong = R.total - R.right;
+  const perTyp = Object.keys(R.byType || {}).map(t => {
+    const b = R.byType[t], r = Math.round(b.r / b.n * 100);
+    return `<span class="tag ${rateTag(r)}">${esc(QT[t] || t)} ${r}%（${b.r}/${b.n}）</span>`;
+  }).join('');
+  host.innerHTML = `
+    <div class="card card-pad" style="border:1px solid var(--line);border-radius:14px">
+      <div class="row between wrap">
+        <div style="min-width:0">
+          <div class="strong" style="font-size:16px">${esc(R.title)}</div>
+          <div class="small muted mt8">${esc(CLS ? CLS.name : (R.cls || ''))}　·　完成于 ${esc(fmtAt(R.at))}　·　练习结果不入库考核，可反复训练</div>
+</div>
+        <div class="row center" style="gap:10px">
+          <div style="text-align:right">
+            <div class="pr-score">${acc}%</div>
+            <div class="small muted">正确率 ${R.right} / ${R.total}</div>
+</div>
+          <span class="tag ${g[0]}">${g[1]}</span>
+</div>
+</div>
+      <div class="stat-grid mt16" style="grid-template-columns:repeat(4,1fr);gap:10px">
+        <div class="stat" style="box-shadow:none"><div class="lbl">题量</div><div class="val">${R.total}</div></div>
+        <div class="stat" style="box-shadow:none"><div class="lbl">答对</div><div class="val">${R.right}</div></div>
+        <div class="stat" style="box-shadow:none"><div class="lbl">用时</div><div class="val">${mmss(R.sec)}</div></div>
+        <div class="stat" style="box-shadow:none"><div class="lbl">错题</div><div class="val" style="color:${wrong ? '#f87171' : ''}">${wrong}</div></div>
+</div>
+      ${perTyp ? '<div class="row wrap mt8" style="gap:8px">' + perTyp + '</div>' : ''}
+      <div class="row wrap mt16" style="gap:8px">
+        <button class="btn btn-primary btn-sm" id="btnAgain2">再来一轮</button>
+        <button class="btn btn-outline btn-sm" id="btnHome">返回本班练习</button>
+        <button class="btn btn-outline btn-sm" id="btnWrong">把 ${wrong} 道错题加入错题本</button>
+        <a class="btn btn-outline btn-sm" href="wrong.html?tab=prac">练习错题集</a>
+</div>
+</div>
+    <div class="mt16">
+      <div class="row between wrap mb8">
+        <div class="strong">逐题解析<span class="small muted">　共 ${R.total} 题，错题 ${wrong} 题</span></div>
+        <label class="small muted row center" style="gap:6px;cursor:pointer"><input type="checkbox" id="onlyWrong">只看错题</label>
+</div>
+      <div id="perList"></div>
+</div>`;
+  host.querySelector('#btnAgain2').addEventListener('click', () => { location.href = pracUrl(); });
+  host.querySelector('#btnHome').addEventListener('click', () => { location.href = backUrl(); });
+  host.querySelector('#btnWrong').addEventListener('click', addWrong);
+  host.querySelector('#onlyWrong').addEventListener('change', paintList);
+  paintList();
+}
+
+function paintList() {
+  const only = !!(host.querySelector('#onlyWrong') && host.querySelector('#onlyWrong').checked);
+  const list = (R.per || []).filter(x => !only || !x.ok);
+  const box = host.querySelector('#perList');
+  box.innerHTML = list.length
+    ? list.map(itemHTML).join('')
+    : '<div class="small muted" style="padding:10px;border:1px dashed var(--line);border-radius:10px">本次没有错题，全部答对。</div>';
+}
+
+function addWrong() {
+  let n = 0;
+  (R.per || []).forEach(x => {
+    if (x.ok) return;
+    /* 带完整字段写入：错题集（练习页）可直接渲染原题选项与 X 光图像 */
+    LMS.addWrong({
+      gid: R.gid, lesson: R.title, src: 'prac', type: x.type, q: x.stem, mine: x.mine, right: x.right,
+      tip: x.tip, opts: x.opts || null, img: x.img ? { caseId: x.img.caseId || '', seed: x.img.seed, items: x.img.items } : null
+    });
+    n++;
+  });
+  if (window.App && App.toast) App.toast(n ? ('已把 ' + n + ' 道错题加入错题本') : '本次没有错题');
+}
+</script>
+</body>
+</html>

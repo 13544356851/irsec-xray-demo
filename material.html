@@ -1,0 +1,1416 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>课件管理 · 教员 / 单位管理员</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<!-- 讲义正文富文本编辑器（Quill）：标题 / 字号 / 颜色 / 列表 / 对齐 / 链接 / 图片 / 引用 / 代码块 等；
+     离线或 CDN 不可用时自动降级为下方 .ed-bar 的简易编辑区 -->
+<link rel="stylesheet" href="https://cdn.quilljs.com/1.3.7/quill.snow.css">
+<script src="https://cdn.quilljs.com/1.3.7/quill.min.js"></script>
+<style>
+  /* 讲义正文编辑器：轻量富文本（加粗 / 斜体 / 标题 / 列表 / 清除格式） */
+  .ed-bar { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; }
+  .ed-bar button {
+    min-width:34px; height:28px; padding:0 8px; cursor:pointer;
+    border:1px solid var(--line); background:var(--surface); border-radius:6px; font-size:13px;
+  }
+  .ed-bar button:hover { background:var(--surface-2); }
+  .ed-box {
+    min-height:150px; max-height:320px; overflow:auto; padding:10px 12px;
+    border:1px solid var(--line); border-radius:8px; background:var(--surface); font-size:14px; line-height:1.7;
+  }
+  .ed-box:empty::before { content:attr(data-ph); color:#94a3b8; }
+  .ed-box h3 { margin:8px 0 4px; font-size:15px; }
+  .ed-box ul { margin:6px 0; padding-left:22px; }
+  /* 课件类型做成页签：同一时刻只有一个高亮（当前正在维护的那个），
+     已纳入课件但非当前的用深灰，未纳入的用浅灰 */
+  .ntabs label { background:var(--surface) !important; border:1px solid #e3e8ef !important; box-shadow:none !important;
+    border-radius:8px !important; padding:8px 22px !important; margin:0 8px 8px 0 !important;
+    color:#334155 !important; font-size:14px; line-height:1.2; cursor:pointer; }
+  .ntabs label:hover { border-color:#c7d5ea !important; }
+  .ntabs label[data-cur="1"] { border-color:#2563eb !important; color:#2563eb !important;
+    background:var(--surface-hover) !important; font-weight:600; }
+  .ntabs input { display:none !important; }
+  .ent-tip { font-weight:400; color:#94a3b8; font-size:12px; margin-left:4px; }
+  /* 已选内容：操作列为蓝色文字按钮；编号列作为拖拽抓手 */
+  .ent-ops a { color:#2563eb; margin-right:14px; }
+  /* 内容条目导航：下拉选择第几项 + 上/下切换按钮 */
+  .mat-nav { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+  .mat-nav .mnav-btn { width:30px; height:30px; flex:none; border:1px solid #e3e8ef;
+    border-radius:6px; background:var(--surface); color:#2563eb; font-size:16px; line-height:1; cursor:pointer; }
+  .mat-nav .mnav-btn:hover:not(:disabled) { border-color:#2563eb; background:var(--surface-hover); }
+  .mat-nav .mnav-btn:disabled { color:#cbd5e1; cursor:not-allowed; }
+  .mat-nav .mnav-sel { flex:1; min-width:0; height:32px; border:1px solid #e3e8ef; border-radius:6px;
+    padding:0 8px; font-size:13px; background:var(--surface); color:#1f2937; }
+  /* 标签字数不同（如「知识点分类」与「引用情况」），统一最小宽度后各控件左边缘才在同一垂线 */
+  .query .f > label { min-width:80px; }
+  /* 创建时间：日期范围。圆角 + 浅底 + 聚焦蓝框，替代浏览器默认的方角日历控件 */
+  .rng { display:flex; align-items:center; gap:8px; }
+  .rng input[type="date"] { flex:1; min-width:0; height:34px; padding:0 10px;
+    border:1px solid #e2e8f0; border-radius:8px; background:var(--surface-2); color:#334155;
+    font-size:13px; color-scheme:light;
+    transition:border-color .15s, box-shadow .15s, background .15s; }
+  .rng input[type="date"]:hover { border-color:#cbd5e1; }
+  .rng input[type="date"]:focus { outline:none; background:var(--surface); border-color:#2563eb;
+    box-shadow:0 0 0 3px rgba(37,99,235,.12); }
+  .rng-sep { flex:none; color:#94a3b8; font-size:12px; }
+  /* 可搜索下拉：输入框 + 浮层列表，聚焦/输入展开，点选回填 */
+  .pk { position:relative; }
+  .pk-inp { width:100%; height:34px; padding:0 30px 0 10px; border:1px solid #dcdfe6;
+    border-radius:4px; font-size:13px; color:#1f2937; }
+  .pk-inp:focus, .pk.open .pk-inp { outline:none; border-color:#409eff; }
+  .pk-arrow { position:absolute; right:10px; top:11px; font-size:11px; color:#c0c4cc;
+    cursor:pointer; user-select:none; }
+  .pk-pop { display:none; position:absolute; left:0; right:0; top:calc(100% + 6px); z-index:60;
+    background:var(--surface); border:1px solid #e4e7ed; border-radius:4px; padding:4px 0;
+    box-shadow:0 2px 12px rgba(0,0,0,.12); max-height:210px; overflow:auto; }
+  .pk.open .pk-pop { display:block; }
+  .pk-pop::before { content:''; position:absolute; top:-6px; left:18px; width:10px; height:10px;
+    background:var(--surface); border-left:1px solid #e4e7ed; border-top:1px solid #e4e7ed;
+    transform:rotate(45deg); }
+  .pk-item { display:flex; align-items:center; gap:8px; padding:8px 12px; font-size:13px;
+    color:#303133; cursor:pointer; }
+  .pk-item::before { content:''; width:12px; height:12px; flex:none;
+    border:1px solid #dcdfe6; border-radius:2px; }
+  .pk-item:hover { background:var(--surface-2); }
+  .pk-item.on { color:#409eff; }
+  .pk-item.on::before { border-color:#409eff; background:#409eff; }
+  .pk-empty { padding:10px 12px; font-size:12px; color:#909399; }
+  /* 课件名称即查看入口：做成下划线文字链接，点击弹出详情 */
+  .mat-name { color:#2563eb; text-decoration:none; }
+  .mat-name:hover { color:#1d4ed8; text-decoration:none; }
+  /* 列表操作列：全部改成蓝色文字链接，去掉按钮外框以节省横向空间 */
+  .mat-ops a { color:#2563eb; margin-left:12px; white-space:nowrap; }
+  .mat-ops a:first-child { margin-left:0; }
+  .mat-ops .ops-off { color:#cbd5e1; cursor:not-allowed; }
+  .ent-ops a:last-child { margin-right:0; }
+  .ent-grip { cursor:grab; }
+  .mini-tb tbody tr[draggable] { cursor:move; }
+  .mini-tb tbody tr.dragging { opacity:.4; }
+  .mini-tb tbody tr:hover { background:var(--surface-2); }
+  /* 维护入口切换标签：与类型勾选区之间用虚线分隔，未勾选类型时整块隐藏 */
+  .etabs { margin-top:10px; padding-top:10px; border-top:1px dashed var(--line); }
+  .etabs:empty { display:none; }
+  /* 已选内容：独占整行，标题在上、表格在下，不与表格同一水平 */
+  .ent-sec { grid-column:1 / -1; margin-top:2px; }
+  .ent-t { font-size:13px; font-weight:600; color:#334155; margin-bottom:8px; }
+  .ent-t::first-letter { color:#cbd5e1; font-weight:400; }
+  .ent-box { width:100%; }
+  .mini-tb { width:100%; border-collapse:collapse; font-size:13px; }
+  .mini-tb th, .mini-tb td { text-align:left; padding:8px 6px; border-bottom:1px dashed var(--line); }
+  .mini-tb th { color:#64748b; font-weight:600; }
+  /* 课件列表：行内两行信息、操作列不换行 */
+  .mat-tb th { padding:10px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .mat-tb td { padding:12px 8px; vertical-align:top; }
+  .mat-tb tbody tr:hover td { background:var(--surface-2); }
+  .mat-tb tbody tr:last-child td { border-bottom:0; }
+  .mat-tb .tag { white-space:nowrap; }
+</style>
+</head>
+<body>
+<div class="app app-fill">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+        <div class="card">
+          <div class="query">
+            <div class="f"><label>课件名称</label><input id="qName" placeholder="请输入课件名称"></div>
+            <div class="f span2"><label>知识点分类</label>
+              <div class="kn-pick">
+                <select data-kn1 class="ph"><option value="">请选择一级分类</option></select>
+                <select data-kn2 class="ph" disabled><option value="">请选择二级分类</option></select>
+                <select data-kn3 class="ph" disabled><option value="">请选择三级分类</option></select>
+              </div>
+            </div>
+            <div class="f"><label>创建人</label><input id="qBy" placeholder="请输入创建人"></div>
+            <div class="f"><label>引用情况</label><select id="qUse">
+              <option value="">全部</option><option value="used">已被引用</option><option value="unused">未被引用</option>
+            </select></div>
+            <div class="f"><label>创建时间</label>
+              <div class="rng">
+                <input type="date" id="qFrom">
+                <span class="rng-sep">至</span>
+                <input type="date" id="qTo">
+              </div>
+            </div>
+            <div class="acts">
+              <button class="btn btn-sm btn-primary" id="matSearch">查询</button>
+              <button class="btn btn-sm btn-outline" id="matReset">重置</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mt16 fill">
+          <div class="tools">
+            <div class="seg" id="matTabs"></div>
+            <div class="q">
+              <select id="matSort">
+                <option value="new">最新上传</option>
+                <option value="use">引用最多</option>
+                <option value="mins">时长最长</option>
+              </select>
+              <button class="btn btn-sm btn-primary" id="btnNewMat2">+ 上传课件</button>
+              <button class="btn btn-sm btn-outline" id="matBulkSub">批量审核</button>
+              <button class="btn btn-sm btn-outline" id="matBulkDel">批量删除</button>
+</div>
+</div>
+          <div class="fill-body" id="matList" data-scroll></div>
+          <div class="pager" id="matPager"></div>
+</div>
+
+    </main>
+</div>
+</div>
+
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'teach-mat', title: '课件管理', });
+
+/* 课件管理（上传 / 引用 / 删除课件）的写操作只属于任课教员与超级管理员；单位管理员从「师资与班级」进来是只读视图：可看班级与学情，不改数据 */
+const CAN_TEACH = ['teacher', 'admin'].indexOf(App.getRole()) >= 0;
+const W_SEL = [
+  '#btnNewMat2', '[data-mat-del]', '[data-mat-use]', '[data-mat-pick]',
+  '[data-media]', '[data-pick]'
+].join(',');
+function gateTeach() {
+  if (CAN_TEACH) return;
+  document.querySelectorAll(W_SEL).forEach(el => el.classList.add('hide'));
+}
+if (!CAN_TEACH) {
+  gateTeach();
+  /* 列表与抽屉会动态重渲染，重渲染后再次收口 */
+  if (window.MutationObserver) new MutationObserver(gateTeach).observe(document.body, { childList: true, subtree: true });
+}
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+/* 演示环境课件以 base64 存在浏览器本地存储里：文件过大或余量不足时提前拦截，
+   否则写满后所有页面都存不下数据（表现为页面空白 / 学习进度不保存）。
+   copies 为需要重复存储的份数（勾选「同时存入课件管理」时为 2 份）。 */
+const MEDIA_FILE_MAX = 2 * 1024 * 1024;
+function mediaFileErr(file, copies) {
+  if (!file) return '';
+  if (file.size > MEDIA_FILE_MAX) return '文件超过 2 MB：演示环境把课件存在浏览器本地，请改用课件链接';
+  if (LMS.canStore && !LMS.canStore(Math.ceil(file.size * 1.4 * (copies || 1)) + 4096)) {
+    return '浏览器本地存储空间不足，请改用课件链接，或先清理本站演示数据';
+  }
+  return '';
+}
+/* 文件大小展示（KB / MB） */
+function fileSize(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB'; }
+function clsName(gid) { const c = LMS.findCls(gid); return c ? c.name : (gid || '—'); }
+function courseName(gid) { const c = gid ? LMS.find(gid) : null; return c ? c.t : '—'; }
+
+/* ============ ① 课件管理 ============ */
+/* 类型已可多选，「一个课件 = 一种类型」不再成立，页签改按状态筛 */
+const MAT_TABS = [['all', '全部'], ['编制中', '编制中'], ['审核中', '审核中'],
+  ['已发布', '已发布'], ['未通过', '未通过']];
+let matTab = 'all';
+/* 已应用的查询条件（点「查询」才生效） */
+let matQ = { name: '', obj: '', by: '', use: '', from: '', to: '' };
+const matPage = { page: 1, size: 10 };
+const MAT_Q_IDS = ['qName', 'qBy', 'qUse', 'qFrom', 'qTo'];
+const MAT_Q_KEYS = ['name', 'by', 'use', 'from', 'to'];
+function matUsed(id) { return LMS.matUsage(id); }
+/* 列表「知识点」列：显示覆盖知识点，没有则「通用」 */
+function matPoint(m) {
+  const its = (m.items || []).map(k => LMS.itemMeta(k).name);
+  return its.length ? its.join(' / ') : '通用';
+}
+
+/* 查询项「知识点分类」：一级 / 二级 / 三级联动，选了一级才能选二级再选三级 */
+const knQ = LMS.bindKn(document);
+
+/* 课件状态：新建后审核中，审核通过即已发布；预置课件默认已发布 */
+/* 课件四态：编制中（草稿，未提交）→ 审核中（已提交，管理员待处理）→ 已发布 / 未通过 */
+function matStTag(m) {
+  const s = m.status || '编制中';
+  const c = s === '已发布' ? 'tag-green' : s === '编制中' ? 'tag-gray'
+    : s === '审核中' ? 'tag-amber' : 'tag-red';
+  return `<span class="tag ${c}">${esc(s)}</span>`;
+}
+
+function renderMaterials() {
+  document.getElementById('matTabs').innerHTML = MAT_TABS
+    .map(t => `<button class="${matTab === t[0] ? 'on' : ''}" data-matf="${t[0]}">${t[1]}</button>`).join('');
+  document.querySelectorAll('[data-matf]').forEach(b => b.addEventListener('click', () => {
+    matTab = b.dataset.matf; matPage.page = 1; renderMaterials();
+  }));
+
+  const sort = document.getElementById('matSort').value;
+  const q = matQ;
+  let arr = LMS.materials().filter(m => matTab === 'all' || (m.status || '编制中') === matTab);
+  if (q.name) arr = arr.filter(m => m.t.toLowerCase().indexOf(q.name.toLowerCase()) >= 0);
+  if (q.obj) arr = arr.filter(m => matPoint(m).toLowerCase().indexOf(q.obj.toLowerCase()) >= 0);
+  if (q.by) arr = arr.filter(m => (m.by || '').toLowerCase().indexOf(q.by.toLowerCase()) >= 0);
+  if (q.use) arr = arr.filter(m => q.use === 'used' ? matUsed(m.gid).length > 0 : !matUsed(m.gid).length);
+  /* 创建时间按日期段筛：只比较 YYYY-MM-DD 这部分，忽略时分秒 */
+  const day = v => String(v || '').slice(0, 10);
+  if (q.from) arr = arr.filter(m => day(m.created) && day(m.created) >= q.from);
+  if (q.to) arr = arr.filter(m => day(m.created) && day(m.created) <= q.to);
+  arr = arr.slice().sort((a, b) => sort === 'use'
+    ? matUsed(b.gid).length - matUsed(a.gid).length
+    : sort === 'mins' ? (b.mins || 0) - (a.mins || 0)
+      : String(b.created || '').localeCompare(String(a.created || '')));
+  const rows = App.pageSlice(arr, matPage);
+  document.getElementById('matList').innerHTML = rows.length ? `
+    <table class="mini-tb mat-tb" style="min-width:880px">
+      <thead><tr>
+        <th style="width:34px"><input type="checkbox" data-matall></th>
+        <th style="width:24%">课件名称</th><th style="width:13%">知识点</th>
+        <th style="width:7%">时长</th><th style="width:8%">状态</th><th style="width:10%">引用情况</th>
+        <th style="width:8%">创建人</th><th style="width:13%">创建时间</th>
+        <th style="width:11%;text-align:right">操作</th>
+      </tr></thead>
+      <tbody>${rows.map(m => {
+        const us = matUsed(m.gid);
+        const cs = us.map(u => u.course).filter((v, i, a) => a.indexOf(v) === i);
+        return `<tr>
+          <td><input type="checkbox" data-matck="${m.gid}"></td>
+          <td>
+            <div class="strong"><a href="javascript:void 0" class="mat-name" data-mat-info="${m.gid}">${esc(m.t)}</a></div>
+            ${m.reason ? '<div class="small" style="color:#f87171;margin-top:4px">驳回原因：' + esc(m.reason) + '</div>' : ''}
+          </td>
+          <td class="small">${esc(matPoint(m))}</td>
+          <td class="small">${m.mins} min</td>
+          <td>${matStTag(m)}</td>
+          <td class="small">被引用 <b>${us.length}</b> 次${cs.length ? '<div class="small muted">' + esc(cs.join('、')) + '</div>' : ''}</td>
+          <td class="small">${esc(m.by || '—')}</td>
+          <td class="small muted">${esc(matTime(m.created))}</td>
+          <td class="mat-ops" style="text-align:right;white-space:nowrap">
+            ${(m.status || '编制中') === '编制中'
+              ? matOp(m.gid, 'data-mat-sub', '提交审核', matCanOp(m), NO_PERM)
+              : m.status === '未通过'
+                ? matOp(m.gid, 'data-mat-resub', '重新提交', matCanOp(m), NO_PERM)
+                : ''}
+            ${matOp(m.gid, 'data-mat-use', '引用到课程', matCanOp(m), NO_PERM)}
+            ${matOp(m.gid, 'data-mat-edit', '编辑', matCanOp(m), NO_PERM)}
+            ${matOp(m.gid, 'data-mat-view', '预览', true, '')}
+            ${matDelBtn(m)}
+          </td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table>`
+    : `<div class="card-pad small muted">${arr.length ? '当前页没有数据。' : '没有符合条件的课件。'}</div>`;
+
+  document.querySelectorAll('[data-mat-use]').forEach(b => b.addEventListener('click', () => useMatPicker(b.dataset.matUse)));
+  /* 编制中 → 提交审核；未通过 → 重新提交。两者都走同一个 reviewSubmit */
+  document.querySelectorAll('[data-mat-sub],[data-mat-resub]').forEach(b => b.addEventListener('click', () => {
+    const again = b.hasAttribute('data-mat-resub');
+    const gid = b.getAttribute('data-mat-sub') || b.getAttribute('data-mat-resub');
+    App.confirmBox({
+      title: again ? '重新提交审核' : '提交审核',
+      text: again ? '确认把该课件重新提交给单位管理员审核？' : '确认把该课件提交给单位管理员审核？提交后不可修改，需等审核中结果。',
+      ok: '提交', onOk: c => {
+        LMS.reviewSubmit('课件', gid); App.toast('已提交审核'); c(); renderMaterials();
+      }
+    });
+  }));
+  document.querySelectorAll('[data-mat-edit]').forEach(b => b.addEventListener('click', () => editMat(b.dataset.matEdit)));
+  document.querySelectorAll('[data-mat-info]').forEach(b => b.addEventListener('click', () => viewMat(b.dataset.matInfo)));
+  document.querySelectorAll('[data-mat-view]').forEach(b => b.addEventListener('click', () => previewMat(b.dataset.matView)));
+  document.querySelectorAll('[data-mat-del]').forEach(b => b.addEventListener('click', () => delMat(b.dataset.matDel)));
+  /* ---- 批量：全选 / 批量审核 / 批量删除 ---- */
+  const cks = () => Array.prototype.slice.call(document.querySelectorAll('[data-matck]:checked'))
+    .map(x => x.getAttribute('data-matck'));
+  const all = document.querySelector('[data-matall]');
+  if (all && !all.dataset.bound) {
+    all.dataset.bound = '1';
+    all.addEventListener('change', () => {
+      document.querySelectorAll('[data-matck]').forEach(c => { c.checked = all.checked; });
+    });
+  }
+  const bsub = document.getElementById('matBulkSub');
+  if (bsub && !bsub.dataset.bound) {
+    bsub.dataset.bound = '1';
+    bsub.addEventListener('click', () => {
+      const ids = cks();
+      if (!ids.length) return App.toast('请先勾选要操作的课件');
+      App.confirmBox({
+        title: '批量提交审核', ok: '提交',
+        text: '确认把选中的 ' + ids.length + ' 个课件提交给单位管理员审核？提交后不可修改，需等审核结果。',
+        onOk: c => {
+          let n = 0;
+          ids.forEach(id => {
+            const m = LMS.findMat(id);
+            if (!m) return;
+            const st = m.status || '编制中';
+            if (st !== '编制中' && st !== '未通过') return;   /* 审核中 / 已发布 不可重复提交 */
+            LMS.reviewSubmit('课件', id); n++;
+          });
+          App.toast('已提交 ' + n + ' 个课件审核'
+            + (n < ids.length ? '（' + (ids.length - n) + ' 个状态不符，已跳过）' : ''));
+          c(); renderMaterials();
+        }
+      });
+    });
+  }
+  const bdel = document.getElementById('matBulkDel');
+  if (bdel && !bdel.dataset.bound) {
+    bdel.dataset.bound = '1';
+    bdel.addEventListener('click', () => {
+      const ids = cks();
+      if (!ids.length) return App.toast('请先勾选要操作的课件');
+      App.confirmBox({
+        title: '批量删除课件', danger: true, ok: '删除',
+        text: '确认删除选中的 ' + ids.length + ' 个课件？已被引用的小节不受影响。',
+        onOk: c => {
+          let n = 0;
+          ids.forEach(id => {
+            const m = LMS.findMat(id);
+            if (!m || !matCanDelete(m)) return;              /* 只能删自己创建的 */
+            LMS.removeMat(id); n++;
+          });
+          App.toast('已删除 ' + n + ' 个课件'
+            + (n < ids.length ? '（' + (ids.length - n) + ' 个无权限，已跳过）' : ''));
+          c(); renderMaterials();
+        }
+      });
+    });
+  }
+  App.pageBar('matPager', matPage, arr.length, renderMaterials);
+}
+
+/* 上传课件入库 */
+/* 上传 / 编辑课件共用一个弹窗：不传 editing 是新建，传入已存在的课件则预填并走更新 */
+function newMaterial(editing) {
+  /* 「保存」与「提交审核」共用的处理函数。
+     在下面 actions 里定义，两个按钮都调用它，避免复制一整段保存逻辑。 */
+  let saveAndSubmit = null;
+  const api = App.sheet({
+    title: '上传课件',
+    center: true, width: 900,
+    sections: [
+      { t: 'html', html: `
+        <div class="form-grid">
+          <div class="fg wide">
+            <label class="lb"><span class="req">*</span>课件名称</label>
+            <div class="fc">
+              <input data-name placeholder="如：X 光伪彩成像原理讲解">
+            </div>
+          </div>
+          <div class="fg wide">
+            <label class="lb">知识点分类</label>
+            <div class="fc">
+              <div class="kn-pick">
+                <select data-kn1 class="ph"><option value="">请选择一级分类</option></select>
+                <select data-kn2 class="ph" disabled><option value="">请选择二级分类</option></select>
+                <select data-kn3 class="ph" disabled><option value="">请选择三级分类</option></select>
+              </div>
+            </div>
+          </div>
+          <div class="fg">
+            <label class="lb">时长（分钟）</label>
+            <div class="fc"><input data-mins type="number" value="10"></div>
+          </div>
+          <div class="fg wide">
+            <label class="lb">课件说明</label>
+            <div class="fc"><textarea data-desc rows="2" placeholder="使用场景 / 讲解要点"></textarea></div>
+          </div>
+          <!-- 课件类型可多选：勾选几种就展开几个内容区，每个内容区各有标题、文件/正文、配音 -->
+          <div class="fg wide">
+            <label class="lb"><span class="req">*</span>课件类型</label>
+            <div class="fc">
+              <div class="pick ntabs">
+                ${['video', 'pdf', 'image', 'text'].map((t, i) => `<label data-ntab="${t}">
+                  <input type="checkbox" value="${t}" data-ntype ${i === 0 ? 'checked' : ''}>
+                  <span>${LMS.MEDIA[t].t}</span></label>`).join('')}
+              </div>
+            </div>
+          </div>
+          ${['video', 'pdf', 'image', 'text'].map((t, i) => `
+          <div class="fg wide${i === 0 ? '' : ' hide'}" data-npane="${t}">
+            <label class="lb">标题</label>
+            <div class="fc">
+              <input data-etitle placeholder="该内容的标题，如：第一段 判读顺序">
+              ${t === 'text' ? `
+              <div class="ed-bar" style="margin-top:8px">
+                <button type="button" data-ed="bold" title="加粗"><b>B</b></button>
+                <button type="button" data-ed="italic" title="斜体"><i>I</i></button>
+                <button type="button" data-ed="formatBlock:h3" title="标题">H</button>
+                <button type="button" data-ed="insertUnorderedList" title="项目符号">• 列表</button>
+                <button type="button" data-ed="removeFormat" title="清除格式">清除</button>
+              </div>
+              <div class="ed-box" data-content contenteditable="true"
+                   data-ph="一、判读顺序：先整体扫描，再重点定位…"></div>
+              <button type="button" class="btn btn-sm btn-outline" data-addent
+                style="margin-top:8px">添加到已选内容</button>` : `
+              <label class="file-drop" style="margin-top:8px">
+                <input type="file" data-file accept="${LMS.MEDIA[t].accept}"${t === 'image' ? ' multiple' : ''}>
+                <span class="btn btn-sm btn-outline fd-btn">${t === 'image' ? '选择图片（可多选）' : '选择文件'}</span>
+                <span class="fd-txt" data-fname>支持 ${LMS.MEDIA[t].ext}</span>
+              </label>`}
+              <label class="file-drop" style="margin-top:8px">
+                <input type="file" data-dub accept=".mp3,.aac,.flac,.wav,audio/mpeg,audio/aac,audio/flac,audio/wav,audio/*">
+                <span class="btn btn-sm btn-outline fd-btn">选择音频</span>
+                <span class="fd-txt" data-dubname>支持 MP3 / AAC / FLAC / WAV</span>
+              </label>
+            </div>
+          </div>`).join('')}
+          <!-- 已选内容：独占一行，标题在上、表格在下（不与标题同一水平） -->
+          <div class="ent-sec">
+            <div class="ent-t">丨已选内容<span class="ent-tip">（拖拽可调整顺序）</span></div>
+            <div data-entlist class="ent-box small muted">勾选课件类型后在此列出</div>
+          </div>
+        </div>` }
+    ],
+    actions: [
+      { text: '提交审核', cls: 'btn-primary', on: a => saveAndSubmit(a, true) },
+      /* 由 App.sheet 调用时第二个参数是按钮元素，只有「提交审核」会显式传 true */
+      { text: '保存', cls: 'btn-outline', on: saveAndSubmit = (a, b) => {
+        const wantSubmit = (b === true);
+        const el = api.el;
+        const name = el.querySelector('[data-name]').value.trim();
+        if (!name) return App.toast('请填写课件名称');
+        const type = (el.querySelector('[data-ntype]:checked') || {}).value || 'video';
+        const pane = el.querySelector('[data-npane="' + type + '"]');
+        /* 图片类型支持一次选多张：file 作为主文件（用于预览与存储），fs 记录全部 */
+        const finp = pane && pane.querySelector('[data-file]');
+        const fs = finp ? Array.prototype.slice.call(finp.files || []) : [];
+        const file = fs[0] || null;
+        /* 课件类型可多选：逐个类型收集「标题 / 文件或正文 / 配音」 */
+        /* 按列表顺序（即拖拽后的草稿顺序）保存 */
+        if (!draft.length) return App.toast('请至少添加一条课件内容');
+        const jobs = draft.filter(e => e && LMS.MEDIA[e.type]).map(e => new Promise(res => {
+          const t = e.type;
+          const title = e.title || '';
+          const dub = e.dub ? e.dub.name : '';
+          if (t === 'text') {
+            if (!e.content.trim()) return res(null);
+            return res({ type: t, title: title, name: '图文讲义', data: '', content: e.content, dub: dub, size: 0 });
+          }
+          const fs2 = e.files || [];
+          if (!fs2.length) return res(null);
+          /* 编辑已保存的课件：沿用已有的文件数据（d 为 base64 / k 为 IndexedDB key），不再重新读取 */
+          if (fs2.every(f => f.d || f.k)) {
+            return res({
+              type: t, title: title, files: fs2,
+              name: fs2.length > 1 ? fs2[0].n + ' 等 ' + fs2.length + ' 个文件' : fs2[0].n,
+              data: fs2[0].d || '', content: '', dub: dub, size: 0
+            });
+          }
+          const bad = mediaFileErr(fs2[0], 1);
+          if (bad) { App.toast(bad); return res(null); }
+          /* 逐个读取，图片多选也能一张张预览；按原顺序归位。
+             注：IndexedDB 方案已备好（LMS.putFile / LMS.fileUrl），但实测保存链路
+             在该环境下始终无法完成，故主路径仍走 base64，待定位后再切换。 */
+          const arr = [];
+          let done = 0;
+          const fin = () => {
+            const files = arr.filter(Boolean);
+            if (!files.length) return res(null);
+            res({
+              type: t, title: title, files: files,
+              name: files.length > 1 ? files[0].n + ' 等 ' + files.length + ' 个文件' : files[0].n,
+              data: files[0].d, content: '', dub: dub, size: fs2[0].size
+            });
+          };
+          fs2.forEach((f, k) => {
+            const r = new FileReader();
+            r.onload = () => { arr[k] = { n: f.name, d: r.result }; if (++done === fs2.length) fin(); };
+            r.onerror = () => { if (++done === fs2.length) fin(); };
+            r.readAsDataURL(f);
+          });
+        }));
+        Promise.all(jobs).then(list => {
+          const ok = list.filter(Boolean);
+          /* 读取失败的具体原因（超出大小、读取异常）在各个条目处理时已单独提示，这里不再补一句 */
+          if (!ok.length) return;
+          const first = ok[0];
+          /* 主字段取第一项，保证列表、预览等旧逻辑可用；entries 保存全部条目 */
+          const payload = {
+            t: name, type: first.type, mins: +(el.querySelector('[data-mins]').value || 10),
+            desc: el.querySelector('[data-desc]').value.trim(),
+            content: first.content || '', dub: first.dub || '',
+            name: first.name || '', url: '', data: first.data || '', size: first.size || 0,
+            entries: ok,
+            /* 新建课件先进「编制中」（草稿）；编辑时保持原有状态，不重置 */
+            status: editing ? (editing.status || '编制中') : '编制中'
+          };
+          const mat = editing
+            ? (LMS.updateMat(editing.gid, payload) || LMS.findMat(editing.gid))
+            : LMS.addMat(payload);
+          /* 写入可能因浏览器本地存储空间不足而静默失败（save 内部 try/catch），
+             这里必须确认真的落盘了，否则会出现「提示成功但列表没有」 */
+          if (!LMS.findMat(mat.gid)) {
+            const kb = Math.round(JSON.stringify(ok).length / 1024);
+            return App.toast('保存失败：浏览器本地存储空间不足（本次内容约 ' + kb
+              + ' KB）。请只保留第一条内容试一次，或清理旧课件后再传');
+          }
+          if (wantSubmit) {
+            LMS.reviewSubmit('课件', mat.gid);
+            App.toast('已保存并提交审核：' + name + '（含 ' + ok.length + ' 项内容）');
+          } else {
+            App.toast('课件已保存为「' + (editing ? (editing.status || '编制中') : '编制中')
+              + '」：' + name + '（含 ' + ok.length + ' 项内容）');
+          }
+          /* 新建课件是「编制中」，若当前停在别的状态页签会被筛掉，故回到全部并翻回第一页 */
+          matTab = 'all'; matPage.page = 1;
+          a.close(); renderMaterials();
+          setTimeout(() => useMatPicker(mat.gid), 200);
+        });
+      } },
+      { text: '取消', cls: 'btn-outline', on: a => a.close() }
+    ]
+  });
+  /* 知识点分类三级联动（选了一级才能选二级再选三级）；选择文件后在虚线区回显文件名与大小 */
+  /* App.sheet 的 width 参数并未被使用（.sheet 在 CSS 里固定 740px），这里显式加宽 */
+  if (api && api.el && api.el.querySelector) {
+    const sh = api.el.querySelector('.sheet');
+    if (sh) { sh.style.width = '900px'; sh.style.maxWidth = '94vw'; }
+  }
+  LMS.bindKn(api.el);
+  /* 内容草稿：维护区每添加一次就累计一条，列表与保存都以此为准。
+     同一类型可有多条；图片类型一次多选只算一条。 */
+  let draft = [];
+  let entSeq = 0;
+  /* 清空某个类型的内容区，便于继续添加下一条 */
+  function clearPane(t) {
+    const pane = api.el.querySelector('[data-npane="' + t + '"]');
+    if (!pane) return;
+    const ti = pane.querySelector('[data-etitle]');
+    if (ti) ti.value = '';
+    pane.querySelectorAll('input[type=file]').forEach(f => { f.value = ''; });
+    const fn0 = pane.querySelector('[data-fname]');
+    if (fn0) { fn0.textContent = '支持 ' + LMS.MEDIA[t].ext; fn0.classList.remove('on'); }
+    const dn0 = pane.querySelector('[data-dubname]');
+    if (dn0) { dn0.textContent = '支持 MP3 / AAC / FLAC / WAV'; dn0.classList.remove('on'); }
+    if (t === 'text') {
+      const q = api.el.querySelector('[data-content] .ql-editor');
+      const bx = api.el.querySelector('[data-content]');
+      if (q) q.innerHTML = '<p><br></p>'; else if (bx) bx.innerHTML = '';
+    }
+  }
+  /* 把当前维护区的内容收进草稿；成功后清空维护区，列表随即多出一条 */
+  function addFrom(t) {
+    /* 类型不合法时直接忽略：曾出现草稿里混入 type='click' 的脏条目，
+       导致列表列不出类型、维护区也因 curPane 非法而全部隐藏 */
+    if (!LMS.MEDIA[t]) return false;
+    const pane = api.el.querySelector('[data-npane="' + t + '"]');
+    if (!pane) return false;
+    const ti = pane.querySelector('[data-etitle]');
+    const title = ti ? ti.value.trim() : '';
+    const dbinp = pane.querySelector('[data-dub]');
+    const dub = dbinp && dbinp.files && dbinp.files[0] ? dbinp.files[0] : null;
+    let e = null;
+    if (t === 'text') {
+      const q = api.el.querySelector('[data-content] .ql-editor');
+      const bx = api.el.querySelector('[data-content]');
+      const html = q ? q.innerHTML : (bx ? bx.innerHTML : '');
+      if (!html || !html.replace(/<[^>]*>/g, '').trim()) { App.toast('请填写讲义正文'); return false; }
+      e = { id: 'e' + (++entSeq) + '_' + Date.now(), type: t, title: title, files: [], dub: dub, content: html };
+    } else {
+      const finp = pane.querySelector('[data-file]');
+      const fs = finp ? Array.prototype.slice.call(finp.files || []) : [];
+      if (!fs.length) return false;
+      e = { id: 'e' + (++entSeq) + '_' + Date.now(), type: t, title: title, files: fs, dub: dub, content: '' };
+    }
+    draft.push(e); clearPane(t); renderEnts();
+    return true;
+  }
+  /* ---- 已选内容列表：勾选类型 / 选文件 / 填标题后实时刷新 ---- */
+  function renderEnts() {
+    const box = api.el.querySelector('[data-entlist]');
+    if (!box) return;
+    const ts = Array.prototype.slice.call(api.el.querySelectorAll('[data-ntype]:checked')).map(x => x.value);
+    /* 列表即草稿：添加过几条就是几条，同一类型可重复累加。
+       顺带滤掉类型非法的脏条目（如 type='click'），它们列不出类型也不该被保存 */
+    const filled = draft.filter(e => e && LMS.MEDIA[e.type]);
+    if (!filled.length) {
+      box.className = 'ent-box small muted';
+      box.textContent = '尚未添加内容，选择文件或填写标题后在此显示';
+      return;
+    }
+    const rows = filled.map((e, i) => {
+      const fn = e.type === 'text' ? '图文正文'
+        : (e.files.length > 1 ? e.files[0].name + ' 等 ' + e.files.length + ' 个文件'
+          : (e.files[0] ? e.files[0].name : '—'));
+      return '<tr draggable="true" data-eid="' + e.id + '">'
+        + '<td class="ent-grip" title="按住拖动可调整顺序">' + (i + 1) + '</td>'
+        + '<td>' + esc((LMS.MEDIA[e.type] || {}).t || e.type || '—') + '</td>'
+        + '<td>' + esc(e.title || '—') + '</td><td>' + esc(fn) + '</td>'
+        + '<td>' + (e.dub ? '含' : '不含') + '</td>'
+        + '<td class="ent-ops"><a href="javascript:void 0" data-entpv="' + e.id + '">预览</a>'
+        + '<a href="javascript:void 0" data-ented="' + e.id + '">编辑</a>'
+        + '<a href="javascript:void 0" data-entrm="' + e.id + '">删除</a></td></tr>';
+    }).join('');
+    box.className = 'ent-box';
+    box.innerHTML = '<table class="mini-tb"><thead><tr>'
+      + '<th style="width:44px">编号</th><th style="width:64px">类型</th>'
+      + '<th style="width:96px;white-space:nowrap">标题</th><th>文件</th>'
+      + '<th style="width:54px">配音</th><th style="width:150px">操作</th></tr>'
+      + '</thead><tbody>' + rows + '</tbody></table>';
+    /* 拖拽排序：把某行拖到目标行上，即插到该行的位置 */
+    let dragId = null;
+    box.querySelectorAll('tbody tr').forEach(tr => {
+      tr.addEventListener('dragstart', ev => {
+        dragId = tr.getAttribute('data-eid');
+        tr.classList.add('dragging');
+        if (ev.dataTransfer) {
+          ev.dataTransfer.effectAllowed = 'move';
+          try { ev.dataTransfer.setData('text/plain', dragId); } catch (x) {}
+        }
+      });
+      tr.addEventListener('dragend', () => { tr.classList.remove('dragging'); dragId = null; });
+      tr.addEventListener('dragover', ev => { ev.preventDefault(); });
+      tr.addEventListener('drop', ev => {
+        ev.preventDefault();
+        const to = tr.getAttribute('data-eid');
+        if (!dragId || dragId === to) return;
+        const from = draft.findIndex(x => x.id === dragId), idx = draft.findIndex(x => x.id === to);
+        if (from < 0 || idx < 0) return;
+        draft.splice(idx, 0, draft.splice(from, 1)[0]);
+        dragId = null;
+        renderEnts();
+      });
+    });
+  }
+  /* 操作列：预览（取当前已选文件/正文）· 编辑（展开并聚焦对应内容区）· 删除（取消勾选并清空） */
+  api.el.querySelector('[data-entlist]').addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('[data-entpv],[data-ented],[data-entrm]');
+    if (!a) return;
+    const id = a.getAttribute('data-entpv') || a.getAttribute('data-ented') || a.getAttribute('data-entrm');
+    const at = draft.findIndex(x => x.id === id);
+    if (at < 0) return;
+    const ent = draft[at];
+    const t = ent.type;
+    const pane = api.el.querySelector('[data-npane="' + t + '"]');
+    /* 删除：直接从草稿移除 */
+    if (a.hasAttribute('data-entrm')) {
+      draft.splice(at, 1);
+      return renderEnts();
+    }
+    /* 编辑：把该条放回对应类型的维护区，改完再添加回来 */
+    if (a.hasAttribute('data-ented')) {
+      curPane = t; syncPanes();
+      const finp = pane && pane.querySelector('[data-file]');
+      if (finp && ent.files.length) {
+        try { const dt = new DataTransfer(); ent.files.forEach(f => dt.items.add(f)); finp.files = dt.files; } catch (x) {}
+      }
+      const dinp = pane && pane.querySelector('[data-dub]');
+      if (dinp && ent.dub) {
+        try { const dt2 = new DataTransfer(); dt2.items.add(ent.dub); dinp.files = dt2.files; } catch (x) {}
+      }
+      if (t === 'text') {
+        const q = api.el.querySelector('[data-content] .ql-editor');
+        const bx = api.el.querySelector('[data-content]');
+        if (q) q.innerHTML = ent.content; else if (bx) bx.innerHTML = ent.content;
+      }
+      const ti0 = pane && pane.querySelector('[data-etitle]');
+      if (ti0) ti0.value = ent.title || '';
+      if (pane && pane.scrollIntoView) pane.scrollIntoView({ block: 'center' });
+      if (ti0) ti0.focus();
+      draft.splice(at, 1);
+      return renderEnts();
+    }
+    if (t === 'text') {
+      return App.sheet({
+        title: '预览 · 文案', width: 640,
+        sections: [{ t: 'html', html: '<div class="lms-doc">'
+          + (ent.content || '<p class="small muted">（无正文）</p>') + '</div>' }],
+        actions: [{ text: '关闭', cls: 'btn-primary', on: x => x.close() }]
+      });
+    }
+    const f = ent.files[0];
+    if (!f) return App.toast('该内容还没有文件');
+    const url = URL.createObjectURL(f);
+    const stage = t === 'video'
+      ? '<div class="lms-screen"><video src="' + esc(url) + '" controls playsinline></video></div>'
+      : t === 'pdf' ? '<div class="lms-screen"><iframe src="' + esc(url) + '"></iframe></div>'
+      : '<div class="lms-imgbox"><img src="' + esc(url) + '"></div>';
+    App.sheet({
+      title: '预览 · ' + LMS.MEDIA[t].t, width: 680,
+      sections: [{ t: 'html', html: stage }],
+      actions: [{ text: '关闭', cls: 'btn-primary', on: x => { URL.revokeObjectURL(url); x.close(); } }]
+    });
+  });
+  /* 当前维护的类型：勾选多个时也只显示这一个内容区，避免表单越拉越长。
+     不再另设类型标签（与上面的勾选重复）——切换靠「已选内容」列表里的「编辑」。 */
+  let curPane = 'video';
+  function syncPanes() {
+    /* 兜底：curPane 不是合法类型时回到默认，否则所有维护区都会被隐藏 */
+    if (!LMS.MEDIA[curPane]) curPane = 'video';
+    api.el.querySelectorAll('[data-npane]').forEach(p => {
+      const t = p.getAttribute('data-npane');
+      const cb = api.el.querySelector('[data-ntype][value="' + t + '"]');
+      p.classList.toggle('hide', t !== curPane || !(cb && cb.checked));
+    });
+    /* 页签始终只有一个高亮：当前正在维护的那个 */
+    api.el.querySelectorAll('[data-ntab]').forEach(l => {
+      l.setAttribute('data-cur', l.getAttribute('data-ntab') === curPane ? '1' : '0');
+    });
+  }
+  api.el.querySelectorAll('[data-ntype]').forEach(cb => cb.addEventListener('change', () => {
+    const ts = Array.prototype.slice.call(api.el.querySelectorAll('[data-ntype]:checked')).map(x => x.value);
+    if (!ts.length) { syncPanes(); renderEnts(); return; }
+    if (cb.checked) curPane = cb.value;                 /* 新勾选：入口切到它 */
+    else if (ts.indexOf(curPane) < 0) curPane = ts[0];  /* 取消的是当前类型：回退到第一个 */
+    syncPanes(); renderEnts();
+  }));
+  /* 页签：点哪个就纳入课件并切到哪个，同时只高亮它一个 */
+  api.el.querySelectorAll('[data-ntab]').forEach(lab => {
+    lab.addEventListener('click', e => {
+      e.preventDefault();                                  /* 阻止 label 触发 checkbox 的默认切换 */
+      const t = lab.getAttribute('data-ntab');
+      const cb = lab.querySelector('input');
+      if (cb && !cb.checked) cb.checked = true;
+      curPane = t;
+      syncPanes(); renderEnts();
+    });
+  });
+  /* 编辑已有课件：把内容条目转成草稿并切换入口。
+     必须放在 draft / entSeq / curPane 声明之后，否则会触发暂时性死区报错，
+     导致后面的页签绑定全部不执行（表现为页签点不动）。 */
+  if (editing) {
+    fillMatSheet(api.el, editing);
+    draft = matEntries(editing).map((e, i) => ({
+      id: 'e' + (++entSeq) + '_' + i,
+      type: e.type, title: e.title || '',
+      files: entryFiles(e),
+      dub: e.dub ? { name: e.dub } : null,   /* 已保存的配音只有名字，包成对象以复用展示逻辑 */
+      content: e.content || ''
+    }));
+    if (draft.length) { curPane = draft[0].type; }
+  }
+  /* 新建与编辑都要先同步一次：确定显示哪个维护区并渲染已选内容。
+     原来只在编辑分支里调，新建时维护区会保持初始的隐藏状态。 */
+  syncPanes(); renderEnts();
+  /* 文案类型没有文件可选，用按钮把正文收进草稿；再写再点即再加一条 */
+  api.el.querySelectorAll('[data-addent]').forEach(b => b.addEventListener('click', () => addFrom(curPane)));
+  api.el.addEventListener('change', renderEnts);
+  api.el.addEventListener('input', renderEnts);
+  syncPanes();
+  renderEnts();
+  /* 课件文件与配音共用一个回显逻辑（配音的提示节点是 data-dubname） */
+  api.el.querySelectorAll('[data-file],[data-dub]').forEach(inp => inp.addEventListener('change', () => {
+    const box = inp.closest('.file-drop');
+    const txt = box && (box.querySelector('[data-fname]') || box.querySelector('[data-dubname]'));
+    if (!txt) return;
+    /* 课件文件不在表单里回显文件名：下方「已选内容」列表已列出，
+       且同一种类型可能上传多条，回显在这里反而误导。 */
+    /* 提示位固定显示支持的格式，不回显文件名：
+       配音只做格式校验；课件文件选中即刻收进草稿，列表多出一条 */
+    if (inp.hasAttribute('data-dub')) {
+      const fd = inp.files[0];
+      if (fd && !/\.(mp3|aac|flac|wav)$/i.test(fd.name)) {
+        inp.value = '';
+        return App.toast('配音仅支持 MP3 / AAC / FLAC / WAV');
+      }
+      return;
+    }
+    if (inp.hasAttribute('data-file')) { addFrom(curPane); return; }
+    const f = inp.files[0];
+    if (inp.hasAttribute('data-dub') && f && !/\.(mp3|aac|flac|wav)$/i.test(f.name)) {
+      inp.value = '';
+      txt.textContent = '仅支持 MP3 / AAC / FLAC / WAV';
+      txt.classList.remove('on');
+      return App.toast('配音仅支持 MP3 / AAC / FLAC / WAV');
+    }
+    const picked = Array.prototype.slice.call(inp.files || []);
+    if (picked.length > 1) {
+      /* 图片类型可多选：显示数量、总大小与前几个文件名 */
+      const total = picked.reduce((s, x) => s + x.size, 0);
+      txt.textContent = '已选择 ' + picked.length + ' 个文件 · 共 ' + fileSize(total) + '：'
+        + picked.slice(0, 3).map(x => x.name).join('、') + (picked.length > 3 ? ' 等' : '');
+    } else {
+      txt.textContent = f ? f.name + ' · ' + fileSize(f.size) : '';
+    }
+    txt.classList.toggle('on', !!picked.length);
+  }));
+  /* 讲义正文编辑器：优先用 Quill（完整富文本），CDN 不可用时降级为工具条 + contenteditable */
+  let quill = null;
+  const qHost = api.el.querySelector('[data-content]');
+  const qBar = api.el.querySelector('.ed-bar');
+  if (qHost) {
+    if (window.Quill) {
+      if (qBar) qBar.style.display = 'none';   /* Quill 自带工具条，隐藏降级用的 */
+      qHost.classList.add('ql-ready');
+      quill = new Quill(qHost, {
+        theme: 'snow',
+        placeholder: '一、判读顺序：先整体扫描，再重点定位…',
+        modules: {
+          toolbar: {
+            container: [
+              [{ header: [1, 2, 3, false] }],
+              [{ size: ['small', false, 'large', 'huge'] }],
+              ['bold', 'italic', 'underline', 'strike'],
+              [{ color: [] }, { background: [] }],
+              [{ script: 'sub' }, { script: 'super' }],
+              [{ list: 'ordered' }, { list: 'bullet' }, { indent: '-1' }, { indent: '+1' }],
+              [{ align: [] }],
+              ['blockquote', 'code-block'],
+              ['link', 'image', 'video'],
+              ['clean']
+            ],
+            handlers: {
+              /* 图片批量上传：一次选多张，按选择顺序依次插入编辑器；
+                 单张超过 2 MB 的跳过并提示（正文图片以 base64 内嵌，过大会撑爆本地存储） */
+              image: function () {
+                /* 必须挂到 DOM 再 click：游离（detached）的 input 在部分浏览器里
+                   原生文件选择器不认 multiple，只能单选。用完立刻移除。 */
+                const inp = document.createElement('input');
+                inp.type = 'file';
+                inp.accept = 'image/*';
+                inp.multiple = true;
+                inp.style.display = 'none';
+                inp.dataset.matImg = '1';   /* 与「课件文件」的图片上传框区分（两者 accept 都是 image/*） */
+                document.body.appendChild(inp);
+                const drop = function () { if (inp.parentNode) inp.parentNode.removeChild(inp); };
+                /* 用户取消选择时不会触发 change，用焦点回到页面来兜底清理 */
+                window.addEventListener('focus', drop, { once: true });
+                inp.onchange = function () {
+                  const fs = Array.prototype.slice.call(inp.files || []);
+                  if (!fs.length) { drop(); return; }
+                  let done = 0, bad = 0;
+                  /* 逐张串行插入，保证顺序与选择顺序一致 */
+                  const step = function (i) {
+                    if (i >= fs.length) {
+                      drop();
+                      App.toast(bad
+                        ? '已插入 ' + done + ' 张，跳过 ' + bad + ' 张无法读取的文件'
+                        : '已插入 ' + done + ' 张图片');
+                      return;
+                    }
+                    const f = fs[i];
+                    if (!/^image\//.test(f.type)) { bad++; return step(i + 1); }
+                    matCompressImage(f, function (dataUrl) {
+                      if (!dataUrl) { bad++; return step(i + 1); }
+                      const range = quill.getSelection(true);
+                      quill.insertEmbed(range.index, 'image', dataUrl, 'user');
+                      quill.setSelection(range.index + 1, 'silent');
+                      done++;
+                      step(i + 1);
+                    });
+                  };
+                  step(0);
+                };
+                inp.click();
+              }
+            }
+          }
+        }
+      });
+    } else {
+      /* 降级：工具条 + contenteditable */
+      api.el.querySelectorAll('[data-ed]').forEach(btn => btn.addEventListener('click', () => {
+        qHost.focus();
+        const cmd = btn.getAttribute('data-ed');
+        if (cmd.indexOf('formatBlock:') === 0) document.execCommand('formatBlock', false, cmd.split(':')[1]);
+        else document.execCommand(cmd, false, null);
+      }));
+    }
+  }
+}
+
+/* 课件引用到某个课程的某一节 */
+function useMatPicker(matId) {
+  const m = LMS.findMat(matId);
+  if (!m) return;
+  const cs = LMS.courses();
+  if (!cs.length) return App.toast('暂无课程，请先创建课程');
+  /* 两个下拉的当前选中值，确认引用时读取 */
+  let selG = '', selK = '';
+  const api = App.sheet({
+    title: '引用课件', width: 560,
+    sections: [
+      { t: 'html', html: `
+        <div class="small muted mb8">目标课程</div>
+        <div class="pk" data-pkc>
+          <input class="pk-inp" placeholder="请选择">
+          <span class="pk-arrow">▲</span>
+          <div class="pk-pop"></div>
+        </div>
+        <div class="small muted mt8">目标小节</div>
+        <div class="pk" data-pkl>
+          <input class="pk-inp" placeholder="请选择">
+          <span class="pk-arrow">▲</span>
+          <div class="pk-pop"></div>
+        </div>
+` }
+    ],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '确认引用', cls: 'btn-primary', on: a => {
+        const gid = selG, key = selK;
+        const l = LMS.lessonsOf(LMS.find(gid)).find(x => x.key === key);
+        if (!gid || !key || !l) return App.toast('请选择小节');
+        LMS.useMat(gid, key, matId);
+        App.toast('已引用到《' + (LMS.find(gid) || {}).t + '》· ' + l.t);
+        a.close(); renderMaterials();
+      } }
+    ]
+  });
+  /* 通用「可搜索下拉」：输入框 + 浮层列表。聚焦/点箭头展开，输入即模糊过滤，点选回填。 */
+  function pickInit(box, items, onChange) {
+    const inp = box.querySelector('.pk-inp');
+    const pop = box.querySelector('.pk-pop');
+    let sel = '';
+    const paint = () => {
+      const k = inp.value.trim().toLowerCase();
+      const hit = items.filter(it => it.text.toLowerCase().indexOf(k) >= 0);
+      pop.innerHTML = hit.length
+        ? hit.map(it => '<div class="pk-item' + (it.value === sel ? ' on' : '')
+            + '" data-v="' + it.value + '">' + esc(it.text) + '</div>').join('')
+        : '<div class="pk-empty">无匹配项</div>';
+    };
+    /* 展开时清空输入框，否则已选中的文字会被当成关键词把列表滤空 */
+    const open = () => {
+      if (!box.classList.contains('open')) inp.value = '';
+      box.classList.add('open');
+      paint();
+    };
+    /* 收起时把选中项文字填回去（没选就是空） */
+    const close = () => {
+      const it = items.filter(x => x.value === sel)[0];
+      inp.value = it ? it.text : '';
+      box.classList.remove('open');
+    };
+    function setVal(v) {
+      sel = v || '';
+      const it = items.filter(x => x.value === sel)[0];
+      inp.value = it ? it.text : '';
+      paint();
+      if (onChange) onChange(sel);
+    }
+    box.querySelector('.pk-arrow').addEventListener('click', open);
+    inp.addEventListener('focus', open);
+    inp.addEventListener('input', () => { box.classList.add('open'); paint(); });
+    /* 用 mousedown：blur 先触发会导致列表已收起、点击落空 */
+    pop.addEventListener('mousedown', ev => {
+      const it = ev.target.closest('.pk-item');
+      if (!it) return;
+      ev.preventDefault();
+      setVal(it.getAttribute('data-v'));
+      close();
+    });
+    document.addEventListener('mousedown', ev => { if (!box.contains(ev.target)) close(); });
+    return {
+      setVal, getVal: () => sel,
+      setItems: arr => { items = arr; paint(); }
+    };
+  }
+
+  let kPick = null;
+  const cPick = pickInit(api.el.querySelector('[data-pkc]'),
+    cs.map(c => ({
+      value: c.gid,
+      text: c.t + (c.status === '已发布' ? '' : '（' + c.status + '）')
+    })),
+    v => {
+      selG = v;
+      const ls = LMS.lessonsOf(LMS.find(v)) || [];
+      if (kPick) {
+        kPick.setItems(ls.map(l => ({ value: l.key, text: l.mod + ' · ' + l.t })));
+        kPick.setVal(ls.length ? ls[0].key : '');
+      }
+    });
+  kPick = pickInit(api.el.querySelector('[data-pkl]'), [], v => { selK = v; });
+  if (cs.length) cPick.setVal(cs[0].gid);
+}
+
+/* 讲义正文插图：先压缩再插入。
+   手机 / 相机原图通常 3~5 MB，直接以 base64 内嵌会让课件数据迅速膨胀
+   （课件存在 localStorage），所以统一压到长边 1600px、JPEG 质量 0.85。 */
+const MAT_IMG_MAX_EDGE = 1600, MAT_IMG_QUALITY = 0.85;
+function matCompressImage(file, cb) {
+  const rd = new FileReader();
+  rd.onerror = function () { cb(null); };
+  rd.onload = function () {
+    const im = new Image();
+    im.onerror = function () { cb(rd.result); };        /* 压缩失败退回原图 */
+    im.onload = function () {
+      try {
+        let w = im.naturalWidth || im.width, h = im.naturalHeight || im.height;
+        const r = Math.min(1, MAT_IMG_MAX_EDGE / Math.max(w, h));
+        if (r < 1) { w = Math.round(w * r); h = Math.round(h * r); }
+        const cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        cv.getContext('2d').drawImage(im, 0, 0, w, h);
+        const jpg = cv.toDataURL('image/jpeg', MAT_IMG_QUALITY);
+        /* 截图、图表等无损内容转成 JPEG 反而更大，这时保留原图 */
+        cb(jpg.length < rd.result.length ? jpg : rd.result);
+      } catch (e) { cb(rd.result); }
+    };
+    im.src = rd.result;
+  };
+  rd.readAsDataURL(file);
+}
+
+/* ---- 内容条目 ----
+   一个课件可含多种类型的内容（entries）；旧课件没有 entries，退化为单条。 */
+function matEntries(m) {
+  if (m.entries && m.entries.length) return m.entries;
+  return [{ type: m.type, title: m.t, name: m.name, data: m.data, url: m.url, content: m.content, dub: m.dub }];
+}
+
+/* 取某条的全部文件，统一为 [{ n 文件名, d 数据 }]；兼容旧的单 data 结构 */
+function entryFiles(e) {
+  if (!e) return [];
+  if (e.files && e.files.length) return e.files;
+  if (e.data || e.url) return [{ n: e.name || '', d: e.data || e.url }];
+  return [];
+}
+
+/* 课件内容预览区：i 指定渲染第几个文件（图片多选时可逐个切换） */
+function matStage(e, i) {
+  if (!e) return '<div class="small muted">（无内容）</div>';
+  if (e.type === 'text') {
+    return `<div class="lms-doc">${String(e.content || '') || '<p class="small muted">（无正文内容）</p>'}</div>`;
+  }
+  const fs = entryFiles(e);
+  const f = fs[Math.max(0, Math.min(fs.length - 1, i || 0))];
+  if (!f) return '<div class="small muted">（无文件内容）</div>';
+  const src = f.d || '';
+  /* 存 IndexedDB 的文件：先占位，渲染完成由 hydrateFiles 异步换成 objectURL */
+  if (!src && f.k) {
+    if (e.type === 'video') {
+      return '<div class="lms-screen"><video data-fk="' + esc(f.k) + '" src="" controls playsinline></video></div>';
+    }
+    if (e.type === 'pdf') {
+      return '<div class="lms-screen"><iframe data-fk="' + esc(f.k) + '" src=""></iframe></div>';
+    }
+    return '<div class="lms-imgbox"><img data-fk="' + esc(f.k) + '" src="" alt=""></div>';
+  }
+  if (!src) return '<div class="small muted">（无文件内容）</div>';
+  if (e.type === 'video') return `<div class="lms-screen"><video src="${esc(src)}" controls playsinline></video></div>`;
+  if (e.type === 'pdf') return `<div class="lms-screen"><iframe src="${esc(src)}"></iframe></div>`;
+  return `<div class="lms-imgbox"><img src="${esc(src)}"></div>`;
+}
+
+/* 把占位的文件元素换成真实 objectURL（IndexedDB 是异步的，只能渲染后再填） */
+function hydrateFiles(root) {
+  if (!root || !root.querySelectorAll) return;
+  root.querySelectorAll('[data-fk]').forEach(el => {
+    if (el.getAttribute('data-fk-done')) return;
+    el.setAttribute('data-fk-done', '1');
+    const k = el.getAttribute('data-fk');
+    LMS.fileUrl(k).then(u => { if (u) { el.src = u; if (el.load) el.load(); } });
+  });
+}
+
+/* 多文件切换条：一条含多个文件时逐个列出（图片多选） */
+function matFileNav(e, i, key) {
+  const fs = entryFiles(e);
+  if (fs.length < 2) return '';
+  return '<div class="pick" style="margin-bottom:10px">' + fs.map((f, k) =>
+    '<label><input type="radio" name="mfile' + key + '" data-mfile="' + k + '"'
+    + (k === i ? ' checked' : '') + '><span>' + esc(f.n || '文件' + (k + 1))
+    + '</span></label>').join('') + '</div>';
+}
+
+/* 绑定文件切换：点某个文件即重绘预览区 */
+function bindFileNav(root, e, i, key) {
+  const host = root.querySelector('[data-mstage]');
+  if (!host) return;
+  host.addEventListener('change', ev => {
+    const r = ev.target.closest && ev.target.closest('[data-mfile]');
+    if (!r) return;
+    const k = +r.getAttribute('data-mfile');
+    host.innerHTML = matFileNav(e, k, key) + matStage(e, k);
+    hydrateFiles(host);
+  });
+}
+
+/* 课件的类型标签：多类型时并列显示，如「视频 + 图片」 */
+function matTypeLabel(m) {
+  const ts = [];
+  matEntries(m).forEach(e => {
+    const t = LMS.mediaMeta(e.type).t;
+    if (ts.indexOf(t) < 0) ts.push(t);
+  });
+  return ts.join(' + ') || '—';
+}
+
+/* 预览区整块：条目切换条 + 当前条目的内容（含多文件切换）。
+   查看与预览共用，切换时只重绘这一块，不必重开弹窗。 */
+function matStageBlock(m, i) {
+  const es = matEntries(m);
+  const idx = Math.max(0, Math.min(es.length - 1, i || 0));
+  /* 类型全部选上时文字很长，故不做成平铺页签：下拉列出「第几项 · 类型 · 标题」，
+     两侧配上/下一项箭头 */
+  const nav = es.length > 1
+    ? '<div class="mat-nav">'
+      + '<button type="button" class="mnav-btn" data-mstprev title="上一项"'
+      + (idx === 0 ? ' disabled' : '') + '>‹</button>'
+      + '<select class="mnav-sel" data-mstsel>' + es.map((x, k) =>
+          '<option value="' + k + '"' + (k === idx ? ' selected' : '') + '>'
+          + (k + 1) + '. ' + esc(LMS.mediaMeta(x.type).t)
+          + (x.title ? ' · ' + esc(x.title) : '') + '</option>').join('') + '</select>'
+      + '<button type="button" class="mnav-btn" data-mstnext title="下一项"'
+      + (idx === es.length - 1 ? ' disabled' : '') + '>›</button>'
+      + '</div>'
+    : '';
+  return nav + '<div data-mstage>' + matFileNav(es[idx], 0, m.gid + '_' + idx)
+    + matStage(es[idx], 0) + '</div>';
+}
+
+/* 绑定条目切换：下拉选择或点上/下箭头，都只重绘预览区 */
+function bindStageTabs(root, m) {
+  const box = root.querySelector('[data-mstagebox]');
+  if (!box) return;
+  const es = matEntries(m);
+  const curIdx = () => {
+    const s = box.querySelector('[data-mstsel]');
+    return s ? +s.value : 0;
+  };
+  const go = k => {
+    const n = Math.max(0, Math.min(es.length - 1, k));
+    box.innerHTML = matStageBlock(m, n);
+    /* 重绘后 [data-mstage] 是新元素，多文件的切换条要重新绑一次 */
+    bindFileNav(box, es[n], 0, m.gid + '_' + n);
+    hydrateFiles(box);
+  };
+  box.addEventListener('change', ev => {
+    const s = ev.target.closest && ev.target.closest('[data-mstsel]');
+    if (s) go(+s.value);
+  });
+  box.addEventListener('click', ev => {
+    const p = ev.target.closest && ev.target.closest('[data-mstprev]');
+    if (p) return go(curIdx() - 1);
+    const n = ev.target.closest && ev.target.closest('[data-mstnext]');
+    if (n) return go(curIdx() + 1);
+  });
+  bindFileNav(box, es[curIdx()], 0, m.gid + '_' + curIdx());
+  hydrateFiles(box);
+}
+
+/* 内容条目表：列出课件的全部条目，每条可单独预览 */
+function matEntriesTable(m) {
+  const es = matEntries(m);
+  const rows = es.map((e, i) => {
+    const fs = entryFiles(e);
+    const nm = e.type === 'text' ? '图文正文'
+      : (fs.length > 1 ? (fs[0].n || '') + ' 等 ' + fs.length + ' 个文件'
+        : (e.name || (fs[0] ? fs[0].n : '—')));
+    return '<tr><td>' + (i + 1) + '</td>'
+      + '<td>' + esc(LMS.mediaMeta(e.type).t) + '</td>'
+      + '<td>' + esc(e.title || '—') + '</td>'
+      + '<td>' + esc(nm || '—') + '</td>'
+      + '<td>' + (e.dub ? esc(e.dub) : '不含') + '</td>'
+      + '<td><button class="btn btn-sm btn-outline" data-mpv="' + m.gid + '|' + i + '">预览</button></td>'
+      + '</tr>';
+  }).join('');
+  return '<table class="mini-tb"><thead><tr><th style="width:44px">编号</th>'
+    + '<th style="width:70px">类型</th><th>标题</th><th>文件</th>'
+    + '<th style="width:110px">配音</th><th style="width:60px">操作</th>'
+    + '</tr></thead><tbody>' + rows + '</tbody></table>';
+}
+
+/* 查看课件：上传时填写的全部信息 + 全部内容条目 */
+function viewMat(id) {
+  const m = LMS.findMat(id);
+  if (!m) return;
+  const mt = LMS.mediaMeta(m.type);
+  const pts = (m.items || []).map(k => LMS.itemMeta(k).name).join(' / ');
+  const es = matEntries(m);
+  const api = App.sheet({
+    title: m.t, width: 700,
+    sections: [
+      { t: 'html', html: '<div data-mstagebox>' + matStageBlock(m, 0) + '</div>' },
+      { t: 'kv', title: '基本信息', items: [
+        ['课件名称', m.t],
+        ['课件编号', m.gid],
+        ['知识点分类', pts || matPoint(m) || '—'],
+        ['课件类型', mt.t],
+        ['课件文件', m.name || '—'],
+        ['配音（音频）', m.dub || '—'],
+        ['预计时长', m.mins + ' min']] },
+      { t: 'html', title: '内容条目（' + es.length + ' 项）', html: matEntriesTable(m) },
+      { t: 'kv', title: '其他信息', items: [
+        ['上传人', m.by || '—'],
+        ['上传时间', m.created || '—'],
+        ['审核状态', m.status || '—'],
+        ['课件说明', m.desc || '—'],
+        ['被引用', matUsed(m.gid).map(u => u.course + ' · ' + u.lesson).join('；') || '暂未引用']] }
+    ],
+    actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+  });
+  if (api && api.el) {
+    api.el.querySelectorAll('[data-mpv]').forEach(b => b.addEventListener('click', () => {
+      const p = b.getAttribute('data-mpv').split('|');
+      previewMat(p[0], +p[1]);
+    }));
+    bindStageTabs(api.el, m);
+    hydrateFiles(api.el);
+  }
+}
+
+/* 预览课件：只预览内容；多条目给条目切换，多文件给文件切换 */
+function previewMat(id, idx, fi) {
+  const m = LMS.findMat(id);
+  if (!m) return;
+  const mt = LMS.mediaMeta(m.type);
+  const es = matEntries(m);
+  const i = Math.max(0, Math.min(es.length - 1, idx || 0));
+  const api = App.sheet({
+    title: m.t, width: 720,
+    sections: [{ t: 'html', html: '<div data-mstagebox>' + matStageBlock(m, i) + '</div>' }],
+    actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+  });
+  if (api && api.el) {
+    bindStageTabs(api.el, m);
+    hydrateFiles(api.el);
+  }
+}
+/* ---- 删除权限 ----
+   单位管理员 / 超级管理员可以删除全部课件；其余角色（教员、学员）只能删自己上传的。 */
+/* 是否为当前账号创建的课件：非本人创建的只能查看（点名称）与预览 */
+function matMine(m) {
+  const me = (DB.me && DB.me.name) || '';
+  return !!m.by && m.by === me;
+}
+/* 单位管理员 / 超级管理员对全部课件保留完整操作权限 */
+function matIsAdmin() {
+  const r = (App.getRole && App.getRole()) || '';
+  return r !== 'student' && r !== 'teacher';
+}
+function matCanOp(m) {
+  return matIsAdmin() || matMine(m);
+}
+/* 创建时间统一显示到时分秒：旧数据只有日期时补 00:00:00 */
+function matTime(v) {
+  if (!v) return '—';
+  const s = String(v).replace(/\//g, '-');
+  return s.length <= 10 ? s + ' 00:00:00' : s;
+}
+function matCanDelete(m) {
+  /* 管理员保留全部权限；其余角色只能删除自己创建的课件 */
+  return matCanOp(m);
+}
+/* 无权限时不渲染按钮，用灰态占位保持操作列宽度稳定 */
+/* 有权限渲染成可点链接，无权限渲染成灰态占位：保持操作列整齐，不再缺项 */
+const NO_PERM = '只能操作自己创建的课件';
+function matOp(gid, attr, text, ok, tip) {
+  return ok
+    ? '<a href="javascript:void 0" ' + attr + '="' + gid + '">' + text + '</a>'
+    : '<a class="ops-off" title="' + (tip || NO_PERM) + '">' + text + '</a>';
+}
+function matDelBtn(m) {
+  return matOp(m.gid, 'data-mat-del', '删除', matCanDelete(m), NO_PERM);
+}
+
+/* ---- 编辑：按状态决定可编辑字段 ----
+   审核中（编制中） / 未通过（审核被退回）→ 名称 · 时长 · 说明都可改
+   已发布 → 课件已对外使用，只允许改「课件说明」，避免影响正在学习的学员 */
+function matEditableKeys(m) {
+  const st = m.status || '编制中';
+  if (st === '审核中') return [];               /* 已提交，锁定等待管理员处理 */
+  if (st === '已发布') return ['desc'];          /* 已对外使用，只能改说明 */
+  return ['t', 'type', 'mins', 'desc'];         /* 编制中（草稿）/ 未通过（退回）：字段全部可改 */
+}
+/* 把已有课件的基本信息回填到上传弹窗（内容条目由 newMaterial 转成草稿） */
+function fillMatSheet(el, m) {
+  const set = (sel, v) => { const x = el.querySelector(sel); if (x && v != null) x.value = v; };
+  set('[data-name]', m.t || '');
+  set('[data-mins]', m.mins || 10);
+  set('[data-desc]', m.desc || '');
+  const types = [];
+  matEntries(m).forEach(e => { if (types.indexOf(e.type) < 0) types.push(e.type); });
+  types.forEach(t => {
+    const cb = el.querySelector('[data-ntype][value="' + t + '"]');
+    if (cb) cb.checked = true;
+  });
+}
+
+function editMat(id) {
+  const m = LMS.findMat(id);
+  if (!m) return;
+  /* 编制中 / 未通过：所有字段都可改（含类型与内容），直接打开上传弹窗并预填 */
+  const st0 = m.status || '编制中';
+  if (st0 === '编制中' || st0 === '未通过') return newMaterial(m);
+  const ed = matEditableKeys(m);
+  /* 审核中的课件不允许修改：避免出现「改了内容但审核的还是旧版本」 */
+  if (!ed.length) return App.toast('「' + (m.status || '') + '」状态的课件不可修改，请等待管理员处理');
+  const has = k => ed.indexOf(k) >= 0;
+  const fields = [];
+  if (has('t')) fields.push({ k: 't', label: '课件名称', value: m.t || '', ph: '请输入课件名称' });
+  if (has('type')) fields.push({ k: 'type', label: '课件类型', type: 'select',
+    options: ['video', 'pdf', 'image', 'text'].map(t => LMS.MEDIA[t].t),
+    value: LMS.mediaMeta(m.type).t });
+  if (has('mins')) fields.push({ k: 'mins', label: '时长（分钟）', value: String(m.mins || 10) });
+  if (has('desc')) fields.push({ k: 'desc', label: '课件说明', value: m.desc || '', wide: true });
+  const locked = [];
+  if (!has('t')) locked.push(['课件名称', m.t]);
+  if (!has('type')) locked.push(['课件类型', LMS.mediaMeta(m.type).t]);
+  locked.push(['课件文件', m.name || '—']);
+  if (!has('mins')) locked.push(['时长（分钟）', (m.mins || 10) + ' min']);
+  locked.push(['当前状态', m.status || '已发布']);
+  const api = App.sheet({
+    title: '编辑课件', tag: LMS.mediaMeta(m.type).t, width: 580,
+    sections: [
+      { t: 'form', submit: false,
+        title: has('t') ? '课件信息' : '已发布的课件只能修改「课件说明」',
+        onSubmit: v => {
+          const patch = {};
+          if (v.t !== undefined && String(v.t).trim()) patch.t = String(v.t).trim();
+          /* 下拉提交的是类型显示名，反查回内部 key 再写入 */
+          if (v.type !== undefined) {
+            const k = ['video', 'pdf', 'image', 'text'].filter(x => LMS.MEDIA[x].t === v.type)[0];
+            if (k) patch.type = k;
+          }
+          if (v.mins !== undefined) patch.mins = +v.mins || 10;
+          if (v.desc !== undefined) patch.desc = String(v.desc).trim();
+          if (!Object.keys(patch).length) return api.close();
+          LMS.updateMat(id, patch);
+          api.close(); renderMaterials();
+          App.toast('课件已更新');
+        },
+        fields: fields },
+      { t: 'kv', title: '不可修改', items: locked }
+    ],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存', cls: 'btn-primary', on: a => {
+        /* 复用 App.sheet 表单自身的提交流程，走上面的 onSubmit */
+        const f = a.el.querySelector('form[data-form]');
+        if (f) f.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+      } }
+    ]
+  });
+}
+function delMat(id, silent) {
+  const m = LMS.findMat(id);
+  if (!m) return;
+  /* 兜底：即便按钮被隐藏，也不允许越权删除 */
+  if (!matCanDelete(m)) return App.toast('只能删除自己创建的课件');
+  const go = () => { LMS.removeMat(id); App.toast('已删除课件：' + m.t); renderMaterials(); };
+  if (silent) return go();          /* 批量删除：外层已统一确认过一次 */
+  const us = matUsed(id);
+  App.confirmBox({
+    title: '删除课件', danger: true, ok: '删除',
+    text: `确认从课件管理删除《${m.t}》？${us.length ? '注意：该课件已被 ' + us.length + ' 个小节引用，删除不影响已引用小节的课件内容。' : ''}`,
+    onOk: close => { go(); close(); }
+  });
+}
+
+
+
+document.getElementById('btnNewMat2').addEventListener('click', newMaterial);
+document.getElementById('matSort').addEventListener('change', () => { matPage.page = 1; renderMaterials(); });
+/* 查询 / 重置：点查询才应用条件，重置清空后立即刷新 */
+document.getElementById('matSearch').addEventListener('click', () => {
+  MAT_Q_IDS.forEach((id, i) => {
+    const k = MAT_Q_KEYS[i];
+    matQ[k] = document.getElementById(id).value.trim();
+  });
+  matQ.obj = knQ.label();
+  matPage.page = 1; renderMaterials(); App.toast('已按条件查询');
+});
+document.getElementById('matReset').addEventListener('click', () => {
+  MAT_Q_IDS.forEach(id => { document.getElementById(id).value = ''; });
+  knQ.reset();
+  matQ = { name: '', obj: '', by: '', use: '', from: '', to: '' };
+  matPage.page = 1; renderMaterials(); App.toast('已重置查询条件');
+});
+renderMaterials();
+</script>
+</body>
+</html>

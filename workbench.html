@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>学员工作台 · 安检人员培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  .task { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px dashed var(--line); }
+  .task .grow { flex: 1; min-width: 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title">
+        <div class="row" style="gap:8px">
+          <button class="btn btn-outline btn-sm" id="btnWeekPlan">生成本周计划</button>
+        </div>
+      </div>
+
+      <!-- 指标卡 -->
+      <div class="stat-grid">
+        <div class="stat"><div class="lbl">累计学时</div><div class="val">286.5<span class="small muted"> h</span></div></div>
+        <div class="stat"><div class="lbl">练习正确率</div><div class="val">88.6<span class="small muted"> %</span></div></div>
+        <div class="stat"><div class="lbl">考核正确率</div><div class="val">91.4<span class="small muted"> %</span></div></div>
+        <div class="stat"><span class="st-top">2026-12-31 到期</span><div class="lbl">持证剩余</div><div class="val">85<span class="small muted"> 天</span></div></div>
+      </div>
+
+      <div class="cols-2 mt16">
+          <!-- 今日任务 -->
+          <div class="card">
+            <div class="card-head"><h3>今日任务</h3><span class="small muted" id="taskMeta">完成度 2/4</span></div>
+            <div class="card-pad" id="tasks" data-scroll></div>
+          </div>
+          <!-- 为你推荐 -->
+          <div class="card">
+            <div class="card-head"><h3>为你推荐</h3><span class="tag tag-purple">智能推荐</span></div>
+            <div class="card-pad" id="recs" data-scroll></div>
+          </div>
+          <!-- 薄弱知识点 -->
+          <div class="card">
+            <div class="card-head"><h3>我的薄弱知识点（AI 自动诊断）</h3><a class="small" href="class.html" style="color:var(--blue)">去判图练习 →</a></div>
+            <div class="card-pad" id="weak"></div>
+          </div>
+          <!-- 通知 -->
+          <div class="card">
+            <div class="card-head"><h3>单位通知</h3><a class="small" href="javascript:;" id="allNotices" style="color:var(--blue)">全部 →</a></div>
+            <div class="card-pad" id="notices" data-scroll></div>
+          </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script>
+  App.mount({ active: 'workbench', title: '工作台', });
+
+  /* 今日任务：内置任务 + 课程学习 / 提升计划 / 证书续期写入的自定义任务 */
+  const TASK_KEY = 'demo_today_tasks';
+  function loadExtraTasks() { try { return JSON.parse(localStorage.getItem(TASK_KEY)) || []; } catch (e) { return []; } }
+  function renderTasks() {
+    const extra = loadExtraTasks();
+    const built = DB.todayTasks;
+    const doneN = built.filter(t => t.p === 100).length;
+    document.getElementById('taskMeta').textContent =
+      `完成度 ${doneN}/${built.length}${extra.length ? ' · 新增 ' + extra.length + ' 项' : ''}`;
+    document.getElementById('tasks').innerHTML =
+      extra.map((t, i) => `<div class="task" data-extra="${i}" style="cursor:pointer">
+        <span class="tag tag-blue">新任务</span>
+        <div class="grow"><div class="strong">${t.t}</div>
+          <div class="small muted">来源：${t.from || '课程学习'}${t.hour ? ' · ' + t.hour + ' 学时' : ''}</div></div>
+        <div class="right" style="width:96px"><div class="small" style="color:var(--blue)">去完成 →</div></div>
+      </div>`).join('') +
+      built.map(t => `
+    <div class="task">
+      <span class="tag ${t.c}">${t.tag}</span>
+      <div class="grow">
+        <div class="strong">${t.t}</div>
+        <div class="bar mt8" style="width:100%"><i style="width:${t.p}%"></i></div>
+      </div>
+      <div class="right" style="width:96px"><div class="strong small">${t.p}%</div><div class="small muted">${t.d}</div></div>
+    </div>`).join('');
+    document.querySelectorAll('[data-extra]').forEach(el => el.addEventListener('click', () => {
+      const t = loadExtraTasks()[+el.dataset.extra] || {};
+      const from = t.from || '';
+      if (from.indexOf('提升计划') >= 0) return App.go('exam-result.html');
+      if (from.indexOf('续期') >= 0) return App.go('cert.html');
+      if (from.indexOf('考试') >= 0) return App.go('exam.html');
+      return App.go('study.html', { tab: 'course' });
+    }));
+  }
+  renderTasks();
+
+  /* 生成本周计划：可一键写入今日任务 */
+  document.getElementById('btnWeekPlan').addEventListener('click', () => {
+    const plan = [
+      ['周一', '火种类专项微课 + 判图 20 图', '25 min'],
+      ['周二', '相似图像辨析（打火机 vs 口红）', '20 min'],
+      ['周三', '双视角对照训练', '25 min'],
+      ['周四', '《禁限带目录》更新章节学习', '20 min'],
+      ['周五', '场景化训练：早高峰 20 图限时', '25 min'],
+      ['周六', '错题重练 12 题 + 复盘', '30 min'],
+      ['周日', '综合测评（30 图）+ 周报生成', '30 min']];
+    App.sheet({
+      title: '本周学习计划（10-08 ~ 10-14）', tag: 'AI 生成', width: 560,
+      sections: [
+        { t: 'kv', title: '计划概览', items: [['计划周期', '10-08 ~ 10-14'], ['预计学时', '3.0 学时'], ['重点方向', '火种类 / 相似图像辨析'], ['目标', '识别率 ≥ 88%']] },
+        { t: 'list', title: '每日安排', items: plan.map(p => ({ title: p[0] + '：' + p[1], meta: p[2], state: 'todo' })) }
+      ],
+      actions: [
+        { text: '关闭', cls: 'btn-outline', on: a => a.close() },
+        { text: '写入今日任务', cls: 'btn-primary', on: a => {
+            let arr = loadExtraTasks();
+            plan.forEach(p => { const t = p[0] + '：' + p[1]; if (!arr.some(x => x.t === t)) arr.unshift({ t, from: '本周计划', hour: 0.5 }); });
+            localStorage.setItem(TASK_KEY, JSON.stringify(arr.slice(0, 20)));
+            a.close(); renderTasks(); App.toast('本周计划已写入今日任务');
+          } }
+      ]
+    });
+  });
+
+  /* 为你推荐：全部来自真实学习数据，按「待提交练习 → 在学课程 → 错题重练 → 薄弱专项」排序 */
+  function buildRecs() {
+    const prac = [], course = [], wrong = [], weak = [];
+
+    /* ① 本班练习：我还没交过卷的 */
+    const submitted = {};
+    LMS.myPracLogs().forEach(l => { submitted[l.gid] = true; });
+    LMS.myPractices().forEach(p => {
+      if (submitted[p.gid] || p.status === '已结束') return;
+      const cls = p.cls ? LMS.findCls(p.cls) : null;
+      prac.push({
+        i: 'clipboard', btn: '去练习',
+        t: '完成练习《' + p.title + '》',
+        p: p.count + ' 题' + (p.limitSec ? ' · ' + Math.round(p.limitSec / 60) + ' min' : ''),
+        d: '来自' + (cls ? cls.name : '本班') + ' · ' + (p.deadline ? '截止 ' + p.deadline + '，' : '') + '尚未提交',
+        go: 'prac.html?gid=' + encodeURIComponent(p.cls || '') + '&prac=' + encodeURIComponent(p.gid)
+      });
+    });
+
+    /* ② 在学课程：进度未到 100%，直接定位到第一个未完成小节 */
+    LMS.learnable().forEach(c => {
+      const pr = LMS.progressOf(c);
+      if (pr >= 100) return;
+      const all = LMS.flatLessons(c), dn = LMS.doneOf(c.gid);
+      if (!all.length) return;
+      const next = all.filter(l => dn.indexOf(l.key) < 0)[0] || all[0];
+      course.push({
+        pr: pr, i: 'book', btn: '继续学',
+        t: '继续学习《' + c.t + '》',
+        p: '进度 ' + pr + '%',
+        d: '接着学「' + next.t + '」，还剩 ' + (all.length - dn.length) + ' 节',
+        go: 'lesson.html?gid=' + encodeURIComponent(c.gid) + '&lesson=' + encodeURIComponent(next.key)
+      });
+    });
+    course.sort((a, b) => b.pr - a.pr);   /* 快学完的排前面 */
+
+    /* ③ 错题重练：按判图类别 / 题型归类，取错题最多的一类 */
+    const wl = LMS.wrongList();
+    if (wl.length) {
+      const cnt = {};
+      wl.forEach(w => { const k = w.kind || w.type || '其他'; cnt[k] = (cnt[k] || 0) + 1; });
+      const top = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a])[0];
+      wrong.push({
+        i: 'fire', btn: '去重练',
+        t: '错题重练 ' + wl.length + ' 题',
+        p: '集中在「' + top + '」',
+        d: '错题本待攻克 ' + wl.length + ' 题，其中「' + top + '」' + cnt[top] + ' 题',
+        go: 'wrong.html?tab=prac'
+      });
+    }
+
+    /* ④ 薄弱专项：AI 诊断中正确率最低的一项 */
+    const wp = (DB.weakPoints || []).slice().sort((a, b) => a.v - b.v)[0];
+    if (wp) weak.push({
+      i: 'game', btn: '去训练',
+      t: wp.k + '专项训练',
+      p: '正确率 ' + wp.v + '%',
+      d: '诊断：' + wp.tip + '，建议做针对性判图训练',
+      go: 'train.html'
+    });
+
+    /* 无数据时兜底一条，避免空卡片 */
+    if (!prac.length && !course.length && !wrong.length && !weak.length) {
+      weak.push({ i: 'bulb', btn: '去学习', t: '每日判图训练', p: '每日判图', d: '暂无待办，可从每日判图训练开始', go: 'study.html' });
+    }
+    /* 每类先各出一条保证来源多样，再补位到 4 条，最后按来源优先级排序 */
+    const G = [[1, prac.slice(0, 2)], [2, course.slice(0, 2)], [3, wrong.slice(0, 1)], [4, weak.slice(0, 1)]];
+    const out = [];
+    for (let round = 0; round < 2; round++) {
+      G.forEach(g => { const it = g[1][round]; if (it && out.length < 4) { it.rank = g[0]; out.push(it); } });
+    }
+    return out.sort((a, b) => a.rank - b.rank);
+  }
+
+  document.getElementById('recs').innerHTML = buildRecs().map(r => `
+    <div class="rec">
+      <div class="ic">${App.icon(r.i, 18)}</div>
+      <div class="grow" style="flex:1;min-width:0">
+        <div class="strong">${r.t}${r.p ? ' <span class="small muted">· ' + r.p + '</span>' : ''}</div>
+        <div class="small muted">${r.d}</div>
+      </div>
+      <a class="btn btn-sm btn-outline" href="${r.go}">${r.btn || '开始'}</a>
+    </div>`).join('');
+
+  /* 薄弱知识点 */
+  document.getElementById('weak').innerHTML = DB.weakPoints.map(w => `
+    <div class="mb8">
+      <div class="row between small"><span>${w.k}</span><span class="strong">${w.v}%</span></div>
+      <div class="bar mt8"><i style="width:${w.v}%;background:${w.c}"></i></div>
+      <div class="small muted">${w.tip}</div>
+    </div>`).join('');
+
+  /* 通知：点击查看正文 */
+  const NOTICE_BODY = {
+    '考核': '2026 年度在岗复训考核将于 10-12 14:00 在 A3 机房举行，请提前 15 分钟完成人脸核验；理论 ≥80 分、判图 ≥90 分、实操 ≥85 分为合格。',
+    '题库': '新版《民航安检禁限带目录》已同步至题库与图像库，共更新 128 道理论题、46 组判图样本，建议优先完成相关章节学习。',
+    '系统': '系统将于 10-12 23:00 ~ 24:00 进行例行升级，期间在线考试模块暂停，请提前保存答题草稿。',
+    '竞赛': '第三届"智慧航安杯"判图技能竞赛开始报名，初赛为线上 100 图限时判读，报名截止 10-20。'
+  };
+  document.getElementById('notices').innerHTML = DB.notices.map((n, i) => `
+    <div class="rec" style="gap:8px;cursor:pointer" data-notice="${i}">
+      <span class="tag tag-gray">${n.c}</span>
+      <div class="grow" style="flex:1">${n.t}</div>
+      <span class="small muted">${n.d}</span>
+    </div>`).join('');
+  document.querySelectorAll('[data-notice]').forEach(el => el.addEventListener('click', () => {
+    const n = DB.notices[+el.dataset.notice];
+    App.sheet({
+      title: n.t, tag: n.c, tagCls: 'tag-gray', width: 520,
+      sections: [
+        { t: 'html', html: `<div style="font-size:13px;line-height:1.9">${NOTICE_BODY[n.c] || n.t}</div>` },
+        { t: 'kv', title: '通知信息', items: [['发布单位', '首都机场航空安保有限公司 · 培训中心'], ['发布时间', n.d], ['通知类型', n.c], ['阅读状态', '已读']] }
+      ],
+      actions: [
+        { text: '去消息中心', cls: 'btn-outline', on: a => { a.close(); App.go('messages.html'); } },
+        { text: '去考核中心', cls: 'btn-primary', on: a => { a.close(); App.go('exam.html'); } }
+      ]
+    });
+  }));
+  document.getElementById('allNotices').addEventListener('click', () => App.go('messages.html'));
+
+</script>
+</body>
+</html>

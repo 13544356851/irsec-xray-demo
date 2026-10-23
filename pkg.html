@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>包裹图像库 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  /* 包裹分类是两级联动（分类 → 件数），挤在一个筛选格里。
+     .f 是 flex 行：子容器用 flex:1 吃剩余宽度 —— 写 width:100% 会把 label 那段也算进去、
+     整组溢出格子压住下一项；min-width:0 要带 .query 前缀才压得过 main.css 的 .query .f select */
+  .query .pk-kn { display: flex; gap: 6px; flex: 1 1 auto; min-width: 0; }
+  .query .pk-kn select { flex: 1 1 0; min-width: 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <!-- 筛选条件：与元素图像库同一套 .query 卡片，放在最上边。
+           判读结论与违禁品类别不再作为筛选项（那是判读结果，不是包裹自身的属性），
+           换成包裹自身的口径：包裹分类（两级）+ 采集设备 -->
+      <div class="card mb16">
+        <div class="query q3">
+          <div class="f"><label>包裹分类</label>
+            <div class="pk-kn">
+              <select id="pkCat1" title="分类"></select>
+              <select id="pkCat2" title="件数"></select>
+            </div></div>
+          <div class="f"><label>采集设备</label><select id="pkDev"></select></div>
+          <div class="f"><label>包裹编号 / 名称</label><input id="pkKey" placeholder="搜索编号 / 名称 / 分类 / 设备"></div>
+          <div class="acts"><button class="btn btn-sm btn-outline" id="pkReset">重置</button></div>
+        </div>
+      </div>
+
+      <!-- 内置素材不可改，自建包裹可删；新增入口与元素图像库一样放卡片头右侧 -->
+      <div class="card mb16">
+        <div class="card-head" style="justify-content:flex-end">
+          <span class="row" style="gap:8px">
+            <button class="btn btn-sm btn-primary hide" id="btnNewPkg">+ 新增包裹</button>
+          </span>
+        </div>
+        <div class="card-pad">
+          <div class="gal-grid" id="pkList"></div>
+          <div class="pager" id="pkPager"></div>
+        </div>
+      </div>
+
+    </main>
+</div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/quiz-compose.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'pkg-lib', title: '包裹图像库' });
+
+/* 新增 / 出题属于图库管理权限；其余角色只读查看 */
+const canManage = App.can('lib.manage');
+const pkPage = { page: 1, size: 12 };
+
+function esc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, function (m) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m];
+  });
+}
+/* data.js 用的是 const DB（词法声明），取不到 window.DB，这里直接读局部作用域里的 DB */
+function me() { return (typeof DB !== 'undefined' && DB.me && DB.me.name) || '—'; }
+
+/* 包裹名：含违禁品的取真实判读结论（火种 / 锐器 / 弹药…），判过且无违禁品的叫「无违禁品」。
+   新增包裹不再当场选判读结论（结论是判读出来的，不是录入的），第三种状态是「待判读」 */
+function pkgName(c) {
+  if (c.threat === true) return c.name || '违禁品';
+  if (c.threat === false) return '无违禁品';
+  return '待判读';
+}
+/* 设备字符串：品牌 + 型号，与元素图像库那条口径一致 */
+function pkgDev(c) { const ex = c.ex || {}; return [ex.brand, ex.model].filter(Boolean).join(' '); }
+
+/* XRay.cases 是属性（不是函数）：取的是运行时素材全集。
+   元素图像库里上传的自采影像（lib = ban / daily）不算包裹，只有包裹库自己建的（lib = pkg）才进来 */
+function pkgAll() {
+  const list = (window.XRay && XRay.cases) ? XRay.cases.slice() : [];
+  const own = [], base = [];
+  list.forEach(function (c) {
+    if (c.src === 'upload' && c.lib !== 'pkg') return;   /* 元素图像库的自采影像不进包裹库 */
+    const rec = Object.assign({}, c, { ex: (LMS.pkgFind && LMS.pkgFind(c.id)) || null });
+    /* 判图引擎的 toCase 把 threat 压成了布尔值（it.threat === true），「还没判读」传不过来，
+       所以自建包裹的待判读状态记在自己的附加信息里，这里优先取它 */
+    if (rec.ex && 'threat' in rec.ex) rec.threat = rec.ex.threat;
+    /* 自建的排在最前：刚上传完就能在第一屏看到，不用翻页找 */
+    if (rec.ex) own.push(rec); else base.push(rec);
+  });
+  return own.concat(base);
+}
+
+function pkgFiltered() {
+  const c1 = document.getElementById('pkCat1').value;
+  const c2 = document.getElementById('pkCat2').value;
+  const dev = document.getElementById('pkDev').value;
+  const key = (document.getElementById('pkKey').value || '').trim().toLowerCase();
+  return pkgAll().filter(function (c) {
+    const ex = c.ex || {};
+    /* 分类与设备只有自建包裹才带（内置那 20 个真实包裹没有这两个字段），
+       所以选了这两项就只剩自建包裹 —— 这是数据现状，不是漏筛 */
+    if (c1 && ex.cat1 !== c1) return false;
+    if (c2 && ex.cat2 !== c2) return false;
+    if (dev && pkgDev(c) !== dev) return false;
+    if (key) {
+      const hay = [c.id, c.name, c.cls, c.paper, ex.name, ex.cat1, ex.cat2, ex.brand, ex.model, ex.org]
+        .join(' ').toLowerCase();
+      if (hay.indexOf(key) < 0) return false;
+    }
+    return true;
+  });
+}
+
+/* 结论标签三态：含违禁品（红，带判读名称）/ 无违禁品（绿）/ 待判读（灰） */
+function pkgTag(c) {
+  if (c.threat === true) return '<span class="tag tag-red">含违禁品 · ' + esc(pkgName(c)) + '</span>';
+  if (c.threat === false) return '<span class="tag tag-green">无违禁品</span>';
+  return '<span class="tag tag-gray">待判读</span>';
+}
+
+function pkgCard(c) {
+  const nm = pkgName(c);
+  const ex = c.ex;
+  /* cls 形如「违禁类 I / 禁止随身和托运 / 火种」：第一段是等级、第二段是携带规定、第三段才是类别。
+     类别已在结论标签里出现过，这里只取前两段，避免同一个词在一张卡上出现两次 */
+  const parts = (c.cls || '').split(' / ');
+  const title = ex ? ex.name : (nm + ' · ' + c.id);
+  const tag2 = ex ? (ex.cat1 + (ex.cat2 ? ' · ' + ex.cat2 : '')) : (parts[0] || '');
+  const meta = ex
+    ? esc((ex.brand || '') + ' ' + (ex.model || '')) + ' · 难度 ' + ex.level + ' · 鉴定' + (ex.skill ? '是' : '否')
+    : esc(parts[1] || '—') + '<br>4 个处理版本 · 试卷 ' + esc(c.paper || '—');
+  return `
+    <div class="gal-card">
+      <div class="img-thumb" data-pv="${c.id}"><span class="no">${esc(c.id)}</span><img src="${c.files.color}" alt="${esc(c.id)}" draggable="false"></div>
+      <div class="gal-body">
+        <div class="row wrap center" style="gap:6px">
+          ${pkgTag(c)}
+          ${tag2 ? '<span class="tag tag-gray">' + esc(tag2) + '</span>' : ''}
+</div>
+        <div class="t mt8">${esc(title)}</div>
+        <div class="gal-meta">${meta}</div>
+        <div class="gal-acts">
+          <button class="btn btn-sm btn-outline" data-pv="${c.id}">预览</button>
+          ${canManage ? '<button class="btn btn-sm btn-primary" data-qz="' + c.id + '">出题</button>' : ''}
+          ${canManage && ex ? '<button class="btn btn-sm btn-outline" data-rm="' + c.id + '">删除</button>' : ''}
+</div>
+</div>
+</div>`;
+}
+
+function renderList() {
+  const arr = pkgFiltered();
+  const rows = App.pageSlice(arr, pkPage);
+  const box = document.getElementById('pkList');
+  box.innerHTML = rows.length ? rows.map(pkgCard).join('')
+    : '<div class="small muted">当前筛选条件下没有包裹图像。</div>';
+  box.querySelectorAll('[data-pv]').forEach(b => b.addEventListener('click', () => pkgPreview(b.dataset.pv)));
+  box.querySelectorAll('[data-qz]').forEach(b => b.addEventListener('click', () => pkgQuiz(b.dataset.qz)));
+  box.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => delPkg(b.dataset.rm)));
+  App.pageBar('pkPager', pkPage, arr.length, renderList);
+}
+
+/* 预览：四个处理版本 + 双视角同屏；自建包裹另有顶 / 斜 / 其他视角与实物、注解照片，点开看大图 */
+function pkgPreview(id) {
+  const c = pkgAll().filter(function (x) { return x.id === id; })[0];
+  if (!c) return;
+  const ex = c.ex || {};
+  const extras = [['顶视角', ex.top], ['斜视角', ex.side], ['其他视角', ex.other],
+    ['实物照片', ex.photo], ['注解照片', ex.label]].filter(function (x) { return x[1]; });
+  const html = '<div id="pvBox" style="min-height:320px"></div>'
+    + (extras.length
+      ? '<div class="row wrap mt12" style="gap:8px">'
+        + extras.map(function (x, i) {
+            return '<img src="' + x[1] + '" alt="' + esc(x[0]) + '" title="' + esc(x[0]) +
+              '" data-pvs="' + i + '" style="width:96px;height:72px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in">';
+          }).join('')
+        + '</div>'
+      : '');
+  const api = App.sheet({
+    title: (ex.name ? ex.name : '包裹预览') + ' · ' + id, width: 660,
+    sections: [{ t: 'html', html: html }],
+    actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+  });
+  setTimeout(function () {
+    const el = api.el.querySelector('#pvBox');
+    if (el && window.XRay && XRay.viewer) XRay.viewer(el, { caseId: id, seed: 1, dual: true });
+  }, 60);
+  api.el.querySelectorAll('[data-pvs]').forEach(function (img) {
+    img.addEventListener('click', function () {
+      App.sheet({
+        title: img.getAttribute('title'), width: 760,
+        sections: [{ t: 'html', html: '<img src="' + img.src + '" alt="" style="max-width:100%;display:block;margin:0 auto;border-radius:8px">' }],
+        actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+      });
+    });
+  });
+}
+
+/* 出题：与元素图像库共用 Quiz.compose，题目里记 caseId，答题端按编号取真实照片 */
+function pkgQuiz(id) {
+  const c = pkgAll().filter(function (x) { return x.id === id; })[0];
+  if (!c) return App.toast('包裹不存在');
+  /* 未判读的包裹没有结论：预置答案给「无违禁品」、等级给「待判读」，
+     出题弹窗里这两项都能改 —— 结论本来就是教员在出题时定的 */
+  const nm = c.threat === true ? pkgName(c) : '无违禁品';
+  const ex = c.ex || {};
+  /* 弹窗抬头与元素图像库同一套写法：标签放违禁等级，标题放名称，副行是「编号 · 类别 · 携带规定」 */
+  const seg = String(c.cls || '').split(' / ');
+  const lv = seg[0] || (c.threat === true ? '违禁类' : (c.threat === false ? '安全类' : '待判读'));
+  const cat = seg[2] || ex.cat1 || '';
+  Quiz.compose({
+    tag: lv,
+    title: (ex.name || nm) + (ex.cat2 ? ' · ' + ex.cat2 : ''),
+    sub: [c.id, cat, seg[1]].filter(Boolean).join(' · '),
+    pic: '<div class="xray-shot"><img class="xray-photo" src="' + c.files.color + '" alt="' + esc(c.id) + '" draggable="false"></div>',
+    img: { caseId: c.id, view: 'front', mode: 'color' },
+    ans: nm, hasThreat: c.threat === true, src: c.id, from: 'pkg',
+    nm: (ex.name || nm) + (cat && cat !== (ex.name || nm) ? ' · ' + cat : ''),
+    /* 与元素图像库同一套分类口径带进题目：包裹库自己只有「类别 → 物品」两级（cat1 / cat2），
+       一级按包里有没有违禁品落到图库归属上，这样图像题库里的三级口径是一致的 */
+    cat1: LMS.imgLibName(c.threat === true ? 'ban' : 'daily'), cat: cat || '', cat3: ex.cat2 || '',
+    lib: c.threat === true ? 'ban' : 'daily', itype: lv || '',
+    org: ex.org || '', dev: [ex.brand, ex.model].filter(Boolean).join(' '),
+    imp: ex.imp, skill: ex.skill, level: ex.level
+  });
+}
+
+/* ---------- 新增包裹 ----------
+   字段照旧系统那条表单：名称 / 添加人 / 包裹分类（两级）/ 采集设备（品牌 + 型号）/ 来源单位 /
+   难度 / 重要度 / 职业技能鉴定 / 六个位置的图片 / 图像描述 / 补充说明。
+   判读结论不在这里录入 —— 那是判读出来的结果，不是随包裹一起登记的属性；
+   新增的包裹只置成「已入库」，结论留待判读，卡片上先显示「待判读」，出题时由教员在弹窗里定。
+   正视角图是主图，走 XRayLib.ingest 生成四个处理版本并注册进判图引擎，所以预览与出题直接可用；
+   其余图片按压缩后的 dataURL 挂在包裹记录上（不重复存四版本，省本地存储）。 */
+const PK_CATS = {
+  '小型行李': ['单件', '2–3 件', '多件', '满装叠放'],
+  '中型行李': ['单件', '2–3 件', '多件', '满装叠放'],
+  '大型行李': ['单件', '2–3 件', '多件', '满装叠放'],
+  '手提包': ['单件', '多件'],
+  '纸箱': ['单件', '多件'],
+  '快递袋': ['单件', '多件']
+};
+const PK_BRANDS = ['公安一所', '同方威视', '中盾', '华力兴'];
+const PK_MODELS = ['6550', '6040', '5030', 'XS-1000'];
+const PK_ORGS = ['虹桥机场安检站', '浦东机场安检站', '首都机场安检站', '大兴机场安检站', '白云机场安检站', '宝安机场安检站'];
+const PK_SLOTS = [['front', '正视角图片', true], ['top', '顶视角图片', false], ['side', '斜视角图片', false],
+  ['other', '其他视角图片', false], ['photo', '实物照片', false], ['label', '注解照片', false]];
+
+function slotHTML(k, label, must) {
+  return '<div class="f span2"><label>' + label + (must ? ' *' : '') + '</label>'
+    + '<div class="np-pick"><label class="btn btn-sm btn-outline" for="pf_' + k + '">选择图片</label>'
+    + '<input type="file" id="pf_' + k + '" class="hide" accept="image/*">'
+    + '<span class="nm" id="nm_' + k + '">未选择</span></div></div>';
+}
+
+function newPkgHTML() {
+  return `
+  <div class="form-grid">
+    <div class="f"><label>名称 *</label><input id="npName" placeholder="如：小型行李 · 火种 01"></div>
+    <div class="f"><label>添加人</label><input id="npBy" value="${esc(me())}" readonly></div>
+    <div class="f"><label>包裹分类 *</label>
+      <select id="npCat1">${Object.keys(PK_CATS).map(c => `<option>${c}</option>`).join('')}</select>
+      <select id="npCat2"></select></div>
+    <div class="f span2"><label>采集设备 *</label>
+      <select id="npBrand">${PK_BRANDS.map(b => `<option>${b}</option>`).join('')}</select>
+      <select id="npModel">${PK_MODELS.map(m => `<option>${m}</option>`).join('')}</select></div>
+    <div class="f"><label>来源单位 *</label><select id="npOrg">${PK_ORGS.map(o => `<option>${o}</option>`).join('')}</select></div>
+    <div class="f"><label>难度 *</label><select id="npLevel">${[1, 2, 3, 4, 5].map(n => `<option>${n}</option>`).join('')}</select></div>
+    <div class="f"><label>重要度</label><select id="npImp">${[0, 1, 2, 3, 4, 5].map(n => `<option>${n}</option>`).join('')}</select></div>
+    <div class="f"><label>职业技能鉴定</label>
+      <label class="qz-r"><input type="radio" name="npSkill" value="1" checked> 是</label>
+      <label class="qz-r"><input type="radio" name="npSkill" value="0"> 否</label></div>
+</div>
+  <div class="form-grid mt12">${PK_SLOTS.map(function (s) { return slotHTML(s[0], s[1], s[2]); }).join('')}</div>
+  <div class="form-grid mt12">
+    <div class="f span2"><label>图像描述</label><textarea id="npDesc" class="np-ta" rows="3" placeholder="画面里有什么、放在哪、有无遮挡"></textarea></div>
+    <div class="f span2"><label>补充说明</label><textarea id="npMemo" class="np-ta" rows="2" placeholder="选填"></textarea></div>
+</div>
+  <div class="small muted mt8" id="npTip"></div>`;
+}
+
+function openNewPkg() {
+  const api = App.sheet({
+    title: '新增包裹', width: 720,
+    sections: [{ t: 'html', html: newPkgHTML() }],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存', cls: 'btn-primary', on: a => submitPkg(a) }
+    ]
+  });
+  /* 一级分类变 → 重建二级 */
+  const c1 = api.el.querySelector('#npCat1'), c2 = api.el.querySelector('#npCat2');
+  const fillC2 = function () {
+    c2.innerHTML = (PK_CATS[c1.value] || []).map(function (x) { return '<option>' + x + '</option>'; }).join('');
+  };
+  c1.addEventListener('change', fillC2); fillC2();
+  /* 选了图就在按钮旁显示文件名 + 小预览 */
+  PK_SLOTS.forEach(function (s) {
+    const inp = api.el.querySelector('#pf_' + s[0]), nm = api.el.querySelector('#nm_' + s[0]);
+    inp.addEventListener('change', function () {
+      const f = inp.files && inp.files[0];
+      nm.className = 'nm' + (f ? ' on' : '');
+      if (!f) { nm.textContent = '未选择'; return; }
+      nm.innerHTML = esc(f.name) + ' · ' + Math.round(f.size / 1024) + ' KB';
+      const old = nm.parentNode.querySelector('img');
+      if (old) old.remove();
+      const im = document.createElement('img');
+      im.src = URL.createObjectURL(f);
+      nm.parentNode.appendChild(im);
+    });
+  });
+}
+
+/* 图片压到指定长边 + 质量，转 dataURL 存本地 */
+function shrink(file, side, q) {
+  return new Promise(function (res, rej) {
+    const fr = new FileReader();
+    fr.onload = function () {
+      const im = new Image();
+      im.onload = function () {
+        const k = Math.min(1, side / Math.max(im.width, im.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(im.width * k));
+        cv.height = Math.max(1, Math.round(im.height * k));
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
+        res(cv.toDataURL('image/jpeg', q));
+      };
+      im.onerror = function () { rej(new Error('图片解码失败')); };
+      im.src = fr.result;
+    };
+    fr.onerror = function () { rej(new Error('文件读取失败')); };
+    fr.readAsDataURL(file);
+  });
+}
+
+async function submitPkg(api) {
+  const q = function (id) { return api.el.querySelector('#' + id); };
+  const val = function (id) { const e = q(id); return e ? (e.value || '').trim() : ''; };
+  const tip = q('npTip');
+  const name = val('npName');
+  const front = q('pf_front').files && q('pf_front').files[0];
+  if (!name) return App.toast('请填写名称');
+  if (!front) return App.toast('请选择正视角图片');
+
+  const brand = val('npBrand'), model = val('npModel');
+  tip.textContent = '正在处理正视角图片（压缩 + 生成四个处理版本）…';
+  try {
+    const res = await XRayLib.ingest([front], {
+      lib: 'pkg', device: brand + ' ' + model, source: val('npOrg'),
+      scene: '包裹采集', by: me(), full: true
+    });
+    if (!res.ok.length) {
+      tip.textContent = '';
+      const why = (res.fail[0] || res.dup[0] || {}).why || '未知原因';
+      return App.toast('保存失败：' + why);
+    }
+    const rec = res.ok[0];
+    /* 判读结论不再随包裹录入（那是判读出来的，不是录进去的），这里只把它置成「已入库」——
+       只有已入库的影像才进 XRay.cases、才会出现在列表里；结论留待判读，卡片上显示「待判读」 */
+    LMS.patchImg(rec.gid, { status: '已入库' });
+
+    const extra = {
+      name: name, author: me(), created: new Date().toISOString().slice(0, 10),
+      /* threat: null = 还没判读（判图引擎的 toCase 会把 threat 压成布尔，这里记在自己身上） */
+      threat: null,
+      cat1: val('npCat1'), cat2: val('npCat2'),
+      brand: brand, model: model, org: val('npOrg'),
+      level: +val('npLevel') || 1, imp: +val('npImp') || 0,
+      skill: !!api.el.querySelector('input[name=npSkill]:checked') && api.el.querySelector('input[name=npSkill]:checked').value === '1',
+      desc: val('npDesc'), memo: val('npMemo')
+    };
+    /* 其余位置的图片压缩后挂上（正视角已在影像库里，不重复存） */
+    for (let i = 1; i < PK_SLOTS.length; i++) {
+      const key = PK_SLOTS[i][0];
+      const f = q('pf_' + key).files && q('pf_' + key).files[0];
+      if (!f) continue;
+      tip.textContent = '正在处理' + PK_SLOTS[i][1] + '…';
+      extra[key] = await shrink(f, 520, 0.62);
+    }
+    const chars = JSON.stringify(extra).length;
+    if (LMS.canStore && !LMS.canStore(chars + 4096)) {
+      tip.textContent = '';
+      return App.toast('本地存储余量不足，附加图片未保存，请清理影像库后重试');
+    }
+    LMS.pkgSave(rec.gid, extra);
+    XRayLib.sync();
+    App.toast('已新增包裹：' + name);
+    api.close();
+    fillFilterOptions();
+    renderList();
+  } catch (e) {
+    tip.textContent = '';
+    App.toast('保存失败：' + ((e && e.message) || e));
+  }
+}
+
+function delPkg(id) {
+  const c = pkgAll().filter(function (x) { return x.id === id; })[0];
+  if (!c || !c.ex) return;
+  App.confirmBox({
+    title: '删除包裹', danger: true, ok: '确认删除',
+    text: '确认删除「' + (c.ex.name || id) + '」？主图、附加视角与包裹信息会一并移除（演示环境不可恢复）。',
+    onOk: function (close) {
+      LMS.removeImg(id);
+      LMS.pkgDel(id);
+      XRayLib.sync();
+      App.toast('已删除：' + (c.ex.name || id));
+      close(); fillFilterOptions(); renderList();
+    }
+  });
+}
+
+/* 分类与设备的选项 = 新增表单那两套预置值（没自建包裹时下拉也有的选）
+   ∪ 库里实际出现过的值。每次渲染刷一遍，并把已选中但不在选项里的值落回「全部」 */
+function fillFilterOptions() {
+  const all = pkgAll();
+  const mk = function (id, vals, label) {
+    const sel = document.getElementById(id), keep = sel.value;
+    sel.innerHTML = '<option value="">' + label + '</option>'
+      + vals.map(function (v) { return '<option value="' + esc(v) + '">' + esc(v) + '</option>'; }).join('');
+    sel.value = vals.indexOf(keep) >= 0 ? keep : '';
+  };
+  const real = function (getter) {
+    const out = [];
+    all.forEach(function (c) {
+      const v = getter(c);
+      if (v && out.indexOf(v) < 0) out.push(v);
+    });
+    return out;
+  };
+  const c1 = document.getElementById('pkCat1');
+  mk('pkCat1', (Object.keys(PK_CATS)).concat(real(function (c) { return (c.ex || {}).cat1; })), '全部分类');
+  /* 件数跟着分类走：选了「手提包」就不会出现「2–3 件」；没选分类时列全部件数 */
+  const subs = c1.value ? (PK_CATS[c1.value] || []) : (function () {
+    const out = [];
+    Object.keys(PK_CATS).forEach(function (k) {
+      PK_CATS[k].forEach(function (v) { if (out.indexOf(v) < 0) out.push(v); });
+    });
+    return out;
+  })();
+  mk('pkCat2', subs.concat(real(function (c) {
+    return (!c1.value || (c.ex || {}).cat1 === c1.value) ? (c.ex || {}).cat2 : '';
+  })), '全部件数');
+  /* 采集设备是「品牌 + 型号」一个下拉，与元素图像库那条口径一致 */
+  const devs = [];
+  PK_BRANDS.forEach(function (b) { PK_MODELS.forEach(function (m) { devs.push(b + ' ' + m); }); });
+  mk('pkDev', devs.concat(real(pkgDev)), '全部设备');
+}
+
+function bindFilter() {
+  /* 换分类要把件数清掉再重刷，否则会留着上一个分类才有的件数 */
+  document.getElementById('pkCat1').addEventListener('change', function () {
+    document.getElementById('pkCat2').value = '';
+    pkPage.page = 1; fillFilterOptions(); renderList();
+  });
+  ['pkCat2', 'pkDev'].forEach(function (id) {
+    document.getElementById(id).addEventListener('change', function () { pkPage.page = 1; renderList(); });
+  });
+  document.getElementById('pkKey').addEventListener('input', function () { pkPage.page = 1; renderList(); });
+  document.getElementById('pkReset').addEventListener('click', function () {
+    document.getElementById('pkCat1').value = '';
+    document.getElementById('pkCat2').value = '';
+    document.getElementById('pkDev').value = '';
+    document.getElementById('pkKey').value = '';
+    pkPage.page = 1; fillFilterOptions(); renderList();
+  });
+  const btn = document.getElementById('btnNewPkg');
+  if (canManage) {
+    btn.classList.remove('hide');
+    btn.addEventListener('click', openNewPkg);
+  }
+}
+
+App.boot(function () {
+  bindFilter();
+  fillFilterOptions();
+  renderList();
+});
+</script>
+</body>
+</html>

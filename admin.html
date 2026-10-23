@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>运营总览 · 平台运营后台</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title">
+        <div class="row" style="gap:8px">
+          <button class="btn btn-outline btn-sm" id="btnExportOps">导出运营报表</button>
+        </div>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat"><div class="lbl">注册用户</div><div class="val">28,940</div></div>
+        <div class="stat"><div class="lbl">累计开通模块</div><div class="val" id="modCnt">0</div></div>
+        <div class="stat"><div class="lbl">今日在线学习</div><div class="val">4,860</div></div>
+        <div class="stat"><div class="lbl">服务单位</div><div class="val" id="tenantCnt">0</div></div>
+      </div>
+
+      <div class="cols-2 mt16">
+        <div class="card card-pad">
+          <h3 class="mb8">平台活跃趋势（近 12 月）</h3>
+          <canvas id="uvChart" style="width:100%;height:210px"></canvas>
+        </div>
+        <div class="card card-pad">
+          <div class="row between mb8"><h3>租户行业分布</h3><span class="small muted" id="indSum"></span></div>
+          <div class="row between center">
+            <canvas id="indRing" style="width:170px;height:170px"></canvas>
+            <div class="col" id="indList"></div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+</div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script>
+/* 原本这一页用 5 个页签装下「运营总览 / 租户与授权 / 题库与图库 / 赛程管理 / 部署与信创」，
+   侧栏菜单又各有一个入口指向同一页的 hash，成了两套重复入口。现在只留运营总览：
+   租户与授权 → tenant.html，赛程管理 → sched.html（归单位管理员），
+   题库与资源运营、部署与信创（技术环境规格，由需求书体现）均已从超级管理员菜单移除。 */
+App.mount({ active: 'admin', title: '运营总览', });
+
+App.chart.line(document.getElementById('uvChart'), [
+  { l: '1月', v: 6200 }, { l: '2月', v: 5800 }, { l: '3月', v: 7600 }, { l: '4月', v: 8100 },
+  { l: '5月', v: 8800 }, { l: '6月', v: 9400 }, { l: '7月', v: 10200 }, { l: '8月', v: 11800 },
+  { l: '9月', v: 12600 }, { l: '10月', v: 13200 }, { l: '11月', v: 13900 }, { l: '12月', v: 14600 }
+], { c1: 'rgba(34,211,238,.3)', c2: '#0891b2' });
+
+/* 行业分布按租户台账实时统计，不再写一串写死的家数。
+   原写法是「共 486 家 / 民航 168 家」，但租户列表里实际只有几家且每行业一家，
+   两页数据打架；改成按服务人数看构成，新增或改名租户后这张图会自动跟着变 */
+const IND_COLOR = { '民航': '#1552c9', '邮政': '#22d3ee', '法院': '#8b5cf6', '公共安全': '#f59e0b', '教育': '#22c55e' };
+const tsOps = LMS.tenants();
+const byInd = {};
+tsOps.forEach(t => { byInd[t.i] = (byInd[t.i] || 0) + (t.u || 0); });
+const sumU = tsOps.reduce((n, t) => n + (t.u || 0), 0) || 1;
+const inds = Object.keys(byInd).map(k => ({ l: k, v: byInd[k], c: IND_COLOR[k] || '#64748b' }))
+  .sort((a, b) => b.v - a.v);
+const num = n => n.toLocaleString('en-US');
+/* 第四个指标卡不再写死「题库总量」：那属于资源台账，且原「题库与资源运营」页签已移除，
+   数字留在运营总览里没有归宿；改看服务单位数，与下方行业分布图同一份台账 */
+document.getElementById('tenantCnt').textContent = tsOps.length;
+/* 累计开通模块 = 各租户已开通模块数之和：同一功能开给 3 家就算 3 项，
+   按模块计费的口径下这个数就是「卖出去多少功能」 */
+document.getElementById('modCnt').textContent = tsOps.reduce((n, t) => n + LMS.tenantMods(t).length, 0);
+document.getElementById('indSum').textContent = '共 ' + tsOps.length + ' 家单位 · ' + num(sumU) + ' 人';
+App.chart.ring(document.getElementById('indRing'), inds.map(i => ({ v: i.v, c: i.c })));
+document.getElementById('indList').innerHTML = inds.map(i => `
+  <div class="mb8"><div class="row between small"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${i.c};margin-right:6px"></i>${i.l}</span><span class="strong">${num(i.v)} 人</span></div>
+  <div class="bar mt8"><i style="width:${Math.round(i.v / sumU * 100)}%;background:${i.c}"></i></div></div>`).join('');
+
+/* 导出运营报表：真实产出 CSV（总览 + 租户）。
+   租户走 LMS.tenants()，与「租户管理」页共用一份，导出的就是页面上改过之后的台账 */
+document.getElementById('btnExportOps').addEventListener('click', () => {
+  const rows = [['平台运营月报', new Date().toLocaleDateString('zh-CN')], [], ['指标', '数值', '说明']]
+    .concat(DB.admin.overview.map(o => [o.l, o.v, o.d]))
+    .concat([[], ['租户单位', '行业', '人数', '开通模块', '状态']])
+    .concat(LMS.tenants().map(t => [t.n, t.i, t.u, LMS.modsText(LMS.tenantMods(t)), t.s]));
+  App.download('平台运营月报.csv', rows);
+});
+</script>
+</body>
+</html>

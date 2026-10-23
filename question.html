@@ -1,0 +1,1264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>知识题库 · 教员 / 平台</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  .que-row { cursor: pointer; }
+  .que-row.sel td { background: rgba(0, 212, 255, .10); }
+  .chip { display:inline-block; font-size:12px; padding:3px 9px; border-radius:20px; background:rgba(255,255,255,.06); color:var(--ink-500); margin:0 6px 6px 0; }
+  .q-preview { background:#071227; border-radius:12px; padding:10px; }
+  .q-preview svg { width:100%; display:block; }
+  /* 题目图像的上传位：小方框，并缩进到与表单输入框左边缘对齐（label 82px + gap 10px）；
+     预览里的上传图限高居中，避免把弹窗撑长 */
+  #imgSec { padding-left:92px; }
+  .lk-slot.qimg { width:160px; height:160px; }
+  #prevBox .q-preview img { max-height:320px; width:auto; display:block; margin:0 auto; }
+  /* 题目预览版式：题干带【题型】前缀 + 分隔线，选项为圆角行（正确项绿框绿点），
+     下方跟「正确答案」与「题目解析」 */
+  #prevBox .q-title { font-size:17px; font-weight:700; color:#111827; line-height:1.6; }
+  #prevBox .q-hr { height:1px; background:rgba(255,255,255,.06); margin-top:14px; }
+  #prevBox .q-opts { margin-top:18px; }
+  #prevBox .q-opt { display:flex; align-items:center; gap:10px; height:44px; padding:0 14px;
+    background:var(--surface-2); border:1px solid transparent; border-radius:6px; font-size:14px; color:#1f2937; }
+  #prevBox .q-opt + .q-opt { margin-top:12px; }
+  #prevBox .q-opt i { position:relative; flex:none; width:16px; height:16px; border-radius:50%;
+    border:1.5px solid #ccd4e0; background:var(--surface); }
+  #prevBox .q-opt.on { background:rgba(34, 197, 94, .16); border-color:#7cc243; }
+  #prevBox .q-opt.on i { border-color:#7cc243; }
+  #prevBox .q-opt.on i::after { content:''; position:absolute; inset:3px; border-radius:50%; background:#7cc243; }
+  #prevBox .q-ans { margin-top:22px; font-size:14px; color:#374151; }
+  #prevBox .q-exp { margin-top:14px; }
+  #prevBox .q-exp-t { font-size:14px; color:#374151; }
+  #prevBox .q-exp-b { margin-top:8px; font-size:13px; color:#9aa4b2; }
+  /* 「查看」的字段明细：编号 / 题型 / 难度 / 知识点分类 / 出题人 / 创建时间，三列平铺 */
+  #prevBox .q-meta { display:grid; grid-template-columns:repeat(3, 1fr); gap:14px 20px; margin-top:16px; }
+  #prevBox .q-meta-i { display:flex; flex-direction:column; gap:4px; min-width:0; }
+  #prevBox .q-meta-i > span { font-size:12px; color:#9aa4b2; }
+  #prevBox .q-meta-i > b { font-size:13px; font-weight:600; color:#374151; }
+  /* 连线题：左侧图片 / 配对图片各 4 格上传位，另有一行设置选项显示顺序 */
+  .lk-row { display:grid; grid-template-columns:118px 1fr; gap:12px; align-items:start; }
+  .lk-row + .lk-row { margin-top:10px; }
+  /* 格式说明：整段共用一行，不跟着每个格子重复 */
+  .lk-tip { margin-top:8px; font-size:12px; color:#9aa9bd; }
+  /* 多选题：每个选项一组——「选项X」标题在上，下面是 输入框 + 正确答案勾选 + 删除 */
+  #mcSec { padding-left:92px; }
+  .mc-item + .mc-item { margin-top:16px; }
+  .mc-hd { font-size:14px; color:var(--ink-900); margin-bottom:8px; }
+  .mc-bd { display:flex; align-items:center; gap:14px; }
+  .mc-bd .mc-t { flex:1; min-width:0; height:38px; padding:0 12px; border:1px solid var(--line); border-radius:9px;
+    font-size:14px; color:var(--ink-900); background:var(--surface); outline:none; font-family:inherit; }
+  .mc-bd .mc-t:focus { border-color:var(--blue); box-shadow:0 0 0 3px rgba(47,125,255,.12); }
+  .mc-bd .mc-ok { flex:none; display:flex; align-items:center; gap:6px; font-size:13px; color:var(--ink-900);
+    cursor:pointer; white-space:nowrap; }
+  .mc-bd .mc-ok input { width:16px; height:16px; accent-color:var(--blue); margin:0; }
+  .mc-bd .mc-del { flex:none; width:30px; height:30px; display:flex; align-items:center; justify-content:center;
+    border:0; border-radius:8px; background:transparent; color:#e5484d; cursor:pointer; }
+  .mc-bd .mc-del:hover { background:rgba(239, 68, 68, .16); }
+  /* 配对题：添加位置（每格传一张图）+ 配对选项池 + 添加选项，三段都带左侧标签列 */
+  #pairSec { display:grid; grid-template-columns:82px 1fr; gap:12px 10px; padding-left:0; }
+  .pair-lb { font-size:13px; color:var(--ink-500); padding-top:9px; }
+  .pair-lb i { color:#e5484d; font-style:normal; margin-right:2px; }
+  .pair-bd { min-width:0; }
+  .pair-note { font-size:12px; color:#9aa9bd; line-height:1.6; }
+  .ps-wrap { display:grid; grid-template-columns:repeat(auto-fill,minmax(132px,1fr)); gap:14px; }
+  .ps-item { position:relative; }
+  .ps-item .lk-slot { height:104px; cursor:pointer; }
+  .ps-item.pend .lk-slot { border-color:var(--blue); background:var(--surface-hover); }
+  .ps-tag { margin-top:6px; font-size:12px; color:#9aa9bd; text-align:center;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ps-tag.on { color:var(--blue); }
+  .po-pool { display:flex; flex-wrap:wrap; gap:10px; align-items:center; min-height:36px; }
+  .po-btn { padding:7px 16px; border:1px solid var(--line); border-radius:8px; background:var(--surface);
+    font-size:13px; color:var(--ink-900); cursor:grab; font-family:inherit; }
+  .po-btn:hover { border-color:var(--blue); color:var(--blue); }
+  .po-btn.on { border-color:var(--blue); color:var(--blue); background:var(--surface-hover); }
+  .po-btn.drag { opacity:.45; }
+  .po-empty { font-size:12px; color:#9aa9bd; }
+  .po-list { display:grid; grid-template-columns:repeat(2,1fr); gap:24px; }
+  .po-item { position:relative; display:flex; align-items:stretch; border:1px solid var(--line);
+    border-radius:8px; background:var(--surface); }
+  .po-item:focus-within { border-color:var(--blue); box-shadow:0 0 0 3px rgba(47,125,255,.12); }
+  .po-letter { flex:none; width:34px; display:flex; align-items:center; justify-content:center;
+    background:rgba(255,255,255,.06); color:#7a8797; font-size:14px; border-radius:7px 0 0 7px; }
+  .po-t { flex:1; min-width:0; height:38px; padding:0 4px 0 10px; border:0; outline:none;
+    font-size:14px; color:var(--ink-900); font-family:inherit; background:transparent; }
+  .po-cnt { flex:none; display:flex; align-items:center; padding-right:10px; font-size:12px; color:#9aa9bd; }
+  .po-x { position:absolute; top:-9px; right:-9px; width:20px; height:20px; padding:0; border:0; border-radius:50%;
+    background:#8d97a6; color:#fff; font-size:12px; line-height:20px; text-align:center; cursor:pointer; }
+  .po-x:hover { background:#e5484d; }
+  /* 预览里的配对结果：位置缩略图 + 配到的选项 */
+  .ps-pv { display:flex; flex-wrap:wrap; gap:12px; }
+  .ps-pv-item { width:132px; }
+  .ps-pv-item img, .ps-pv-item i { width:100%; height:104px; object-fit:cover; border-radius:8px; display:block; }
+  .ps-pv-item i { border:1px dashed var(--line); background:var(--surface-2); }
+  .ps-pv-tag { margin-top:6px; font-size:12px; color:#9aa9bd; text-align:center;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ps-pv-tag.on { color:var(--blue); }
+  /* 列表操作列的文字按钮：五个动作挤在一列，用文字样式而不是 btn */
+  .qa-wrap { display:flex; flex-wrap:wrap; gap:2px 8px; }
+  .qa { padding:0; border:0; background:none; color:var(--blue); font-size:13px; font-family:inherit;
+    line-height:20px; cursor:pointer; white-space:nowrap; }
+  .qa:hover { text-decoration:underline; }
+  .qa[data-act="del"] { color:#e5484d; }
+  /* 没勾选题目时「批量审批」不可用 */
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .lk-lb { font-size:13px; color:var(--ink-700); text-align:right; line-height:1.45; padding-top:9px; white-space:nowrap; }
+  .lk-grid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; }
+  .lk-slot { position:relative; height:116px; border:1px dashed var(--line); border-radius:8px; background:var(--surface-2);
+    display:flex; align-items:center; justify-content:center; overflow:hidden; }
+  .lk-slot input[type=file] { position:absolute; width:1px; height:1px; opacity:0; pointer-events:none; }
+  .lk-slot.up { cursor:pointer; }
+  .lk-slot.up:hover { border-color:var(--blue); background:var(--surface-hover); }
+  .lk-slot .lk-add { display:flex; flex-direction:column; align-items:center; gap:3px; color:var(--ink-700); }
+  .lk-slot .lk-add b { font-size:24px; font-weight:400; line-height:1; color:#c3ccd8; }
+  .lk-slot .lk-add span { font-size:13px; }
+  .lk-slot img { width:100%; height:100%; object-fit:cover; display:block; }
+  .lk-slot.on { border-style:solid; background:var(--surface); }
+  .lk-slot .lk-x { position:absolute; right:5px; top:5px; width:20px; height:20px; padding:0; border:0; border-radius:50%;
+    background:rgba(14,28,51,.62); color:#fff; font-size:11px; line-height:20px; text-align:center; cursor:pointer; display:none; }
+  .lk-slot:hover .lk-x { display:block; }
+  .lk-slot.ord { cursor:move; }
+  .lk-slot.ord .lk-no { position:absolute; left:0; bottom:0; font-size:11px; line-height:18px; padding:0 7px;
+    color:#fff; background:rgba(14,28,51,.62); border-radius:0 8px 0 8px; }
+  .lk-slot.ord.drag { opacity:.4; }
+  /* 题目预览里的成组缩略图 */
+  .lk-pv { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; margin-top:8px; }
+  .lk-pv img { width:100%; height:92px; object-fit:cover; border:1px solid var(--line); border-radius:8px; display:block; }
+  .lk-pv i { display:block; height:92px; border:1px dashed var(--line); border-radius:8px; }
+  /* 题库查询条：5 个条件按可用宽度铺满一行（默认 .query 是固定 3 列） */
+  .query { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <!-- ================= 题库：查询条件 + 题目列表 ================= -->
+      <div class="card">
+        <div class="query">
+          <div class="f"><label>题目</label>
+            <input id="fStem" placeholder="搜索题干"></div>
+          <div class="f"><label>题目类型</label>
+            <select id="fType"></select></div>
+          <div class="f"><label>知识点分类</label><select id="fCat"></select></div>
+          <div class="f"><label>难度</label>
+            <select id="fDiff"><option>全部</option><option>易</option><option>中</option><option>难</option></select></div>
+          <div class="f"><label>审核状态</label><select id="fStatus"></select></div>
+          <div class="acts">
+            <button class="btn btn-sm btn-primary" id="queSearch">查询</button>
+            <button class="btn btn-sm btn-outline" id="queReset">重置</button>
+</div>
+</div>
+</div>
+
+      <div class="card mt16">
+        <div class="tools">
+          <div class="q" id="queOps"></div>
+</div>
+        <table class="tb">
+          <thead><tr><th style="width:36px"><input type="checkbox" id="queAll" aria-label="全选"></th><th>题目</th><th>题目类型</th><th>难度</th><th>审核状态</th><th>知识点分类</th><th>出题人</th><th>创建时间</th><th>操作</th></tr></thead>
+          <tbody id="queBody"></tbody>
+        </table>
+        <div class="pager" id="quePager"></div>
+</div>
+    </main>
+</div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'question', title: '知识题库',
+  aiOpt: { welcome: '我是教研 AI：可以帮你生成新题、检查知识点覆盖率、清理低区分度题目。', suggestions: ['哪些知识点题目偏少？', '帮我生成 5 道火种类图像题', '清理低区分度题目'] } });
+
+/* ---------- 权限：题库编辑仅教员 / 超级管理员，其他角色为只读查阅 ---------- */
+const ROLE = App.getRole();
+const canEdit = App.can('ques.edit');
+/* 知识点树的第三级叶子——新建题目 / 查询条件 / 批量导入共用这一份取值，避免几处的分类对不上 */
+const knLeaves = () => (LMS.knowledge() || []).reduce((a, x) =>
+  a.concat((x.ch || []).reduce((b, y) => b.concat((y.ch || []).map(z => z.t)), [])), []);
+const QUE_CATS = knLeaves();
+/* 列表卡右上角主操作：可编辑角色＝批量导入 / 新建题目，只读角色＝引用 / 建议 */
+document.getElementById('queOps').innerHTML = canEdit ? `
+  <button class="btn btn-outline btn-sm" id="btnBatchAudit" disabled>批量审批</button>
+  <button class="btn btn-outline btn-sm" id="opImport">批量导入</button>
+  <button class="btn btn-primary btn-sm" id="btnNewQue">+ 新建题目</button>` : `
+  <button class="btn btn-outline btn-sm" id="opRef">加入引用清单</button>
+  <button class="btn btn-primary btn-sm" id="opSuggest">提交选题建议</button>`;
+if (canEdit) {
+  document.getElementById('btnNewQue').addEventListener('click', () => openQue());
+  document.getElementById('opImport').addEventListener('click', openImport);
+  document.getElementById('btnBatchAudit').addEventListener('click', batchAudit);
+} else {
+  document.getElementById('opRef').addEventListener('click', () => {
+    let arr = []; try { arr = JSON.parse(localStorage.getItem('demo_ques_ref')) || []; } catch (e) { arr = []; }
+    if (!arr.includes(cur.id)) arr.push(cur.id);
+    localStorage.setItem('demo_ques_ref', JSON.stringify(arr));
+    App.toast(`已加入引用清单：${cur.id}（共 ${arr.length} 条）`);
+  });
+  document.getElementById('opSuggest').addEventListener('click', () => App.sheet({
+    title: '提交选题建议', tag: '只读角色可用', width: 520,
+    sections: [{ t: 'form', title: '建议内容', submit: '提交建议', fields: [
+      { k: 'type', label: '建议类型', type: 'select', options: ['补充新题', '修改现有题', '替换低质量题'], value: '补充新题' },
+      { k: 'cat', label: '涉及知识点', type: 'select', options: ['火种类', '刀具类', '枪支弹药', '液体/粉末', '电子设备', '爆炸装置'], value: '火种类' },
+      { k: 'note', label: '说明', type: 'textarea', ph: '例如：火种类中「金属外壳伪装打火机」样本偏少，建议补充 10 组' }],
+      onSubmit: (v, api) => { api.close(); App.toast(`已提交选题建议（${v.type} · ${v.cat}），待题库负责人处理`); } }],
+    actions: [{ text: '取消', cls: 'btn-outline', on: a => a.close() }]
+  }));
+}
+if (!canEdit) {
+  /* 只读视角在面包屑末项标注，页面已无独立大标题 */
+  const cb = document.querySelector('#topbar .crumbs b');
+  if (cb) cb.textContent += '（只读查阅）';
+}
+
+let cur = LMS.ques()[0];
+
+/* 已应用的查询条件（点「查询」才生效） */
+const queQ = { stem: '', type: '全部', cat: '全部', diff: '全部', status: '全部' };
+function filtered() {
+  return LMS.ques().filter(q =>
+    (queQ.type === '全部' || q.type === queQ.type) &&
+    (queQ.cat === '全部' || q.cat === queQ.cat) &&
+    (queQ.diff === '全部' || q.diff === queQ.diff) &&
+    /* 筛选按派生出来的审核状态口径（编制中 / 审核中 / 已发布 / 审核不通过）比对 */
+    (queQ.status === '全部' || queAudit(q).t === queQ.status) &&
+    /* 「题目」只按题干搜：编号、标签都不是新增时要填的东西 */
+    (!queQ.stem || q.stem.indexOf(queQ.stem) >= 0));
+}
+
+/* 图像标注留痕：保存 / 同步 / 采用视角都写入本地，列表与预览同步显示 */
+const ANNO_KEY = 'demo_que_anno';
+function annoAll() { try { return JSON.parse(localStorage.getItem(ANNO_KEY)) || {}; } catch (e) { return {}; } }
+function annoOf(id) { return annoAll()[id] || null; }
+function saveAnno(id, patch) {
+  const m = annoAll();
+  m[id] = Object.assign({ n: 0, at: new Date().toLocaleString('zh-CN', { hour12: false }) }, m[id] || {}, patch);
+  try { localStorage.setItem(ANNO_KEY, JSON.stringify(m)); } catch (e) {}
+  renderList();
+  return m[id];
+}
+
+/* 审核状态：由单个 status 派生成四种口径，列表不再直接展示 status 原值。
+   编制中＝草稿 / 未提交，审核中＝已提交审核中，已发布＝发布或下线过，审核不通过＝被打回 */
+function queAudit(q) {
+  const s = q.status;
+  if (s === '审核中') return { t: '审核中', cls: 'tag-amber' };
+  if (s === '已发布' || s === '已下线') return { t: '已发布', cls: 'tag-green' };
+  if (s === '驳回待改' || s === '未通过') return { t: '审核不通过', cls: 'tag-red' };
+  return { t: '编制中', cls: 'tag-blue' };
+}
+/* 行内操作按钮：编辑 / 查看 / 预览 / 删除 / 提交审核。
+   提交审核只在还轮得到审核的时候出现（编制中、审核不通过、已下线重提） */
+function queActs(q) {
+  const a = queAudit(q).t;
+  const canSub = a === '编制中' || a === '审核不通过' || q.status === '已下线';
+  /* 只读角色不给改动类的口子：只能看题面和预览，编辑 / 删除 / 提交审核都不出现 */
+  if (!canEdit) return `<div class="qa-wrap">
+    <button type="button" class="qa" data-act="view">查看</button>
+    <button type="button" class="qa" data-act="preview">预览</button>
+  </div>`;
+  return `<div class="qa-wrap">
+    <button type="button" class="qa" data-act="edit">编辑</button>
+    <button type="button" class="qa" data-act="view">查看</button>
+    <button type="button" class="qa" data-act="preview">预览</button>
+    <button type="button" class="qa" data-act="del">删除</button>
+    ${canSub ? '<button type="button" class="qa" data-act="submit">提交审核</button>' : ''}
+  </div>`;
+}
+const quePage = { page: 1, size: 10 };
+
+function renderList() {
+  const list = filtered(), rows = App.pageSlice(list, quePage);
+  document.getElementById('queBody').innerHTML = rows.map(q => {
+    const a = queAudit(q);
+    const dc = q.diff === '难' ? 'tag-red' : q.diff === '中' ? 'tag-amber' : 'tag-green';
+    return `<tr class="que-row ${q.id === cur.id ? 'sel' : ''}" data-id="${q.id}">
+      <td><input type="checkbox" data-pick="${q.id}" aria-label="选择这道题"></td>
+      <td>${qesc(q.stem)}</td>
+      <td class="small">${qesc(q.type)}</td>
+      <td><span class="tag ${dc}">${qesc(q.diff || '—')}</span></td>
+      <td><span class="tag ${a.cls}">${a.t}</span>${annoOf(q.id) ? '<span class="tag tag-blue" style="margin-left:4px">已标注</span>' : ''}</td>
+      <td class="small">${qesc(q.cat)}</td>
+      <td class="small">${qesc(q.author || '—')}</td>
+      <td class="small muted">${qesc(q.created || '—')}</td>
+      <td>${queActs(q)}</td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="9" class="small muted" style="padding:20px">没有符合条件的题目</td></tr>';
+  /* 列表重绘＝勾选清空，按钮跟着回到禁用态 */
+  syncBatch(); syncAll();
+  App.pageBar('quePager', quePage, list.length, renderList);
+}
+/* 列表勾选：勾选只服务「批量审批」，勾选状态留在行的 input 上，不做持久状态 */
+function pickQueIds() {
+  return [].slice.call(document.querySelectorAll('#queBody input[data-pick]'))
+    .filter(b => b.checked).map(b => b.dataset.pick);
+}
+/* 「批量审批」按钮跟着勾选数量走：没勾就禁用，勾了就把数量显示在按钮上 */
+function syncBatch() {
+  const n = pickQueIds().length, b = document.getElementById('btnBatchAudit');
+  if (!b) return;
+  b.textContent = n ? `批量审批（${n}）` : '批量审批';
+  b.disabled = !n;
+  b.className = n ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+}
+/* 表头的全选跟着行内勾选：全勾才打勾，取消任一就松开 */
+function syncAll() {
+  const bs = [].slice.call(document.querySelectorAll('#queBody input[data-pick]'));
+  const a = document.getElementById('queAll');
+  if (a) a.checked = bs.length > 0 && bs.every(b => b.checked);
+}
+/* 批量审批：把勾选的题目一次性审批通过（状态置为「已发布」，学员端可见） */
+function batchAudit() {
+  const ids = pickQueIds();
+  if (!ids.length) { App.toast('请先勾选要审批的题目'); return; }
+  App.confirmBox({
+    title: '批量审批',
+    text: `确认审批通过选中的 ${ids.length} 道题目？\n审批通过后题目状态变为「已发布」，学员端可见。`,
+    ok: '审批通过',
+    onOk: c => {
+      let n = 0;
+      ids.forEach(id => { if (LMS.patchQue(id, { status: '已发布', upd: '今天' })) n++; });
+      renderList(); refreshPrev(); c();
+      App.toast(`已审批通过 ${n} 道题目`);
+    }
+  });
+}
+
+/* ---------- 题目预览：列表点行弹出弹窗，右侧不再常驻预览区 ---------- */
+let prevSheet = null;
+function openPrev(q) {
+  cur = q;
+  renderList();
+  if (prevSheet && document.body.contains(prevSheet.el)) prevSheet.close();
+  prevSheet = App.sheet({
+    title: '题目预览',
+    tag: q.type,
+    /* 图像题要放得下判图查看组件（图像 + 右侧处理面板），连线题要放下两组图片；
+       其余以文字为主，窄一点即可 */
+    width: (q.caseId || q.type === '图像' || (q.links && lkCount(q.links.left))) ? 900 : 640,
+    sections: [{ t: 'html', html: '<div id="prevBox"></div>' }],
+    actions: prevActions(q)
+  });
+  renderPrev(prevSheet.el);
+  return prevSheet;
+}
+
+/* 弹窗底部操作按钮：固定在抽屉页脚，避免长图内容把主操作压到折叠线以下 */
+function prevActions(q) {
+  const acts = [{ text: '关闭', cls: 'btn-outline', on: a => { prevSheet = null; a.close(); } }];
+  if (!canEdit) return acts;
+  acts.push({ text: '加入试卷', cls: 'btn-primary', on: () => {
+    let arr = []; try { arr = JSON.parse(localStorage.getItem('demo_paper_draft')) || []; } catch (e) { arr = []; }
+    if (!arr.includes(q.id)) arr.push(q.id);
+    localStorage.setItem('demo_paper_draft', JSON.stringify(arr));
+    App.toast(`已加入试卷草稿 P-2026-1002（当前 ${arr.length} 题），可在试卷页查看`);
+  } });
+  acts.push({ text: '复制为新题', cls: 'btn-outline', on: () => {
+    const id = 'Q-COPY-' + Math.floor(Math.random() * 900 + 100);
+    LMS.addQue({ ...q, id, status: '审核中', used: 0, rate: 0, upd: '今天', stem: q.stem + '（副本）' });
+    cur = LMS.ques()[0];
+    document.getElementById('fStem').value = '';
+    renderList(); openPrev(cur);
+    App.toast(`已复制为新题 ${id}，进入入库审核`);
+  } });
+  if (q.status === '驳回待改' || q.status === '已下线') {
+    acts.push({ text: '提交审核', cls: 'btn-primary', on: () => App.confirmBox({
+      title: '提交审核', text: `确认把 ${q.id} 提交给单位管理员审核？`, ok: '提交', onOk: c => {
+        LMS.reviewSubmit('试题', q.id); renderList(); refreshPrev(); c();
+        App.toast('已提交审核：' + q.id);
+      }
+    }) });
+  }
+  return acts;
+}
+
+/* 题目状态 / 数据变化后原地重绘弹窗（页脚按钮与正文一起刷新，不重开弹窗） */
+function refreshPrev() {
+  if (!prevSheet || !document.body.contains(prevSheet.el)) return;
+  prevSheet.update({ actions: prevActions(cur) });
+  renderPrev(prevSheet.el);
+}
+
+/* 预览：学员视角看到的题面（#prevBox 上打 data-pv 标记，正文据此隐去答案 / 解析与统计），
+   页脚也不给「加入试卷 / 下线 / 提交审核」这些管理动作 */
+function openPreview(q) {
+  cur = q;
+  renderList();
+  if (prevSheet && document.body.contains(prevSheet.el)) prevSheet.close();
+  prevSheet = App.sheet({
+    title: '题目预览', tag: q.type,
+    width: (q.caseId || q.type === '图像' || q.seed || q.pairs || (q.links && lkCount(q.links.left))) ? 900 : 640,
+    sections: [{ t: 'html', html: '<div id="prevBox" data-pv="1"></div>' }],
+    actions: [{ text: '关闭', cls: 'btn-outline', on: a => { prevSheet = null; a.close(); } }]
+  });
+  renderPrev(prevSheet.el);
+}
+/* 列表操作列：删除题目 */
+function delQue(q) {
+  const t = q.stem.length > 18 ? q.stem.slice(0, 18) + '…' : q.stem;
+  App.confirmBox({
+    title: '删除题目', text: `确认删除《${t}》？\n删除后不再出现在题库中，不可恢复。`,
+    ok: '删除', danger: true, onOk: c => {
+      LMS.removeQue(q.id);
+      if (prevSheet && document.body.contains(prevSheet.el)) { prevSheet.close(); prevSheet = null; }
+      if (cur && cur.id === q.id) cur = LMS.ques()[0] || null;
+      /* 删掉后这个题型 / 分类可能已无题，先重建下拉（失效的筛选值会回落到「全部」） */
+      fillQueQSel(); renderList(); c();
+      App.toast('已删除题目');
+    }
+  });
+}
+/* 列表操作列：提交审核（走预览弹窗里同一条审核流水） */
+function submitAudit(q) {
+  const t = q.stem.length > 18 ? q.stem.slice(0, 18) + '…' : q.stem;
+  App.confirmBox({
+    title: '提交审核', text: `确认把《${t}》提交给单位管理员审核？`, ok: '提交',
+    onOk: c => {
+      /* 状态由 reviewSubmit 写入并落盘，管理员在「我的审核」里就能看到这道题 */
+      LMS.reviewSubmit('试题', q.id);
+      renderList(); refreshPrev(); c();
+      App.toast('已提交给管理员审核');
+    }
+  });
+}
+
+/* 题目正文：按题型展示待连 / 待配对项、选项、正确答案与解析要点。
+   内置演示题没有这些字段，这一段自动不渲染。
+   pv＝学员视角的「预览」，只给题面，不显示答案与解析 */
+function queBody(q, pv) {
+  const L = ['A', 'B', 'C', 'D', 'E', 'F'];
+  let s = '';
+  /* 连线题：一组左侧图片 + 一组按显示顺序排好的配对图片 */
+  if (q.links && (lkCount(q.links.left) || lkCount(q.links.right))) {
+    const cell = src => (src ? `<img src="${src}" alt="连线图片">` : '<i></i>');
+    s += `<div class="mt16 small muted">左侧图片</div>
+    <div class="lk-pv">${(q.links.left || []).map(cell).join('')}</div>
+    <div class="mt16 small muted">配对图片（显示顺序）</div>
+    <div class="lk-pv">${(q.links.order || []).map(i => cell(q.links.right[i] || '')).join('')}</div>`;
+  }
+  /* 配对题：每个位置一张图 + 配到该位置的选项，下方再列一遍选项 */
+  if (q.pairs && (q.pairs.spots || []).length) {
+    const os = q.pairs.opts || [];
+    s += `<div class="mt16 small muted">位置与配对</div>
+    <div class="ps-pv mt8">${q.pairs.spots.map(sp => {
+      const on = sp.opt >= 0 && sp.opt < os.length;
+      return `<div class="ps-pv-item">
+        ${sp.img ? `<img src="${sp.img}" alt="位置图片">` : '<i></i>'}
+        <div class="ps-pv-tag${on ? ' on' : ''}">${on ? `选项 ${PAIR_L[sp.opt]} · ${qesc(os[sp.opt] || '')}` : '未配对'}</div>
+      </div>`;
+    }).join('')}</div>
+    <div class="mt16 small muted">选项</div>
+    <div class="mt8">${os.map((t, i) => `<div class="small">${PAIR_L[i]} · ${qesc(t)}</div>`).join('')}</div>`;
+  }
+  /* 单选 / 多选按选项行渲染；判断题的题面本身也是两项（正确 / 错误），一并按选项行渲染。
+     正确答案所在行高亮——学员视角（pv）不高亮，否则等于直接把答案给出去 */
+  const opts = (q.opts && q.opts.length) ? q.opts.slice() : (q.type === '判断题' ? ['正确', '错误'] : null);
+  if (opts) {
+    const pick = String(q.ans || '').split('、').map(x => x.trim());
+    s += `<div class="q-opts">${opts.map((t, i) => {
+      const on = pick.indexOf(L[i]) >= 0 || pick.indexOf(t) >= 0;
+      return `<div class="q-opt${(!pv && on) ? ' on' : ''}"><i></i><span>${L[i]}. ${qesc(t)}</span></div>`;
+    }).join('')}</div>`;
+  }
+  if (!pv && q.ans) s += `<div class="q-ans">正确答案：<b>${qesc(q.ans)}</b></div>`;
+  if (!pv) s += `<div class="q-exp"><div class="q-exp-t">题目解析：</div><div class="q-exp-b">${q.exp ? qesc(q.exp) : '暂无解析'}</div></div>`;
+  return s;
+}
+
+function renderPrev(root) {
+  const q = cur;
+  const scope = root || document;
+  const box = scope.querySelector('#prevBox');
+  if (!box) return;
+  /* data-pv 标记的是「预览」（学员视角），不显示答案 / 解析与统计 */
+  const pv = !!box.dataset.pv;
+  /* 新题的题目图像是教员上传的；内置演示题用公共查看组件渲染随机包型 */
+  const upImg = q.img;
+  /* 是否渲染判图组件看 caseId（内置演示题绑定的真实素材），不再看「图像」这个题型名——
+     题型已统一并入单选 / 多选 / 判断题体系 */
+  const hasImg = !upImg && (!!q.caseId || q.type === '图像' || q.seed);
+  /* 题干带【题型】前缀；内置题的题干有时自带【…】（如【快速判断】），不重复加 */
+  const stem = /^【/.test(q.stem) ? qesc(q.stem) : `【${q.type}】${qesc(q.stem)}`;
+  /* 「查看」＝新增时填的那些字段（编号 / 题型 / 难度 / 知识点分类 / 出题人 / 创建时间）+ 题目预览；
+     「预览」只给题面，这一段连同正确答案、题目解析、使用统计一起不给 */
+  const meta = pv ? '' : `<div class="q-meta">
+    <div class="q-meta-i"><span>题目编号</span><b>${qesc(q.id)}</b></div>
+    <div class="q-meta-i"><span>题型</span><b>${qesc(q.type)}</b></div>
+    <div class="q-meta-i"><span>难度</span><b>${qesc(q.diff || '—')}</b></div>
+    <div class="q-meta-i"><span>知识点分类</span><b>${qesc(q.cat || '—')}</b></div>
+    <div class="q-meta-i"><span>出题人</span><b>${qesc(q.author || '—')}</b></div>
+    <div class="q-meta-i"><span>创建时间</span><b>${qesc(q.created || '—')}</b></div>
+  </div>`;
+  box.innerHTML = `
+    <div class="q-title">${stem}</div>
+    <div class="q-hr"></div>
+    ${meta}
+    ${(!pv && q.reason) ? '<div class="small" style="color:#f87171;margin-top:10px">驳回原因：' + String(q.reason).replace(/</g, '&lt;') + '</div>' : ''}
+    ${upImg ? `<div class="q-preview mt8"><img src="${upImg}" alt="题目图像"></div>` : ''}
+    ${hasImg ? `<div class="q-preview mt8" id="pvXray"></div>
+      <div class="row wrap mt8" style="gap:8px">
+        <button class="btn btn-sm btn-outline" onclick="regen('pvXray','${q.items.join(',')}','${q.caseId || ''}')">换一张</button>
+        <button class="btn btn-sm btn-outline" data-annotate>标注违禁品</button>
+        <button class="btn btn-sm btn-outline" data-sides>双视角</button>
+</div>` : ''}
+    ${queBody(q, pv)}`;
+  /* 题目预览沿用公共查看组件：处理预设 / 对照 / 伪彩处理在题库审阅场景同样可用（真实素材优先） */
+  if (hasImg) XRay.viewer(box.querySelector('#pvXray'), { seed: q.seed || 300 + q.id.length, caseId: q.caseId || '', items: q.items.length ? q.items : ['laptop', 'keys'], dual: true });
+
+  /* 预览区交互绑定（限定在弹窗内，避免串到页面上其它同名元素） */
+  const bind = (sel, fn) => { const el = box.querySelector(sel); if (el) el.addEventListener('click', fn); };
+  bind('[data-annotate]', () => annotateSheet(q));
+  bind('[data-sides]', () => sidesSheet(q));
+}
+
+/* 标注明细：绑定真实素材时直接展示素材的真实判读结论，未绑定时回退到物品清单 */
+function annoRows(q) {
+  const t = (window.XRay && XRay.truth) ? XRay.truth(q.caseId ? 1 : (300 + q.id.length), { caseId: q.caseId || '' }) : null;
+  if (q.caseId && t) {
+    return [
+      [t.caseId, t.threat ? '违禁 / 限制物品' : '无违禁品', t.threat ? (t.name || '危险物品') : '—'],
+      [t.cls || '—', '判读结论（旧系统回查）', t.threat ? '禁止随身和托运' : '可正常放行'],
+      [t.files ? '伪彩 / 黑白 / 增强 / 有机物剔除' : '—', '处理版本', '同一包裹 4 个版本']
+    ];
+  }
+  return (q.items.length ? q.items : ['laptop', 'keys']).map((it, i) => [it, i === 0 ? '违禁品' : '干扰物', '区域 #' + (i + 1)]);
+}
+/* 图像标注：展示标注要点与答案区域 */
+function annotateSheet(q) {
+  App.sheet({
+    title: '图像标注 · ' + q.id, tag: q.cat, width: 560,
+    sections: [
+      { t: 'xray', seed: 300 + q.id.length, caseId: q.caseId || '', items: q.items, title: '待标注图像' },
+      { t: 'list', title: '标注要素', items: [
+        { no: 1, title: '违禁品位置：框选目标区域并绑定物品类型', state: 'done' },
+        { no: 2, title: '正确答案：设置正确选项与干扰项', state: 'done' },
+        { no: 3, title: '难度标定：结合历史正确率自动建议（当前 ' + q.rate + '%）', state: 'cur' }] },
+      { t: 'table', title: '本题标注明细', head: ['要素', '类型', '答案区域'],
+        rows: annoRows(q) }
+    ],
+    actions: [
+      { text: '保存标注', cls: 'btn-primary', on: a => {
+          const n = annoRows(q).length;
+          saveAnno(q.id, { n: n });
+          a.close(); App.toast(`标注已保存：${q.id}（含 ${n} 个标注区域，列表已标记「已标注」）`);
+        } },
+      { text: '同步到相似题', cls: 'btn-outline', on: a => {
+          const saved = Object.keys(annoAll()).length;
+          if (!annoOf(q.id)) return App.toast('请先保存本题标注，再同步到相似题');
+          saveAnno(q.id, { sync: (annoOf(q.id).sync || 0) + 6 });
+          a.close(); App.toast(`已将标注规则同步至同类易混题 6 道（本题累计同步 ${annoOf(q.id).sync} 道，已标注 ${saved} 题）`);
+        } }
+    ]
+  });
+}
+
+/* 双视角 / 多角度同屏审阅：审阅答案区域在各处理版本、各视角下是否均可辨认 */
+function sidesSheet(q) {
+  App.sheet({
+    title: '双视角 / 多角度同屏 · ' + q.id, tag: '真实素材', width: 640,
+    sections: [
+      { t: 'xray', seed: 300 + q.id.length, caseId: q.caseId || '', items: q.items, title: '题目图像', viewer: true, dual: true, grid: 'pkg' }
+    ],
+    actions: [
+      { text: '关闭', cls: 'btn-outline', on: a => a.close() },
+      { text: '采用该样本', cls: 'btn-primary', on: a => {
+          saveAnno(q.id, { dual: 1 });
+          a.close(); App.toast(`已采用双视角样本：${q.id}（主视角 / 第二视角 / 同屏版本均已入库）`);
+        } }
+    ]
+  });
+}
+
+let seedn = 1001;
+/* 换一张：绑定真实素材时在素材库内轮换；否则回退到程序化生成图
+   预览区是公共查看组件容器时整组件重建，避免换图后丢失处理预设 / 双视角 / 同屏能力 */
+function regen(id, items, caseId) {
+  seedn += 7;
+  const box = document.getElementById(id);
+  if (!box) return;
+  const C = (window.XRay && XRay.cases) || [];
+  let nextId = caseId || '';
+  if (C.length) {
+    const i = caseId ? C.findIndex(c => c.id === caseId) : -1;
+    nextId = (i >= 0 ? C[(i + 1) % C.length] : C[seedn % C.length]).id;
+  }
+  const arr = items ? String(items).split(',') : ['lighter', 'knife', 'bottle'];
+  if (box.querySelector('.xray-toolbar') && XRay.viewer) {
+    XRay.viewer(box, { seed: seedn, caseId: nextId, items: arr, dual: true });
+  } else {
+    XRay.render(box, { seed: seedn, caseId: nextId, items: arr });
+  }
+}
+
+/* ---------- 新建题目：列表右上角「+ 新建题目」打开的弹窗 ---------- */
+/* 题型决定下方要填什么：判断题只定正误，单选 / 多选填选项 A~D（多选再勾答案），
+   连线 / 配对题填两组待连（待配对）项与对应关系；
+   题型切换时整段重绘，已填内容先收进 d 再回填。 */
+const QTYPES = ['判断题', '单选题', '多选题', '连线题', '配对题'];
+const QT_FIELDS = {
+  '判断题': [
+    { k: 'ans', label: '正确答案', type: 'select', options: ['正确', '错误'], value: '正确' }
+  ],
+  /* 单选题 / 多选题的选项都由 mcSecHTML() 单独渲染（标题在上的成组样式），不走表单字段 */
+  '单选题': [],
+  '多选题': [],
+  /* 连线题是图片配对题：左侧图片 / 配对图片各上传 4 格，配置项由 linkSecHTML() 单独渲染 */
+  '连线题': [],
+  /* 配对题：位置 / 选项 / 配对关系都由 pairSecHTML() 单独渲染 */
+  '配对题': []
+};
+/* 需要配题目图像的题型（配对题的位置格子自己带图） */
+const QT_IMG = { '判断题': 1, '单选题': 1, '多选题': 1 };
+/* 用「选项成组段」的题型：标题在上，下面是 输入框 + 正确答案勾选 + 删除。
+   单选题勾一个自动取消其他（方框外观、单选语义），多选题可勾多个 */
+const QT_OPTS = { '单选题': 1, '多选题': 1 };
+
+/* ---------- 连线题：左侧图片 / 配对图片各 4 格，另可设置配对图片的显示顺序 ---------- */
+const LK_N = 4;
+const lkBlank = () => ({ left: new Array(LK_N).fill(''), right: new Array(LK_N).fill(''), order: [0, 1, 2, 3] });
+const lkCount = arr => (arr || []).filter(Boolean).length;
+
+/* 本地图片读成压缩后的 dataURL：最长边 800、JPEG 0.82，避免原图 base64 把本地存储撑爆 */
+function readImgFile(file, cb) {
+  const r = new FileReader();
+  r.onload = () => {
+    const im = new Image();
+    im.onload = () => {
+      const k = Math.min(1, 800 / Math.max(im.width, im.height));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(im.width * k));
+      cv.height = Math.max(1, Math.round(im.height * k));
+      const ctx = cv.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.drawImage(im, 0, 0, cv.width, cv.height);
+      cb(cv.toDataURL('image/jpeg', 0.82));
+    };
+    im.onerror = () => App.toast('图片读取失败');
+    im.src = r.result;
+  };
+  r.onerror = () => App.toast('图片读取失败');
+  r.readAsDataURL(file);
+}
+
+/* 一格上传位：已上传显示缩略图与删除按钮，空格点击选图 */
+function lkSlot(key, i, src) {
+  if (src) {
+    return `<div class="lk-slot on"><img src="${src}" alt="${key === 'left' ? '左侧图片' : '配对图片'} ${i + 1}">`
+      + `<button type="button" class="lk-x" data-lk-del="${key}:${i}">✕</button></div>`;
+  }
+  return `<label class="lk-slot up"><input type="file" accept="image/*" data-lk-in="${key}:${i}">`
+    + '<span class="lk-add"><b>+</b><span>上传</span></span></label>';
+}
+
+/* 显示顺序行的格子：按当前顺序展示配对图片，可拖拽换位 */
+function lkOrdSlot(i, src) {
+  if (!src) return '<div class="lk-slot"></div>';
+  return `<div class="lk-slot on ord" draggable="true" data-lk-ord="${i}"><img src="${src}" alt="选项 ${i + 1}">`
+    + `<span class="lk-no">${i + 1}</span></div>`;
+}
+
+function linkSecHTML(d) {
+  const L = d.links;
+  const ord = L.order.map((ri, i) => lkOrdSlot(i, L.right[ri] || '')).join('');
+  return `<div id="linkSec">
+    <div class="lk-row"><div class="lk-lb"><span class="req">*</span>上传图片</div>
+      <div class="lk-grid">${L.left.map((s, i) => lkSlot('left', i, s)).join('')}</div></div>
+    <div class="lk-row"><div class="lk-lb"><span class="req">*</span>上传配对图片</div>
+      <div class="lk-grid">${L.right.map((s, i) => lkSlot('right', i, s)).join('')}</div></div>
+    <div class="lk-row"><div class="lk-lb">设置选项显示顺序</div>
+      <div class="lk-grid">${ord}</div></div>
+    <div class="lk-row"><div class="lk-lb"></div>
+      <div><button type="button" class="btn btn-sm btn-outline" data-lk-shuffle>打乱顺序</button></div></div>
+    <div class="lk-tip">可以上传 JPG、GIF、PNG 格式的文件。</div>
+  </div>`;
+}
+
+/* 判图类题型的题目图像：教员本地上传一张，不再用随机生成的固定包型图。
+   标题 h4 放在 #imgSec 外面——它是 html 段，secHTML 已经包了一层 .sheet-sec，
+   只有 .sheet-sec 的直接子 h4 才带蓝色竖条与统一字号，与「题目信息」等段标题一致 */
+function imgSecHTML(d) {
+  const slot = d.img
+    ? `<div class="lk-slot qimg on"><img src="${d.img}" alt="题目图像">`
+      + '<button type="button" class="lk-x" data-img-del>✕</button></div>'
+    : `<label class="lk-slot qimg up"><input type="file" accept="image/*" data-img-in>`
+      + '<span class="lk-add"><b>+</b><span>上传</span></span></label>';
+  return `<div id="imgSec">${slot}`
+    + '<div class="lk-tip">可以上传 JPG、GIF、PNG 格式的文件。</div></div>';
+}
+
+/* ---------- 单选题 / 多选题：每个选项一组「选项X」标题 + 输入框 + 正确答案勾选 + 删除 ---------- */
+const MC_L = 'ABCDEF';
+const mcBlank = () => [0, 1, 2, 3].map(() => ({ t: '', ok: false }));
+
+function mcSecHTML(d) {
+  const rows = d.opts.map((o, i) => `<div class="mc-item">
+    <div class="mc-hd">选项${MC_L[i]}</div>
+    <div class="mc-bd">
+      <input class="mc-t" type="text" placeholder="请输入选项内容" value="${qesc(o.t)}" data-mc-t="${i}">
+      <label class="mc-ok"><input type="checkbox" data-mc-ans="${i}"${o.ok ? ' checked' : ''}>正确答案</label>
+      <button type="button" class="mc-del" data-mc-del="${i}" title="删除选项" aria-label="删除选项">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M6.2 1.5h3.6l.5 1.2h2.9v1.5H2.8V2.7h2.9l.5-1.2ZM3.6 5.4h8.8l-.7 8.2c-.05.6-.55 1-1.1 1H5.4c-.55 0-1.05-.4-1.1-1L3.6 5.4Z"/></svg>
+      </button>
+    </div></div>`).join('');
+  return `<div id="mcSec">${rows}
+    <button type="button" class="btn btn-sm btn-outline mt8" data-mc-add>+ 添加选项</button></div>`;
+}
+
+/* ---------- 配对题：位置（每格传一张图）+ 选项（文本）+ 把选项配到位置上 ----------
+   位置与选项各最多 PAIR_MAX 个，单个选项最多 PAIR_LEN 字。
+   d.pairs.spots[i].opt 是配到该位置的选项下标，-1 表示未配对 */
+const PAIR_MAX = 10;
+const PAIR_LEN = 12;
+const PAIR_L = 'ABCDEFGHIJ';
+const pairBlank = () => ({ opts: [{ t: '' }, { t: '' }], spots: [] });
+
+function pairSecHTML(d, pendOpt) {
+  const p = d.pairs;
+  const spots = p.spots.map((sp, i) => {
+    const on = sp.opt >= 0 && sp.opt < p.opts.length;
+    const txt = on ? `选项 ${PAIR_L[sp.opt]} · ${(p.opts[sp.opt] || {}).t || ''}` : '';
+    const inner = sp.img
+      ? `<img src="${sp.img}" alt="位置图片">
+         <button type="button" class="lk-x" data-ps-del="${i}" title="删除位置" aria-label="删除位置">✕</button>`
+      : `<input type="file" accept="image/*" data-ps-in="${i}" hidden>
+         <span class="lk-add"><b>+</b><span>上传</span></span>`;
+    return `<div class="ps-item${pendOpt != null ? ' pend' : ''}" data-ps-slot="${i}">
+      <div class="lk-slot${sp.img ? ' on' : ' up'}">${inner}</div>
+      <div class="ps-tag${on ? ' on' : ''}">${on ? qesc(txt) : (sp.img ? '未配对' : `位置 ${i + 1}`)}</div>
+    </div>`;
+  }).join('');
+  /* 选项池只列还没配到位置上的选项，配掉的从池里消失 */
+  const pool = p.opts.map((o, i) => i).filter(i => !p.spots.some(sp => sp.opt === i))
+    .map(i => `<button type="button" class="po-btn${pendOpt === i ? ' on' : ''}" data-po="${i}" draggable="true">选项 ${PAIR_L[i]}</button>`)
+    .join('');
+  const list = p.opts.map((o, i) => `<div class="po-item">
+      <span class="po-letter">${PAIR_L[i]}</span>
+      <input class="po-t" type="text" maxlength="${PAIR_LEN}" placeholder="请输入选项内容"
+        value="${qesc(o.t)}" data-po-t="${i}">
+      <span class="po-cnt">${(o.t || '').length}/${PAIR_LEN}</span>
+      <button type="button" class="po-x" data-po-del="${i}" title="删除选项" aria-label="删除选项">✕</button>
+    </div>`).join('');
+  return `<div id="pairSec">
+    <div class="pair-lb"><i>*</i>添加位置</div>
+    <div class="pair-bd">
+      <div class="row wrap" style="gap:12px;align-items:center">
+        <button type="button" class="btn btn-sm btn-outline" data-ps-add>新增位置</button>
+        <span class="pair-note">需上传图片后，添加位置，最多添加 ${PAIR_MAX} 个位置</span>
+      </div>
+      <div class="pair-note mt8">将配对选项区域中的选项拖拽到位置对应的配对区域，来设置位置对应的选项。</div>
+      ${p.spots.length ? `<div class="ps-wrap mt8">${spots}</div>` : ''}
+    </div>
+    <div class="pair-lb"><i>*</i>配对选项</div>
+    <div class="pair-bd">
+      <div class="po-pool">${pool || '<span class="po-empty">选项已全部配对，或还没有可配对的选项</span>'}</div>
+      <button type="button" class="btn btn-sm btn-outline mt8" data-ps-reset>重新配对</button>
+    </div>
+    <div class="pair-lb"><i>*</i>添加选项</div>
+    <div class="pair-bd">
+      <div class="po-list">${list}</div>
+      <div class="row wrap mt8" style="gap:12px;align-items:center">
+        <button type="button" class="btn btn-sm btn-outline" data-po-add>新增选项</button>
+        <span class="pair-note">最多添加 ${PAIR_MAX} 个选项</span>
+      </div>
+    </div>
+  </div>`;
+}
+
+/* 编辑时把一道题回填成弹窗的草稿对象。
+   演示题的知识点分类是文字（cat），没有三级 id，所以 kn 留空——提交时若没改三级分类就沿用原 cat */
+function queToDraft(q) {
+  if (!q) return { stem: '', type: '判断题', diff: '中', kn: '', ans: '', exp: '', img: '', links: lkBlank(), opts: mcBlank(), pairs: pairBlank() };
+  const ans = String(q.ans || '');
+  return {
+    stem: q.stem || '',
+    /* 题型统一走 QTYPES；遇到不在这份列表里的旧数据，回填时原样保留 */
+    type: q.type || '判断题',
+    diff: q.diff || '中',
+    kn: '', ans,
+    exp: q.exp || '',
+    img: q.img || '',
+    links: q.links ? { left: q.links.left.slice(), right: q.links.right.slice(), order: (q.links.order || []).slice() } : lkBlank(),
+    /* 正确答案存的是字母，回填时按选项位置还原勾选 */
+    opts: (q.opts || []).length ? q.opts.map((t, i) => ({ t, ok: ans.indexOf(MC_L[i]) >= 0 })) : mcBlank(),
+    pairs: q.pairs
+      ? { opts: (q.pairs.opts || []).map(t => ({ t })), spots: (q.pairs.spots || []).map(s => ({ img: s.img, opt: s.opt })) }
+      : pairBlank()
+  };
+}
+
+/* 新建 / 编辑共用一个弹窗：传 orig 就是编辑（回填这道题，保存时改它），不传就是新建 */
+function openQue(orig) {
+  const d = queToDraft(orig);
+  let knApi = null;
+  /* 配对题：当前选中的待配对选项（点位置格子即配对），选中态要跟着重绘走 */
+  let pendOpt = null;
+  /* 换题型会整段重绘，先把已填内容收进 d，重绘时回填。
+     单选题 / 多选题的选项与答案在自定义段里，勾选状态存 d.opts[i].ok */
+  const grab = () => {
+    (api.el.querySelectorAll('[name]') || []).forEach(i => { d[i.name] = i.type === 'checkbox' ? i.checked : i.value; });
+    if (QT_OPTS[d.type]) d.ans = d.opts.map((o, i) => (o.ok ? MC_L[i] : '')).filter(Boolean).join('、');
+    if (knApi) d.kn = knApi.value();
+  };
+  /* 表单被图片段拆成上下两段，页脚按钮不能再靠 submit:true（它只提交第一个 form），
+     这里自己收集所有段里的字段 */
+  /* mode：save＝只保存（新建的停在编制中），audit＝保存并送审 */
+  function commit(a, mode) {
+    const v = {};
+    (api.el.querySelectorAll('form[data-form] [name]') || []).forEach(i => {
+      v[i.name] = i.type === 'checkbox' ? (i.checked ? 'on' : '') : i.value;
+    });
+    /* 选项是自定义段（不在 form 里），提交前再同步一次输入框文本 */
+    if (QT_OPTS[d.type]) (api.el.querySelectorAll('[data-mc-t]') || []).forEach(t => { d.opts[+t.dataset.mcT].t = t.value; });
+    /* 配对题的选项同样是自定义段（不在 form 里） */
+    if (d.type === '配对题') (api.el.querySelectorAll('[data-po-t]') || []).forEach(t => { d.pairs.opts[+t.dataset.poT].t = t.value; });
+    grab();
+    v.type = d.type;
+    /* 没改三级分类就沿用原题的知识点分类（演示题只有分类文字，回填不进三级 id） */
+    v.cat = (knApi && knApi.label()) || (orig ? orig.cat : '');
+    /* 选项与答案都不在表单值里，用收集好的 d.opts / d.ans */
+    if (QT_OPTS[d.type]) { v.ans = d.ans; v.opts = d.opts.map(o => o.t); }
+    v.img = d.img;
+    v.links = d.links;
+    v.pairs = d.pairs;
+    submitQue(v, a, orig, mode);
+  }
+  const build = () => {
+    const extra = (QT_FIELDS[d.type] || QT_FIELDS['判断题'])
+      .map(f => (d[f.k] ? Object.assign({}, f, { value: d[f.k] }) : f));
+    const secs = [{ t: 'form', title: '题目信息', layout: 'grid', submit: false, fields: [
+      { k: 'stem', label: '题干', type: 'text', wide: true, req: true, value: d.stem, ph: '如：包裹右下角橙色柱状物最可能是？' },
+      /* 内置演示题的题型不在 QTYPES 里，临时挂进下拉，保证编辑时不会串成别的题型 */
+      { k: 'type', label: '题型', type: 'select', value: d.type,
+        options: QTYPES.includes(d.type) ? QTYPES : [d.type].concat(QTYPES) },
+      { k: 'diff', label: '难度', type: 'select', options: ['易', '中', '难'], value: d.diff },
+      /* 三级联动三个下拉要占满整行，否则每格不足百像素、分类名被截断 */
+      { k: 'cat', label: '知识点分类', type: 'kn', wide: true }
+    ].concat(extra) }];
+    /* 单选题 / 多选题的选项段、连线题的图片配对段都紧跟题干等信息 */
+    if (QT_OPTS[d.type]) secs.push({ t: 'html', html: mcSecHTML(d) });
+    if (d.type === '配对题') secs.push({ t: 'html', html: pairSecHTML(d, pendOpt) });
+    if (d.type === '连线题') secs.push({ t: 'html', html: linkSecHTML(d) });
+    if (QT_IMG[d.type]) secs.push({ t: 'html', html: '<h4>题目图像</h4>' + imgSecHTML(d) });
+    /* 解析要点单独成段，保证排在图片段之后 */
+    secs.push({ t: 'form', title: '', layout: 'grid', submit: false, fields: [
+      { k: 'exp', label: '解析要点', type: 'textarea', wide: true, value: d.exp, ph: '写明判读依据，如：注意上部金属翻盖与内部可燃腔体的双层结构' }
+    ] });
+    return secs;
+  };
+  const api = App.sheet({
+    title: orig ? '编辑题目' : '新建题目', width: 880, center: true,
+    sections: build(),
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() }
+    ].concat(orig
+      /* 编辑：只保存，状态不动（要送审用列表行里的「提交审核」） */
+      ? [{ text: '保存修改', cls: 'btn-primary', on: a => commit(a, 'save') }]
+      /* 新建：保存＝停在编制中，提交审核＝直接推进到审核中 */
+      : [
+          { text: '保存', cls: 'btn-outline', on: a => commit(a, 'save') },
+          { text: '提交审核', cls: 'btn-primary', on: a => commit(a, 'audit') }
+        ])
+  });
+  /* 每次重绘后都要重新绑定三级联动 */
+  const after = () => {
+    knApi = LMS.bindKn(api.el, d.kn, LMS.knowledge());
+  };
+  /* 图片段只重绘自己这一块：整段 update 会重建输入框，拖拽也会被打断 */
+  const paintLinks = () => { const s = api.el.querySelector('#linkSec'); if (s) s.outerHTML = linkSecHTML(d); };
+  const paintImg = () => { const s = api.el.querySelector('#imgSec'); if (s) s.outerHTML = imgSecHTML(d); };
+  const paintMc = () => { const s = api.el.querySelector('#mcSec'); if (s) s.outerHTML = mcSecHTML(d); };
+  const paintPair = () => { const s = api.el.querySelector('#pairSec'); if (s) s.outerHTML = pairSecHTML(d, pendOpt); };
+  after();
+
+  api.el.addEventListener('click', e => {
+    const mcDel = e.target.closest('[data-mc-del]');
+    if (mcDel) {
+      if (d.opts.length <= 2) return App.toast('至少保留 2 个选项');
+      d.opts.splice(+mcDel.dataset.mcDel, 1);
+      paintMc();
+      return;
+    }
+    if (e.target.closest('[data-mc-add]')) {
+      if (d.opts.length >= MC_L.length) return App.toast('最多 6 个选项');
+      d.opts.push({ t: '', ok: false });
+      paintMc();
+      return;
+    }
+    /* ---- 配对题：新增 / 删除位置、新增 / 删除选项、重新配对 ---- */
+    if (e.target.closest('[data-ps-add]')) {
+      if (d.pairs.spots.length >= PAIR_MAX) return App.toast('最多添加 ' + PAIR_MAX + ' 个位置');
+      d.pairs.spots.push({ img: '', opt: -1 });
+      return paintPair();
+    }
+    if (e.target.closest('[data-ps-reset]')) {
+      d.pairs.spots.forEach(sp => { sp.opt = -1; });
+      pendOpt = null;
+      return paintPair();
+    }
+    /* 删除位置要排在「点位置格子」前面：✕ 也在格子里 */
+    const psDel = e.target.closest('[data-ps-del]');
+    if (psDel) {
+      d.pairs.spots.splice(+psDel.dataset.psDel, 1);
+      return paintPair();
+    }
+    if (e.target.closest('[data-po-add]')) {
+      if (d.pairs.opts.length >= PAIR_MAX) return App.toast('最多添加 ' + PAIR_MAX + ' 个选项');
+      d.pairs.opts.push({ t: '' });
+      return paintPair();
+    }
+    const poDel = e.target.closest('[data-po-del]');
+    if (poDel) {
+      if (d.pairs.opts.length <= 2) return App.toast('至少保留 2 个选项');
+      const k = +poDel.dataset.poDel;
+      d.pairs.opts.splice(k, 1);
+      /* 位置上的配对跟着重排：删掉的那个置空，排在后面的下标前移 */
+      d.pairs.spots.forEach(sp => { if (sp.opt === k) sp.opt = -1; else if (sp.opt > k) sp.opt -= 1; });
+      if (pendOpt === k) pendOpt = null;
+      else if (pendOpt != null && pendOpt > k) pendOpt -= 1;
+      return paintPair();
+    }
+    /* 选项池里点一下选中，再点位置格子完成配对 */
+    const poBtn = e.target.closest('[data-po]');
+    if (poBtn) {
+      const i = +poBtn.dataset.po;
+      pendOpt = pendOpt === i ? null : i;
+      return paintPair();
+    }
+    /* 点位置格子：有选中的选项就配上去；已配对的再点一下取消；空位置则打开选图 */
+    const psSlot = e.target.closest('[data-ps-slot]');
+    if (psSlot) {
+      const i = +psSlot.dataset.psSlot, sp = d.pairs.spots[i];
+      if (pendOpt != null) { sp.opt = pendOpt; pendOpt = null; return paintPair(); }
+      if (sp.opt >= 0) { sp.opt = -1; return paintPair(); }
+      if (!sp.img) { const inp = psSlot.querySelector('[data-ps-in]'); if (inp) inp.click(); }
+      return;
+    }
+    const del = e.target.closest('[data-lk-del],[data-img-del]');
+    if (del) {
+      if (del.dataset.lkDel) { const [key, i] = del.dataset.lkDel.split(':'); d.links[key][+i] = ''; paintLinks(); }
+      else { d.img = ''; paintImg(); }
+      return;
+    }
+    if (e.target.closest('[data-lk-shuffle]')) {
+      /* 只打乱已上传的位置，空位留在最后 */
+      const on = d.links.order.filter(i => d.links.right[i]);
+      const off = d.links.order.filter(i => !d.links.right[i]);
+      for (let i = on.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = on[i]; on[i] = on[j]; on[j] = t; }
+      d.links.order = on.concat(off);
+      paintLinks();
+      App.toast('已打乱选项显示顺序');
+      return;
+    }
+  });
+
+  api.el.addEventListener('change', e => {
+    /* 「正确答案」勾选：单选题勾一个就把其他的取消，多选题可勾多个 */
+    const mcAns = e.target.closest('[data-mc-ans]');
+    if (mcAns) {
+      const i = +mcAns.dataset.mcAns;
+      if (d.type === '单选题') {
+        d.opts.forEach((o, k) => { o.ok = k === i && mcAns.checked; });
+        (api.el.querySelectorAll('[data-mc-ans]') || []).forEach(x => { x.checked = !!d.opts[+x.dataset.mcAns].ok; });
+      } else {
+        d.opts[i].ok = mcAns.checked;
+      }
+      return;
+    }
+    /* 配对题的位置图片：本地选图后压缩再存 */
+    const psIn = e.target.closest('[data-ps-in]');
+    if (psIn) {
+      const i = +psIn.dataset.psIn;
+      const f = psIn.files && psIn.files[0];
+      psIn.value = '';
+      if (!f) return;
+      if (!/^image\//.test(f.type)) return App.toast('可以上传 JPG、GIF、PNG 格式的文件');
+      readImgFile(f, url => { d.pairs.spots[i].img = url; paintPair(); });
+      return;
+    }
+    /* 连线题的图片格子与题目图像的上传位，都是本地选图后压缩再存 */
+    const inp = e.target.closest('[data-lk-in],[data-img-in]');
+    if (inp) {
+      const slot = inp.dataset.lkIn || '';
+      const f = inp.files && inp.files[0];
+      inp.value = '';
+      if (!f) return;
+      if (!/^image\//.test(f.type)) return App.toast('可以上传 JPG、GIF、PNG 格式的文件');
+      readImgFile(f, url => {
+        if (slot) {
+          const [key, i] = slot.split(':');
+          d.links[key][+i] = url;
+          paintLinks();
+        } else {
+          d.img = url;
+          paintImg();
+        }
+      });
+      return;
+    }
+    if (e.target.name !== 'type') return;
+    grab(); d.type = e.target.value;
+    /* 多选题的多个勾选切到单选题时只保留第一个 */
+    if (d.type === '单选题') {
+      let hit = false;
+      d.opts.forEach(o => { if (o.ok) { if (hit) o.ok = false; else hit = true; } });
+    }
+    api.update({ sections: build() }); after();
+  });
+
+  /* 选项文本实时同步进 d：删除 / 添加选项只重绘 #mcSec，不整段重建 */
+  api.el.addEventListener('input', e => {
+    const t = e.target.closest('[data-mc-t]');
+    if (t) d.opts[+t.dataset.mcT].t = t.value;
+    /* 配对题的选项同步 + 字数计数就地更新，不重绘（否则输入框会失焦） */
+    const pt = e.target.closest('[data-po-t]');
+    if (pt) {
+      d.pairs.opts[+pt.dataset.poT].t = pt.value;
+      const cnt = pt.parentElement.querySelector('.po-cnt');
+      if (cnt) cnt.textContent = pt.value.length + '/' + PAIR_LEN;
+    }
+  });
+
+  /* 显示顺序行的拖拽换位；配对题是把选项拖到位置格子上 */
+  let dragI = null, dragOpt = null;
+  api.el.addEventListener('dragstart', e => {
+    const btn = e.target.closest('[data-po]');
+    if (btn) {
+      dragOpt = +btn.dataset.po;
+      btn.classList.add('drag');
+      if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(dragOpt)); }
+      return;
+    }
+    const el = e.target.closest('[data-lk-ord]');
+    if (!el) return;
+    dragI = +el.dataset.lkOrd;
+    el.classList.add('drag');
+    if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(dragI)); }
+  });
+  api.el.addEventListener('dragend', e => {
+    const el = e.target.closest('[data-lk-ord]');
+    if (el) el.classList.remove('drag');
+    dragOpt = null;
+  });
+  api.el.addEventListener('dragover', e => {
+    if (dragOpt != null && e.target.closest('[data-ps-slot]')) { e.preventDefault(); return; }
+    if (e.target.closest('#linkSec')) e.preventDefault();
+  });
+  api.el.addEventListener('drop', e => {
+    const slot = e.target.closest('[data-ps-slot]');
+    if (slot && dragOpt != null) {
+      e.preventDefault();
+      d.pairs.spots[+slot.dataset.psSlot].opt = dragOpt;
+      dragOpt = null; pendOpt = null;
+      return paintPair();
+    }
+    const el = e.target.closest('[data-lk-ord]');
+    if (!el || dragI == null) return;
+    e.preventDefault();
+    const to = +el.dataset.lkOrd;
+    if (to !== dragI) {
+      const o = d.links.order, m = o.splice(dragI, 1)[0];
+      o.splice(to, 0, m);
+      paintLinks();
+    }
+    dragI = null;
+  });
+}
+
+const todayStamp = () => {
+  const t = new Date(), p = n => String(n).padStart(2, '0');
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`;
+};
+
+/* 新建与编辑共用同一份提交逻辑：v 是弹窗收集到的题面，
+   orig 为空＝新建（插到列表最前），有值＝就地改这道题（题号、出题人、使用统计不动）。
+   mode 见 commit：save＝只保存，audit＝保存并送审 */
+function submitQue(v, api, orig, mode) {
+  const stem = (v.stem || '').trim();
+  if (!stem) { App.toast('请填写题干'); return; }
+  const type = v.type || '判断题';
+  /* 连线题是图片配对：左右两侧各至少 2 张，且数量要一致 */
+  const links = v.links || lkBlank();
+  if (type === '连线题') {
+    const ln = lkCount(links.left), rn = lkCount(links.right);
+    if (ln < 2 || rn < 2) { App.toast('连线题请至少上传 2 组图片（左侧图片与配对图片各 2 张）'); return; }
+    if (ln !== rn) { App.toast('左侧图片与配对图片的数量要一致'); return; }
+  }
+  /* 配对题：位置（图片）与选项（文本）都在自定义段里 */
+  const pairs = v.pairs || pairBlank();
+  if (type === '配对题') {
+    if (pairs.spots.length < 2) { App.toast('配对题请至少添加 2 个位置'); return; }
+    if (pairs.opts.filter(o => String(o.t || '').trim()).length < 2) { App.toast('配对题请至少填写 2 个选项'); return; }
+  }
+  /* 题面字段：新建与编辑都写这一套 */
+  const patch = {
+    type, stem,
+    diff: v.diff || '中',
+    /* 单选题 / 多选题的选项走 v.opts（自定义选项段），其余题型无选项 */
+    opts: (v.opts || []).map(x => String(x).trim()).filter(Boolean),
+    ans: (v.ans || '').trim(),
+    /* 配对题的位置（图片 + 配到的选项下标）与选项文本 */
+    pairs: type === '配对题'
+      ? { opts: pairs.opts.map(o => String(o.t || '').trim()), spots: pairs.spots.map(sp => ({ img: sp.img, opt: sp.opt })) }
+      : null,
+    /* 连线题的图片与显示顺序：order[i] 是显示顺序行第 i 格用的配对图下标 */
+    links: type === '连线题' ? { left: links.left.slice(), right: links.right.slice(), order: links.order.slice() } : null,
+    /* 题目图像由教员上传；内置演示题的图是随机包型，用 seed 记录 */
+    img: QT_IMG[type] ? (v.img || '') : '',
+    exp: (v.exp || '').trim()
+  };
+  if (orig) {
+    LMS.patchQue(orig.id, Object.assign({}, patch, { cat: v.cat || orig.cat, upd: '今天' }));
+    /* 编辑时只有点「提交审核」才推进状态，单纯保存不动状态 */
+    if (mode === 'audit') LMS.reviewSubmit('试题', orig.id);
+    cur = orig;
+    api.close();
+    renderList();
+    openPrev(orig);
+    App.toast(mode === 'audit' ? '已提交审核：' + orig.id : '已保存修改');
+    return;
+  }
+  const id = 'Q-NEW-' + Math.floor(Math.random() * 900 + 100);
+  /* 保存＝停在「编制中」（status 写草稿），提交审核＝直接推进到审核中 */
+  const toAudit = mode === 'audit';
+  LMS.addQue(Object.assign({
+    id, cat: v.cat, tags: [], seed: 0,
+    author: DB.me.name, used: 0, rate: 0,
+    status: toAudit ? '审核中' : '草稿', upd: '今天',
+    created: todayStamp(), items: [], caseId: ''
+  }, patch));
+  if (toAudit) LMS.reviewSubmit('试题', id);
+  cur = LMS.ques()[0];
+  // 重置筛选，确保新题可见
+  resetQueQ();
+  renderList();
+  api.close();
+  openPrev(cur);
+  App.toast(toAudit ? '已提交：' + id + '，等待入库审核' : '已保存：' + id + '（编制中）');
+}
+
+/* ---------- 批量导入：模板下载并入弹窗（列表上不再单独放「导入模板」按钮） ---------- */
+const IMPORT_TPL = () => [
+  ['题干', '题型', '知识点分类', '难度', '标签', '选项A', '选项B', '选项C', '选项D', '正确答案', '解析']
+].concat(LMS.ques().slice(0, 5).map(q =>
+  [q.stem, q.type, q.cat, q.diff, q.tags.join('/'), '选项A', '选项B', '选项C', '选项D', 'A', 'AI 解析：注意颜色、轮廓与位置特征']));
+function openImport() {
+  const api = App.sheet({
+    title: '批量导入题目', tag: '导入向导', width: 640, center: true,
+    sections: [
+      { t: 'html', html: `<div class="sheet-sec"><h4>导入模板</h4>
+        <div class="small muted">请先下载模板，按字段填写后再导入。</div>
+        <button class="btn btn-sm btn-outline mt8" data-dl-tpl>下载导入模板</button></div>` },
+      { t: 'form', title: '导入设置', layout: 'grid', submit: false, fields: [
+        { k: 'type', label: '题目类型', type: 'select', options: QTYPES, value: QTYPES[0] },
+        { k: 'cat', label: '知识点分类', type: 'select', options: QUE_CATS, value: QUE_CATS[0] },
+        { k: 'auto', label: '自动处理', type: 'select', options: ['AI 自动打标 + 去重', '仅去重', '不做处理'], value: 'AI 自动打标 + 去重' }
+      ], onSubmit: (v, a) => { a.close(); App.toast(`已导入 240 道${v.type}，${v.auto}已完成，进入入库审核`); } },
+      { t: 'html', html: `<div class="sheet-sec"><h4>导入文件</h4>
+        <label class="file-drop">
+          <input type="file" data-file accept=".csv,.xlsx,.xls">
+          <span class="btn btn-sm btn-outline fd-btn">选择文件</span>
+          <span class="fd-txt" data-fname>未选择文件 · 支持 CSV / Excel，单次 5,000 道</span>
+        </label></div>` }
+    ],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '开始导入', cls: 'btn-primary', submit: true }
+    ]
+  });
+  api.el.addEventListener('click', e => {
+    if (e.target.closest('[data-dl-tpl]')) App.download('题库批量导入模板.csv', IMPORT_TPL());
+  });
+  /* 选择文件后在虚线区回显文件名与大小 */
+  api.el.querySelectorAll('[data-file]').forEach(inp => inp.addEventListener('change', () => {
+    const txt = inp.closest('.file-drop').querySelector('[data-fname]');
+    if (!txt) return;
+    const f = inp.files[0];
+    txt.textContent = f ? f.name + ' · ' + Math.round(f.size / 1024) + ' KB' : '未选择文件 · 支持 CSV / Excel，单次 5,000 道';
+    txt.classList.toggle('on', !!f);
+  }));
+}
+
+/* 题库查询：分类 / 状态选项按题库实时生成（新题入库后会出现新值），点「查询」才应用 */
+const qesc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function fillQueQSel() {
+  const type = document.getElementById('fType'), cat = document.getElementById('fCat'), st = document.getElementById('fStatus');
+  if (!type || !cat || !st) return;
+  const opt = (arr, keep) => '<option>全部</option>' +
+    arr.map(v => `<option${v === keep ? ' selected' : ''}>${qesc(v)}</option>`).join('');
+  /* 题型与知识点分类都跟「新建题目」同源：题型取 QTYPES，分类取三级联动那棵知识点树（LMS.knowledge()）
+     的第三级叶子。不按题库现有数据列举，否则新增能选的值这里筛不到、数据里的旧值又会多出来 */
+  const types = QTYPES;
+  const cats = knLeaves();
+  /* 数据变了以后（删题、新题入库），已应用的筛选值可能不再存在于选项里，回落到「全部」以免筛出空列表 */
+  const keep = (arr, v) => (arr.indexOf(v) >= 0 ? v : '全部');
+  queQ.type = keep(types, queQ.type);
+  queQ.cat = keep(cats, queQ.cat);
+  type.innerHTML = opt(types, queQ.type);
+  cat.innerHTML = opt(cats, queQ.cat);
+  /* 审核状态的下拉按派生口径给四种取值，而不是列举数据里的 status 原值 */
+  st.innerHTML = opt(['编制中', '审核中', '已发布', '审核不通过'], queQ.status);
+}
+function applyQueQ() {
+  queQ.type = document.getElementById('fType').value;
+  queQ.cat = document.getElementById('fCat').value;
+  queQ.diff = document.getElementById('fDiff').value;
+  queQ.status = document.getElementById('fStatus').value;
+  queQ.stem = document.getElementById('fStem').value.trim();
+}
+function resetQueQ() {
+  Object.assign(queQ, { stem: '', type: '全部', cat: '全部', diff: '全部', status: '全部' });
+  ['fType', 'fDiff'].forEach(id => { document.getElementById(id).value = '全部'; });
+  document.getElementById('fStem').value = '';
+  fillQueQSel();
+}
+document.getElementById('queSearch').addEventListener('click', () => {
+  applyQueQ(); renderList(); App.toast('已按条件查询');
+});
+document.getElementById('queReset').addEventListener('click', () => {
+  resetQueQ(); renderList(); App.toast('已重置查询条件');
+});
+
+/* 列表：点整行＝查看，点行内按钮＝各自动作。
+   事件委托在 #queBody 上绑一次，列表重绘不用重新绑（renderList 只换 innerHTML） */
+document.getElementById('queBody').addEventListener('click', e => {
+  const tr = e.target.closest('.que-row');
+  if (!tr) return;
+  const q = LMS.ques().find(x => x.id === tr.dataset.id);
+  if (!q) return;
+  /* 勾选框只服务批量审批，别顺手把预览弹出来 */
+  if (e.target.matches('input[data-pick]')) { syncBatch(); syncAll(); return; }
+  const btn = e.target.closest('[data-act]');
+  if (!btn) return openPrev(q);
+  const act = btn.dataset.act;
+  if (act === 'view') openPrev(q);
+  else if (act === 'preview') openPreview(q);
+  else if (act === 'edit') openQue(q);
+  else if (act === 'del') delQue(q);
+  else if (act === 'submit') submitAudit(q);
+});
+
+/* 表头全选：勾上＝选中当前列表里的全部题目（只影响批量审批，不跨页记忆） */
+document.getElementById('queAll').addEventListener('change', e => {
+  document.querySelectorAll('#queBody input[data-pick]').forEach(b => { b.checked = e.target.checked; });
+  syncBatch();
+});
+
+/* 列表页不再常驻预览区，题目预览由列表点行弹出的弹窗承载 */
+fillQueQSel(); renderList();
+</script>
+</body>
+</html>

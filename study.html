@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>学习中心 · 课程学习</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  .cat-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .cat-chips button { padding: 7px 13px; border-radius: 20px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.05); color: #cbd5e1; font-size: 13px; }
+  .cat-chips button.on { background: linear-gradient(135deg,#38bdf8,#2f7dff); color: #fff; border-color: transparent; }
+  .cat-chips button.ok { border-color: #22c55e; color: #86efac; }
+  .cat-chips button.bad { border-color: #ef4444; color: #fca5a5; }
+  .mode-card { display: flex; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; transition: .18s; }
+  .mode-card:hover { border-color: #9ccbfd; box-shadow: var(--shadow); }
+  .mode-card.on { border-color: var(--blue); background: var(--surface-hover); }
+  .mode-card .ic { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: rgba(47,125,255,.1); color: var(--blue-deep); flex: 0 0 36px; }
+  .slider-row { display: flex; align-items: center; gap: 10px; color: #9db3d1; font-size: 12px; }
+  input[type=range] { flex: 1; accent-color: #22d3ee; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <!-- ================= 课程学习（判图练习已合并到培训班页面的「判图练习」页签） ================= -->
+      <div>
+        <div class="stat-grid" style="grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:14px" id="learnStats"></div>
+
+        <div class="card mb16">
+          <div class="card-head">
+            <h3>我所在的培训班</h3>
+</div>
+          <div class="card-pad grid" style="grid-template-columns:repeat(2,1fr)" id="clsList"></div>
+          <div class="pager" id="clsPager"></div>
+</div>
+
+        <div class="row wrap" style="gap:8px;margin-bottom:14px">
+          <button class="btn btn-outline btn-sm" id="btnNotes">我的笔记</button>
+          <button class="btn btn-outline btn-sm" id="btnMyQa">我的提问 / 教员答疑</button>
+          <button class="btn btn-outline btn-sm" id="btnWrong">课程错题本</button>
+          <button class="btn btn-outline btn-sm" id="btnFinishRec">结课记录</button>
+</div>
+</div>
+
+    </main>
+</div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script src="assets/js/course-ui.js?v=20261014.476"></script>
+<script src="assets/js/learn.js?v=20261014.476"></script>
+<script>
+/* 学习中心是学员域页面：我所在的培训班、课程学习、笔记提问、课程错题本、结课记录
+   都是学员个人数据，教员 / 单位 / 平台不做「预览」，直连 URL 时回到各自工作台 */
+const ROLE_HOME = { teacher: 'teacher-home.html', org: 'org.html' };
+/* 超级管理员的菜单是全站并集且权限全开，点得到就该进得去，这里不把它踢回运营总览；
+   教员与单位管理员菜单里没有学员侧页面，仍按上表回到各自工作台 */
+if (App.getRole() !== 'student' && ROLE_HOME[App.getRole()]) location.replace(ROLE_HOME[App.getRole()]);
+
+App.mount({ active: 'study', title: '学习中心', });
+
+/* 判图练习已合并进培训班页面（class.html 的「判图练习」页签），学习中心只保留课程学习 */
+function gotoTrain() {
+  const mine = LMS.myClasses();
+  const gid = mine.length ? mine[0].gid : '';
+  location.href = 'class.html' + (gid ? '?gid=' + encodeURIComponent(gid) : '');
+}
+
+/* ================= 课程学习（LMS 完整闭环：大纲 → 小节学习 → 笔记 / 提问 → 结课评价） ================= */
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+/* 打开页面时，把本地学习进度回写到内置课程数据（供其它页面复用） */
+(function syncBuiltin() {
+  LMS.courses().forEach(c => {
+    if (c.src === 'sys') { const b = DB.courses.find(x => x.id === c.id); if (b) b.pr = c.pr; }
+  });
+})();
+
+function stateText(c) { return c.pr === 100 ? '已完成' : c.pr > 0 ? '进行中' : '未开始'; }
+function stCls(c) { return c.pr === 100 ? 'tag-green' : c.pr > 0 ? 'tag-blue' : 'tag-gray'; }
+
+/* ---------- 我的培训班（学员以班为单位） ---------- */
+const clsPage = { page: 1, size: 10 };
+
+function renderMyClasses() {
+  const cs = LMS.myClasses();
+  const tip = document.getElementById('clsHeadTip');
+  if (tip) tip.textContent = `我所在 ${cs.length} 个培训班（全校 ${LMS.classes().length} 个）`;
+  const box = document.getElementById('clsList');
+  if (!box) return;
+  const list = App.pageSlice(cs, clsPage);
+  box.innerHTML = list.length ? list.map(c => {
+    const st = LMS.myClsStat(c);
+    const mineCls = st.mine ? st.mine.pr : 0;
+    const nt = LMS.clsNotices(c.gid)[0];
+    return `<div class="cls-card">
+      <div class="row between center">
+        <div class="strong">${esc(c.name)}</div>
+</div>
+      <div class="small muted mt8">${esc(c.type)} · ${esc(c.start)} ~ ${esc(c.end || '待定')} · ${esc(c.mode)}</div>
+      <div class="small muted">教员：${esc(c.teacher)} · 地点：${esc(c.room)} · 本班 ${st.members} 人</div>
+      <div class="small muted mt8">课程 ${st.total} 门（已完成 ${st.done} 门）</div>
+      ${nt ? `<div class="small muted mt8">最新公告：${esc(nt.title)}</div>` : ''}
+      <div class="row between small muted mt8"><span>我的进度 ${mineCls}%</span><span>班级平均 ${st.avg}%</span></div>
+      <div class="bar mt8"><i style="width:${st.courseAvg}%"></i></div>
+      <div class="row wrap" style="gap:6px;margin-top:10px">
+        <button class="btn btn-sm btn-primary" data-cls-in="${c.gid}">进入班级 →</button>
+        <button class="btn btn-sm btn-outline" data-cls-cs="${c.gid}">课程详情</button>
+        <button class="btn btn-sm btn-outline" data-cls-go="${c.gid}">继续学习</button>
+</div>
+</div>`;
+  }).join('') : `<div class="small muted">${App.getRole() === 'student'
+    ? '你还没有被编入培训班，请联系所在部门 / 培训管理员分配培训班；也可 '
+    : '当前账号未编入任何培训班；也可 '}<button class="btn btn-sm btn-outline" id="btnSelfLearn" style="margin-left:6px">自主学习课程库</button></div>`;
+  box.querySelectorAll('[data-cls-in]').forEach(b => b.addEventListener('click', () => {
+    location.href = 'class.html?gid=' + encodeURIComponent(b.dataset.clsIn);
+  }));
+  const sl = box.querySelector('#btnSelfLearn');
+  if (sl) sl.addEventListener('click', openCourseLib);
+  box.querySelectorAll('[data-cls-cs]').forEach(b => b.addEventListener('click', () => openClsCourses(b.dataset.clsCs)));
+  /* 「继续学习」：有进度接上次学习内容，无进度从本班第一节开始 */
+  box.querySelectorAll('[data-cls-go]').forEach(b => b.addEventListener('click', () => CUI.continueLearn(b.dataset.clsGo)));
+  App.pageBar('clsPager', clsPage, cs.length, renderMyClasses);
+}
+
+/* 「课程详情」弹窗：本班课程按学习顺序的紧凑列表，点右侧「开始学习 / 继续学习」直达学习页 */
+function openClsCourses(gid) {
+  const c = LMS.findCls(gid);
+  if (!c) return;
+  const list = LMS.clsCourses(c);
+  const hrs = list.reduce((s, x) => s + (x.hour || 0), 0);
+  const api = App.sheet({
+    title: '课程详情 · ' + c.name,
+    tag: c.status, tagCls: c.status === '进行中' ? 'tag-blue' : c.status === '已结业' ? 'tag-green' : 'tag-amber',
+    width: 760,
+    sections: [{ t: 'html', html: CUI.filterHTML(true) }],
+    actions: [
+      { text: '进入班级首页', cls: 'btn-outline', on: () => { location.href = 'class.html?gid=' + encodeURIComponent(gid); } },
+      { text: '关闭', cls: 'btn-primary', on: a => a.close() }
+    ]
+  });
+  CUI.bind(api.el, only => only ? list : LMS.learnable(),
+    { cls: gid, style: 'list', title: on => on ? '本班课程（按班级学习顺序）' : '全部课程（自主学习）' });
+}
+
+
+/* ---------- 学习概览 ---------- */
+/* 本月学时：与工作台同一口径（DB.stats） */
+function curMonthHours() {
+  const s = (DB.stats || []).filter(x => x.l === '本月学时')[0];
+  return s ? s.v : '0';
+}
+function renderStats() {
+  const cs = LMS.learnable();
+  /* 用 progressOf 实时算，课程对象上的 pr 只在推进学习后才会被回填 */
+  const done = cs.filter(c => LMS.progressOf(c) >= 100).length;
+  const todoCs = cs.filter(c => LMS.progressOf(c) === 0).length;
+  const prs = LMS.myPractices();
+  const todo = prs.filter(p => !LMS.pracStat(p.gid)).length;
+  const pend = LMS.qas({ onlyMe: true }).filter(q => !q.a).length;
+  const clsCs = [];
+  LMS.myClasses().forEach(x => LMS.clsCourses(x).forEach(c => { if (!clsCs.some(y => y.gid === c.gid)) clsCs.push(c); }));
+  document.getElementById('learnStats').innerHTML = [
+    ['完成课程', done + ' 门', '本班下发 ' + clsCs.length + ' 门'],
+    ['待修课程', todoCs + ' 门', '尚未开始学习'],
+    ['本月学时', curMonthHours() + ' h', '年度目标 40 h'],
+    ['待开始练习', todo + ' 套', '本班共 ' + prs.length + ' 套'],
+    ['待教员答疑', pend + ' 条', '24 h 内答复']
+  ].map(x => `<div class="stat" style="box-shadow:none"><div class="lbl">${x[0]}</div><div class="val">${x[1]}</div></div>`).join('');
+}
+
+/* 未编入班级时的自主学习入口（与班级内课程同款卡片，CUI 通用组件） */
+function openCourseLib() {
+  const api = App.sheet({
+    title: '自主学习 · 课程库', tag: '自主学习', width: 900,
+    sections: [{ t: 'html', html: CUI.filterHTML(false, 3) }],
+    actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+  });
+  CUI.bind(api.el, () => LMS.learnable(), { cls: '', cols: 3, pager: true });
+}
+/* 课程学习页：培训班（课程在班级页 / 课程详情弹窗内展示） */
+function renderCourses() { renderStats(); renderMyClasses(); }
+
+
+/* ---------- 跳转到独立学习页（lesson.html） ---------- */
+/* 课程属于某个培训班时自动带上班级上下文，学习页可返回该班级 */
+function clsOf(gid) { return (LMS.courseCls(gid)[0] || {}).gid || ''; }
+function openCourse(gid, cls) {
+  const c = LMS.find(gid);
+  if (!c) return;
+  const q = cls || clsOf(gid);
+  location.href = 'lesson.html?gid=' + encodeURIComponent(c.gid) + (q ? '&cls=' + encodeURIComponent(q) : '');
+}
+/* full=false 不自动全屏；key 为空时按「第一个未完成小节」定位 */
+function openLessonAt(gid, cls, full, key) {
+  const c = LMS.find(gid);
+  if (!c) return;
+  const q = cls || clsOf(gid);
+  const ls = LMS.lessonsOf(c);
+  let i = key ? ls.findIndex(l => l.key === key) : -1;
+  if (i < 0) i = ls.findIndex(l => !LMS.isDone(gid, l.key));
+  if (i < 0) i = 0;
+  location.href = 'lesson.html?gid=' + encodeURIComponent(gid) + '&lesson=' + encodeURIComponent(ls[i].key)
+    + (q ? '&cls=' + encodeURIComponent(q) : '') + (full === false ? '' : '&fs=1');
+}
+
+
+
+
+/* ---------- 学习档案：笔记 / 提问 / 错题 / 结课 ---------- */
+function openNotes() {
+  const ns = LMS.notes();
+  App.sheet({
+    title: '我的学习笔记', tag: ns.length + ' 条', width: 560,
+    sections: [{ t: 'list', title: '笔记列表', items: ns.length ? ns.map((n, i) => ({
+      no: i + 1, title: n.txt, meta: (LMS.find(n.gid) || { t: n.gid }).t + ' · ' + (n.lesson || '') + ' · ' + n.t, state: 'done'
+    })) : [{ no: 1, title: '暂无笔记，可在小节学习中记录', state: 'todo' }] }],
+    actions: [
+      { text: '导出笔记', cls: 'btn-outline', on: () => App.download('学习笔记.csv',
+        [['课程', '小节', '内容', '时间']].concat(ns.map(n => [(LMS.find(n.gid) || { t: n.gid }).t, n.lesson || '', n.txt, n.t]))) },
+      { text: '关闭', cls: 'btn-primary', on: a => a.close() }
+    ]
+  });
+}
+function openMyQa() {
+  const qs = LMS.qas({ onlyMe: true });
+  App.sheet({
+    title: '我的提问 / 教员答疑', tag: qs.filter(q => !q.a).length + ' 条待答复', width: 560,
+    sections: [{ t: 'list', title: '提问记录', items: qs.length ? qs.map((q, i) => ({
+      no: i + 1, title: q.q, meta: (LMS.find(q.gid) || { t: q.gid }).t + ' · ' + q.t + (q.a ? ' · 已答复' : ' · 待答复'),
+      state: q.a ? 'done' : 'todo'
+    })) : [{ no: 1, title: '暂无提问', state: 'todo' }] },
+    { t: 'table', title: '答复明细', head: ['课程', '提问', '教员答复'], rows: qs.filter(q => q.a).map(q => [(LMS.find(q.gid) || { t: q.gid }).t, q.q, q.a]) }],
+    actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+  });
+}
+function openWrong() {
+  const ws = LMS.wrongList();
+  App.sheet({
+    title: '课程错题本', tag: ws.length + ' 题', width: 580,
+    sections: [
+      { t: 'table', title: '错题明细', head: ['课程 / 小节', '题目', '我的答案', '正确答案', '要点'],
+        rows: ws.map(w => [(LMS.find(w.gid) || { t: w.gid }).t + ' · ' + (w.lesson || ''), w.q, w.mine, w.right, w.tip]) }],
+    actions: [
+      { text: '导出错题', cls: 'btn-outline', on: () => App.download('课程错题本.csv',
+        [['课程', '小节', '题目', '我的答案', '正确答案', '要点']].concat(ws.map(w => [(LMS.find(w.gid) || { t: w.gid }).t, w.lesson || '', w.q, w.mine, w.right, w.tip]))) },
+      /* 完整错题（含图像）在侧边栏「错题集 · 练习错题集」里重练 */
+      { text: '打开练习错题集', cls: 'btn-outline', on: a => { a.close(); App.go('wrong.html', { tab: 'prac' }); } },
+      { text: '去判图练习 →', cls: 'btn-primary', on: a => { a.close(); gotoTrain(); } }
+    ]
+  });
+}
+function openFinish() {
+  const fs = LMS.finishList();
+  App.sheet({
+    title: '结课记录', tag: fs.length + ' 门', width: 560,
+    sections: [
+      { t: 'table', title: '已结课程', head: ['课程', '学时', '结课日期'], rows: fs.map(f => [f.t, f.hour + ' 学时', f.date]) },
+      { t: 'html', html: `<div class="small muted">累计学习学时：<b>${LMS.hours().toFixed(1)} h</b>。</div>` }],
+    actions: [
+      { text: '导出结课记录', cls: 'btn-outline', on: () => App.download('结课记录.csv', [['课程', '学时', '结课日期']].concat(fs.map(f => [f.t, f.hour, f.date]))) },
+      { text: '关闭', cls: 'btn-primary', on: a => a.close() }
+    ]
+  });
+}
+
+document.getElementById('btnNotes').addEventListener('click', openNotes);
+document.getElementById('btnMyQa').addEventListener('click', openMyQa);
+document.getElementById('btnWrong').addEventListener('click', openWrong);
+document.getElementById('btnFinishRec').addEventListener('click', openFinish);
+
+renderCourses(); renderMyClasses();
+
+/* 从学习页带班级上下文返回时：定位到课程学习页并高亮该班级卡片 */
+const QCLS = new URLSearchParams(location.search).get('cls') || '';
+if (QCLS) {
+  setTimeout(() => {
+    const box = document.getElementById('clsList');
+    if (!box) return;
+    const btn = Array.prototype.slice.call(box.querySelectorAll('[data-cls-in]')).find(x => x.dataset.clsIn === QCLS);
+    const card = btn ? btn.closest('.cls-card') : null;
+    (card || box).scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (!card) return;
+    card.style.outline = '2px solid var(--blue)';
+    card.style.outlineOffset = '2px';
+    setTimeout(() => { card.style.outline = ''; card.style.outlineOffset = ''; }, 2200);
+  }, 350);
+}
+</script>
+</body>
+</html>

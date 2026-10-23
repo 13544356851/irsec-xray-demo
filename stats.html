@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>统计报表 · 培训结果汇总</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  .st-scope { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+  .st-scope .f { display: flex; flex-direction: column; gap: 4px; }
+  .st-scope .f > label { font-size: 12px; color: var(--ink-500); }
+  .st-scope select { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--card); color: var(--ink-900); font-size: 13px; min-width: 170px; }
+  .st-unit { font-size: 12px; font-weight: 400; color: var(--ink-300); margin-left: 2px; }
+  .st-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 14px;
+    background: var(--bg); border: 1px solid var(--line); font-size: 12px; color: var(--ink-700); }
+  .st-pill b { color: var(--ink-900); font-size: 13px; }
+  .st-note { padding: 26px 16px; text-align: center; font-size: 13px; color: var(--ink-300); }
+  .st-scroll { overflow-x: auto; }
+  /* auto-fit（不是 auto-fill）：卡片少于轨道数时不留空轨道，剩下的卡片平分整行 */
+  .st-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(186px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .st-cell { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--card); }
+  .st-cell .k { font-size: 12px; color: var(--ink-500); }
+  .st-cell .v { font-size: 21px; font-weight: 600; color: var(--ink-900); line-height: 1.3; }
+  .st-cell .s { font-size: 11.5px; color: var(--ink-300); margin-top: 2px; }
+  /* 表格里那一列进度：轨道用半透明浅灰、填充用渐变蓝，深色底上才看得清 */
+  .st-bar { height: 8px; border-radius: 5px; background: rgba(125,145,175,.28); overflow: hidden; }
+  .st-bar i { display: block; height: 100%; border-radius: 5px;
+    background: linear-gradient(90deg, #2f7dff, #60a5fa); }
+  .st-hint { padding: 10px 12px; border-radius: 8px; background: var(--bg);
+    border: 1px dashed var(--line); font-size: 12.5px; color: var(--ink-500); line-height: 1.7; }
+  .st-sub { font-size: 12.5px; color: var(--ink-500); margin-bottom: 10px; }
+  .st-mid { font-size: 13px; color: var(--ink-700); margin: 14px 0 8px; }
+  /* 表头一律单行，列挤不下就让表格横向滚动，不再折成两三行 */
+  .tb th { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title"></div>
+
+      <!-- 视角 + 范围 + 年份：全页共用一套筛选，统计、明细、导出都跟着它走 -->
+      <div id="noPermBox"></div>
+
+      <!-- 统计、人员明细、报表都在这一张卡里，用页签切换：
+           原来纵向堆叠最多 9 张卡（科队视角 7 张统计 + 明细 + 报表），要滚很久 -->
+      <div id="allBox">
+        <div class="card mt16">
+          <!-- 页签与筛选同一水平线：页签占左侧（放不下换行），筛选固定在最右。
+               分隔线画在这一行上，不再由 .tabs 自己画 -->
+          <div class="row" style="align-items:flex-start;gap:12px;border-bottom:1px solid var(--line)">
+            <div class="tabs" id="tabBar" style="flex:1;flex-wrap:wrap;margin-bottom:0;border-bottom:0"></div>
+            <div class="st-scope" id="scopeFilter" style="flex-shrink:0;padding-top:2px"></div>
+          </div>
+          <div id="tabBody">
+            <div id="boxes"></div>
+
+            <!-- 人员台账并入：明细与上面的统计同一口径、同一范围，不再单开一个模块 -->
+            <section class="tb-panel" data-title="人员明细">
+              <div class="card-pad" style="padding-bottom:8px">
+                <div class="row" style="justify-content:flex-start;gap:8px">
+                  <input class="inp" style="width:190px" id="memSearch" placeholder="搜索姓名 / 部门">
+                </div>
+              </div>
+              <div class="st-scroll">
+                <table class="tb" style="min-width:920px">
+                  <thead><tr>
+                    <th>姓名</th><th>部门 / 班组</th><th>职鉴等级</th><th>年内学时</th>
+                    <th>学习进度</th><th>证书</th><th>放权</th>
+                  </tr></thead>
+                  <tbody id="memBody"></tbody>
+                </table>
+                <div class="pager" id="memPager"></div>
+              </div>
+            </section>
+
+            <section class="tb-panel" data-title="报告生成">
+              <div class="card-pad" style="padding-bottom:8px">
+                <div class="row" style="justify-content:flex-end;gap:8px">
+                  <button class="btn btn-sm btn-outline" id="btnGenReport">生成月度报告</button>
+                </div>
+              </div>
+              <table class="tb"><thead><tr><th>名称</th><th>生成方式</th><th>格式</th><th>日期</th><th>状态</th><th>操作</th></tr></thead><tbody id="reportsTbody"></tbody></table>
+              <div class="pager" id="repPager"></div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'stats', title: '统计报表' });
+
+const canSee = App.can('train.manage');
+/* 人员明细里的写操作沿用原人员台账口径 */
+const CAN_MANAGE = App.can('org.manage');
+const esc = App.esc || (s => String(s == null ? '' : s)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '>').replace(/"/g, '&quot;'));
+const S = { lv: 'unit', org: '', year: String(new Date().getFullYear()) };
+const N = n => n == null ? '—' : n;
+const rate = (a, b) => (b ? Math.round(a / b * 1000) / 10 : 0);
+
+/* ============ 渲染小组件 ============ */
+function tbl(head, body, empty, minW) {
+  return body
+    ? `<div class="st-scroll"><table class="tb"${minW ? ` style="min-width:${minW}px"` : ''}><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`
+    : `<div class="st-note">${empty || '暂无数据'}</div>`;
+}
+/* 每个统计块不再自带卡片与卡头，标题交给页签条，这里只出内容 */
+function card(title, sub, body) {
+  return `<section class="tb-panel" data-title="${esc(title)}">`
+    + `<div class="card-pad">${sub ? `<div class="st-sub">${sub}</div>` : ''}${body}</div></section>`;
+}
+const cell = (k, v, s) => `<div class="st-cell"><div class="k">${k}</div><div class="v">${v}</div>${s ? `<div class="s">${s}</div>` : ''}</div>`;
+const tagOf = t => t === '放权' || t === '已放权' || t === '已完成' ? 'tag-green'
+  : t === '停岗' || t === '未开始' ? 'tag-gray'
+  : t === '进行中' ? 'tag-blue' : 'tag-amber';
+
+/* ============ 各区块 ============ */
+/* 1. 各职鉴等级人数及占比：原「培训人员构成」整块已并入「培训学员统计」，
+      这里出扇形图（App.chart.pie），不再出表格 */
+/* 扇区配色，等级从高到深 */
+const LV_COLORS = ['#1552c9', '#2f7dff', '#60a5fa', '#93c5fd', '#c7dbfe', '#e3edfd'];
+function levelChart(st) {
+  const d = st.byLevel.filter(x => x.n);
+  const rows = d.map(x => {
+    const p = rate(x.n, st.staff.length);
+    return `<tr><td class="strong">${x.t}</td><td style="text-align:right">${x.n}</td>
+      <td style="text-align:right">${p}%</td></tr>`;
+  }).join('');
+  /* 图例就是占比，色块与扇区一一对应 */
+  const legend = d.map((x, i) => `<span class="st-pill"><i style="width:9px;height:9px;border-radius:2px;background:${LV_COLORS[i % LV_COLORS.length]}"></i> `
+    + `${x.t} ${x.n} 人 · ${rate(x.n, st.staff.length)}%</span>`).join('');
+  return '<div class="st-mid">各职鉴等级人数及占比</div>'
+    + '<div class="row" style="align-items:center;gap:20px;flex-wrap:wrap">'
+    + '<canvas id="lvChart" style="width:200px;height:200px;flex-shrink:0"></canvas>'
+    + `<div class="row" style="gap:6px;flex-wrap:wrap;flex-direction:column;align-items:flex-start">${legend}</div></div>`
+    /* 表格不再显示，但导出 CSV 要这份数据，留一份隐藏的 */
+    + '<div class="hide">' + tbl(['职鉴等级', '人数', '占比'], rows, '本级暂无人员') + '</div>';
+}
+/* 人员变动：缺训 / 补训 / 新入职，同一口径的人头数，适合比高低 */
+function chgData(st) {
+  return [['缺训', st.noTrain], ['补训', st.resit], ['新入职', st.hired]]
+    .map(x => ({ l: x[0], v: +x[1] || 0 }));
+}
+function chgBars(st) {
+  return '<div class="st-mid">人员变动（人）</div>'
+    + '<canvas id="chgChart" style="width:100%;height:190px"></canvas>';
+}
+/* 画布要在面板显示出来之后才有宽度，所以画图放在 showTab 里，切回来时补画 */
+function drawCharts() {
+  if (!curStat) return;
+  const pie = document.getElementById('lvChart');
+  if (pie && pie.getBoundingClientRect().width) {
+    App.chart.pie(pie, curStat.byLevel.filter(x => x.n)
+      .map((x, i) => ({ l: x.t, v: x.n, c: LV_COLORS[i % LV_COLORS.length] })));
+  }
+  const bars = document.getElementById('chgChart');
+  if (bars && bars.getBoundingClientRect().width) {
+    App.chart.bars(bars, chgData(curStat), { c1: '#60a5fa', c2: '#1552c9', barMax: 72 });
+  }
+}
+
+/* 3. 培训班统计：开班 / 结课 / 课时完成度 + 培训班明细 */
+function boxPlan(st) {
+  const top = `<div class="st-grid">
+    ${cell('计划开班', st.clsTotal, '当年录入的培训班数量')}
+    ${cell('完成开班', st.clsDone, '已结课的培训班数量')}
+    ${cell('计划完成度', st.clsRate + '%', '完成开班 ÷ 计划开班')}
+    ${cell('计划课时', st.planHour + ' h', '课程推荐时长之和')}
+    ${cell('实际课时', st.doneHour + ' h', '按班级进度折算')}
+    ${cell('课时完成度', st.hourRate + '%', '保留一位小数')}
+  </div>`;
+  const rows = st.clsRows.map(c => `<tr><td class="strong">${esc(c.name)}</td><td>${esc(c.teacher)}</td>
+    <td style="white-space:nowrap">${esc((c.start || '').slice(0, 10))} ~ ${esc((c.end || '').slice(0, 10) || '—')}</td>
+    <td style="text-align:center">${c.planH}</td><td class="small">${esc(c.scope || '—')}</td>
+    <td><span class="tag ${c.status === '已结业' ? 'tag-green' : c.status === '进行中' ? 'tag-blue' : 'tag-amber'}">${c.status}</span></td>
+    <td style="text-align:right">${c.cnt}</td>
+    <td style="width:120px"><div class="st-bar"><i style="width:${c.prog}%"></i></div>
+      <div class="small muted" style="margin-top:3px">${c.prog}%</div></td>
+    <td style="text-align:right">${c.passed}</td></tr>`).join('');
+  return card('培训班统计', '',
+    /* 9 列挤在一起时表头会折行，所以给表格一个最小宽度，让它横向滚动 */
+    top + tbl(['培训班', '教员', '起止时间', '计划课时', '适用范围', '进展', '人数', '进度', '考核合格'],
+      rows, '本级当年暂无培训班（培训班按学员名单归集到本级）', 940));
+}
+
+/* 4. 培训学员统计 */
+function studentBody(st, extra, skipLvPills) {
+  /* 卡片只留单值指标（总数 / 覆盖率 / 晋级）；缺训、补训、降岗是一组并列的人数，
+     摆一排卡片看不出谁多谁少，交给柱状图（chgBars） */
+  const cells = `<div class="st-grid">
+    ${cell('培训人员总数', st.trained, '参加安检培训的学员数')}
+    ${cell('培训覆盖率', st.trainedPct + '%', '参训人数 ÷ 在册人数')}
+    ${cell('晋级总人数', st.promoteTotal, st.promote.map(p => p.t + ' ' + p.n).join(' · '))}
+    ${extra ? cell('晋级未通过', st.promoteFail, '参加了晋级培训但证书等级未变') : ''}
+  </div>`;
+  /* 各职鉴等级的那排 pill 与等级图表是同一份数，融合时跳过，免得上下各写一遍 */
+  const lv = skipLvPills ? '' : `<div class="st-pill" style="border:0;background:transparent;padding-left:0;gap:8px;flex-wrap:wrap">${
+    st.byLevel.filter(x => x.n).map(x => `<span class="st-pill">${x.t} <b>${x.n}</b> 人</span>`).join('')}</div>`;
+  return cells + lv;
+}
+function boxStudent(st, extra) {
+  return card('培训学员统计', '', studentBody(st, extra, false) + chgBars(st));
+}
+/* 全单位视角：等级表并入本块，页签不再单列「培训人员构成」 */
+function boxTrainee(st, extra) {
+  /* 卡片放最上，扇形图与人员变动柱状图并排在下 */
+  return card('培训学员统计', '', studentBody(st, extra, true)
+    + '<div class="row" style="align-items:flex-start;gap:24px;flex-wrap:wrap">'
+    + '<div style="flex-shrink:0">' + levelChart(st) + '</div>'
+    + '<div style="flex:1;min-width:300px">' + chgBars(st) + '</div></div>');
+}
+
+/* 6. 复审复训：概况 + 各级证书复审记录 */
+function boxReview(st) {
+  const cells = `<div class="st-grid">${st.review.filter(r => r.n)
+    .map(r => cell(r.t, r.n + ' 人', '当年已复训 ' + r.retrained)).join('')}</div>`;
+  const rows = st.reviewRows.map(r => `<tr><td class="strong">${esc(r.staff)}</td><td>${r.lv}</td>
+    <td class="small">${r.no}</td><td>${r.issue}</td><td>${r.review}</td>
+    <td><span class="tag ${r.st.c}">${r.st.t}</span></td>
+    <td>${r.retrained ? '<span class="tag tag-green">已复训</span>' : '<span class="tag tag-amber">当年未训</span>'}</td>
+    <td style="text-align:right">${N(r.op)}</td></tr>`).join('');
+  return card('复审复训情况',
+    '概况按等级与危险品统计；明细取当前最高级别证书，职鉴复审时间＝发证日期 + 3 年，危险品＝发证日期 + 2 年',
+    cells + tbl(['姓名', '等级', '证书编号', '发证日期', '复审时间', '证书状态', '当年复训', '实操合计'],
+      rows, '本级暂无职鉴证书'));
+}
+
+/* 7. 开岗放权情况 */
+function boxPower(st) {
+  const cells = `<div class="st-grid">
+    ${cell('已放权', st.powerCount.done, '相应岗位已开岗放单的人数')}
+    ${cell('待放权', st.powerCount.wait, '具有岗位资格但尚未放单')}
+    ${cell('停岗', st.powerCount.stop, '正在进行中的停岗')}
+  </div>`;
+  const rows = st.powerRows.map(p => `<tr><td class="strong">${esc(p.staff)}</td><td>${p.lv}</td>
+    <td class="small">${p.posts.length ? p.posts.map(x => esc(x.post) + '（' + x.time + '）').join('、') : '<span class="muted">—</span>'}</td>
+    <td class="small">${p.missing.length ? '<span class="muted">' + esc(p.missing.join('、')) + '</span>' : '<span class="tag tag-green">已放齐</span>'}</td>
+    <td style="text-align:right">${p.stopN}</td>
+    <td><span class="tag ${tagOf(p.t)}">${p.t}</span></td></tr>`).join('');
+  return card('开岗放权情况',
+    '待放权＝持有岗位资格但从未放单；放了部分岗位的仍计为已放权，未放齐的岗位单列提示',
+    cells + tbl(['姓名', '等级', '已放权岗位（最早获得时间）', '尚未放齐的岗位', '停岗次数', '状态'], rows, '本级暂无人员'));
+}
+
+/* 9. 危险品培训记录 */
+function boxDg(st) {
+  const rows = [];
+  st.staff.forEach(s => LMS.certsOf(s.id).filter(c => c.kind === '危险品证书').forEach(c => {
+    const stt = LMS.certStateOf(c);
+    rows.push(`<tr><td class="strong">${esc(s.name)}</td><td>${c.level}</td><td class="small">${c.no}</td>
+      <td>${esc(c.project || '—')}</td><td>${esc(c.place || '—')}</td><td>${esc(c.book || '—')}</td>
+      <td>${esc(c.teacher || '—')}</td><td>${c.issue}</td><td>${c.review}</td>
+      <td><span class="tag ${stt.c}">${stt.t}</span></td></tr>`);
+  }));
+  return card('危险品培训记录', '危险品证书有效期 2 年；考核结论按 80 分及格',
+    tbl(['姓名', '类别', '证书编号', '培训项目', '培训地点', '培训教材', '培训教师', '发证日期', '复审时间', '证书状态'],
+      rows.join(''), '本级暂无危险品证书'));
+}
+
+/* 10. 晋级复训记录（五 / 四 / 三 / 二） */
+function boxPromote(st) {
+  const rows = st.reviewRows.map(r => `<tr><td class="strong">${esc(r.staff)}</td><td>${r.lv}</td>
+    <td class="small">${r.no}</td><td>${r.issue}</td><td>${r.review}</td>
+    <td>${r.retrained ? '<span class="tag tag-green">已复训</span>' : '<span class="tag tag-amber">当年未复训</span>'}</td>
+    <td style="text-align:right">${N(r.op)}</td></tr>`).join('');
+  return card('晋级复训记录（五 / 四 / 三 / 二）',
+    '按当前最高级别证书归集，含当年复训参训情况与实操合计',
+    tbl(['姓名', '等级', '证书编号', '发证日期', '复审时间', '当年复训', '实操合计'], rows, '本级暂无记录'));
+}
+
+/* 11. 唤醒培训记录——依赖勤务平台，未接入时按文档「不显示」 */
+function boxWake() {
+  return card('唤醒培训记录', '休假时长、返岗培训日期等由勤务平台提供',
+    '<div class="st-hint">未接入勤务平台，该表暂不显示。<br>接入后按「姓名 / 休假时长 / 返岗培训日期 / 培训班 / '
+    + '培训课程 / 培训内容 / 考核成绩（理论·图像·验证手检开包）/ 实操合计 / 考核结论 / 负责人 / 备注」呈现。</div>');
+}
+
+/* 11. 人员明细：原「人员台账」模块并入，行取自当前视角 / 年份的人员集合，
+   所以明细条数与上面各卡片的「在册」「参训」是同一口径，不再两套数据各说各话 */
+let memKey = '';
+const memPage = { page: 1, size: 10 }, repPage = { page: 1, size: 10 };
+
+function renderMembers(st) {
+  const prog = {};
+  st.progress.forEach(p => { prog[p.staff] = p; });
+  const q = memKey.trim();
+  const rows = st.staff.filter(s => !q
+    || String(s.name).indexOf(q) >= 0 || String(s.dept || '').indexOf(q) >= 0);
+
+  document.getElementById('memBody').innerHTML = App.pageSlice(rows, memPage).length ? App.pageSlice(rows, memPage).map(s => {
+    const p = prog[s.name] || {};
+    const cert = LMS.certValid(s.id);
+    const rel = LMS.relStatus(LMS.relOf(s.id));
+    return `<tr><td class="strong">${esc(s.name)}</td>
+      <td class="small">${esc(s.dept || '—')} / ${esc(s.group || '—')}</td>
+      <td class="small">${esc(LMS.topLevel(s.id) || '—')}</td>
+      <td style="text-align:right">${p.hours == null ? '—' : p.hours}</td>
+      <td><span class="tag ${tagOf(p.t)}">${esc(p.t || '—')}</span></td>
+      <td>${cert.ok ? '<span class="tag tag-green">有效</span>'
+        : '<span class="tag tag-red">' + esc(cert.msg || '异常') + '</span>'}</td>
+      <td><span class="tag ${tagOf(rel.t)}">${esc(rel.t)}</span></td></tr>`;
+  }).join('')
+    : '<tr><td colspan="7"><div class="small muted" style="padding:24px 0;text-align:center">没有匹配的人员</div></td></tr>';
+  App.pageBar('memPager', memPage, rows.length, () => renderMembers(st));
+}
+
+/* ============ 视角 → 区块 ============ */
+/* 业务部门视角与培训部门完全重复，已去掉（原 biz 一行只少一张单元测试表） */
+/* 顺序：学员统计 → 培训班统计 → 其余；全单位视角用 boxTrainee（已并入等级表） */
+const VIEWS = {
+  unit: [s => boxTrainee(s, false), boxPlan],
+  section: [s => boxStudent(s, true), boxPlan, boxReview, boxPromote, boxDg, boxWake, boxPower]
+};
+
+/* ============ 渲染 ============ */
+/* 原来「四个视角 pills + 一个层级下拉」是两层选择：先选视角，再在视角里选具体科队 / 班组。
+   现在并成一个「统计范围」下拉，全单位、培训部门、各科队、各班组平铺在一处，一次选到位 */
+function scopeOptions() {
+  const scoped = S.lv === 'section';
+  const cur = S.lv + '|' + (scoped ? S.org : '');
+  const one = (lv, org, text) =>
+    `<option value="${lv}|${esc(org)}"${cur === lv + '|' + org ? ' selected' : ''}>${esc(text)}</option>`;
+
+  let html = '<optgroup label="全单位">' + one('unit', '', '全单位') + '</optgroup>';
+
+  /* 组织只有两层：单位 → 部门；原来的「培训部门 / 科室」与「业务班组」两组选项去掉 */
+  const secs = LMS.orgValues('section');
+  if (secs.length) {
+    html += '<optgroup label="部门">'
+      + secs.map(x => one('section', x, x)).join('') + '</optgroup>';
+  }
+  return html;
+}
+
+function renderScope() {
+  /* 范围 / 年份 / 导出都放在页签行右端，页面上不再单独占一张筛选卡 */
+  /* 下拉本身就能看出是范围还是年份（全单位 / 2026），两个 label 去掉 */
+  document.getElementById('scopeFilter').innerHTML =
+    `<select id="selScope" style="min-width:200px;height:34px" title="统计范围">${scopeOptions()}</select>`
+    + `<select id="selYear" style="min-width:96px;height:34px" title="统计年份">${LMS.statYears()
+        .map(y => `<option${String(y) === S.year ? ' selected' : ''}>${y}</option>`).join('')}</select>`
+;
+
+  document.getElementById('selScope').addEventListener('change', e => {
+    const parts = e.target.value.split('|');
+    const lv = parts[0];
+    const org = parts.slice(1).join('|');
+    S.lv = lv;
+    /* 单位没有具体节点，org 取层级简称；部门用节点名 */
+    S.org = lv === 'section'
+      ? org : (LMS.ORG_LEVELS.filter(x => x.k === lv)[0] || {}).short || '';
+    renderAll();
+  });
+  document.getElementById('selYear').addEventListener('change', e => { S.year = e.target.value; renderBoxes(); });
+}
+/* ============ 页签 ============ */
+/* 统计块数量随视角变（全单位 2 个、部门 6 个），所以每次渲染重建页签；
+   原来停的页签还在就继续停在上面，不在了回到第一个 */
+let curTab = '';
+let curStat = null;
+function buildTabs() {
+  const panels = Array.prototype.slice.call(document.querySelectorAll('#tabBody .tb-panel'));
+  const names = [];
+  panels.forEach(p => { if (names.indexOf(p.dataset.title) < 0) names.push(p.dataset.title); });
+  if (names.indexOf(curTab) < 0) curTab = names[0] || '';
+  document.getElementById('tabBar').innerHTML = names
+    .map(n => `<button data-t="${esc(n)}"${n === curTab ? ' class="active"' : ''}>${esc(n)}</button>`).join('');
+  document.querySelectorAll('#tabBar button').forEach(b => {
+    b.addEventListener('click', () => { curTab = b.dataset.t; showTab(); });
+  });
+  showTab();
+}
+function showTab() {
+  document.querySelectorAll('#tabBody .tb-panel').forEach(p => {
+    p.classList.toggle('hide', p.dataset.title !== curTab);
+  });
+  document.querySelectorAll('#tabBar button').forEach(b => {
+    b.classList.toggle('active', b.dataset.t === curTab);
+  });
+  drawCharts();
+}
+
+function renderBoxes() {
+  const st = LMS.statOf(S.lv, S.org, S.year);
+  curStat = st;
+  document.getElementById('boxes').innerHTML = (VIEWS[S.lv] || []).map(f => f(st)).join('');
+  renderMembers(st);
+  buildTabs();
+}
+function renderAll() { renderScope(); renderBoxes(); }
+
+/* 导出：把当前视角的所有明细表拼成一张 CSV */
+/* 当前口径的统计汇总行：页面导出与报表下载共用一份，两处数字永远一致 */
+function sumRows(st) {
+  return [[`统计报表 · ${st.level.n} · ${st.org} · ${S.year} 年`], []]
+    .concat([['在册人数', st.staff.length, '培训人数', st.trained, '培训覆盖率', st.trainedPct + '%']])
+    .concat([['进程：计划开班', st.clsTotal, '完成开班', st.clsDone, '计划完成度', st.clsRate + '%']])
+    .concat([['晋级总人数', st.promoteTotal, '降岗', st.demote, '新招', st.hired, '缺训', st.noTrain, '补训', st.resit]])
+    .concat([[]]);
+}
+/* 当前口径的人员明细行：取 st.staff（LMS.staffAll 派生），不再用写死的假名单 */
+function memRows(st) {
+  const rows = [['【人员明细】'], ['姓名', '部门 / 班组', '职鉴等级', '年内学时', '学习进度', '证书', '放权']];
+  const prog = {};
+  st.progress.forEach(p => { prog[p.staff] = p; });
+  st.staff.forEach(s => {
+    const p = prog[s.name] || {};
+    const cert = LMS.certValid(s.id);
+    rows.push([s.name, (s.dept || '') + ' / ' + (s.group || ''), LMS.topLevel(s.id),
+      p.hours == null ? '—' : p.hours, p.t || '—', cert.ok ? '有效' : (cert.msg || '异常'),
+      LMS.relStatus(LMS.relOf(s.id)).t]);
+  });
+  return rows;
+}
+
+document.getElementById('memSearch').addEventListener('input', e => {
+  memKey = e.target.value;
+  renderBoxes();
+});
+if (!canSee) {
+  document.getElementById('allBox').style.display = 'none';
+  document.getElementById('noPermBox').innerHTML =
+    '<div class="card card-pad"><div class="st-hint">培训统计仅培训职能部门与各级管理角色可见，'
+    + '学员请从「我的培训档案」查看个人数据。</div></div>';
+} else {
+  renderAll();
+}
+
+/* ============ 报表 · 报告（原独立页面合并进来） ============ */
+/* 没有管理权限就藏起「生成月度报告」，列表里的下载仍可看 */
+if (!CAN_MANAGE) {
+  const g = document.getElementById('btnGenReport');
+  if (g) g.classList.add('hide');
+}
+
+/* 报表台账：生成的记录存 localStorage，刷新不丢；首次进入用 DB.org.reports 里的历史记录打底 */
+const REP_KEY = 'demo_org_reports';
+function loadReports() {
+  try {
+    const v = JSON.parse(localStorage.getItem(REP_KEY));
+    return Array.isArray(v) && v.length ? v : DB.org.reports.slice();
+  } catch (e) { return DB.org.reports.slice(); }
+}
+const REPORTS = loadReports();
+const saveReports = () => localStorage.setItem(REP_KEY, JSON.stringify(REPORTS));
+
+/* 下载一份报表：元信息 + 当前筛选口径的统计汇总 + 真实人员明细。
+   原来吐的是元信息 + DB.org.members_ 那 82 条写死的假名单，与报表名、与页面统计都对不上 */
+function dlReport(r) {
+  const st = LMS.statOf(S.lv, S.org, S.year);
+  const rows = [[`报表名称：${r.n}`], ['生成方式', r.t, '格式', r.f, '生成日期', r.d, '状态', r.s], []]
+    .concat(sumRows(st)).concat(memRows(st));
+  App.download(`${r.n}.csv`, rows);
+}
+
+function renderReports() {
+  const base = (repPage.page - 1) * repPage.size;
+  document.getElementById('reportsTbody').innerHTML = App.pageSlice(REPORTS, repPage).map((r, j) => `
+  <tr><td class="strong">${esc(r.n)}</td><td>${esc(r.t)}</td><td>${esc(r.f)}</td><td>${esc(r.d)}</td><td><span class="tag ${r.s === '已生成' ? 'tag-green' : 'tag-gray'}">${esc(r.s)}</span></td>
+  <td><button class="btn btn-sm btn-outline" data-dl-report="${base + j}">下载</button></td></tr>`).join('');
+  App.pageBar('repPager', repPage, REPORTS.length, renderReports);
+  document.querySelectorAll('[data-dl-report]').forEach(b => b.addEventListener('click', () => {
+    dlReport(REPORTS[+b.dataset.dlReport]);
+  }));
+}
+renderReports();
+
+/* 生成月度报告：登记进列表，同时按当前筛选口径真实产出一份 CSV */
+document.getElementById('btnGenReport').addEventListener('click', () => {
+  const d = new Date();
+  const name = `${d.getFullYear()} 年 ${d.getMonth() + 1} 月培训台账（含明细）`;
+  if (REPORTS.some(r => r.n === name)) { App.toast(`《${name}》本月已生成，可在下方列表下载`); return; }
+  const r = { n: name, t: '自动生成', f: 'CSV', d: d.toLocaleDateString('zh-CN'), s: '已生成' };
+  REPORTS.unshift(r);
+  saveReports();
+  renderReports();
+  dlReport(r);
+  App.toast(`已生成《${name}》并开始下载`);
+});
+
+</script>
+</body>
+</html>

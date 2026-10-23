@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>培训班详情 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title">
+        <div class="row between center wrap" style="flex:1;gap:10px">
+          <div class="row center wrap" style="gap:8px">
+            <h2 style="margin:0" id="dName">培训班详情</h2>
+            <span class="tag" id="dTag">—</span>
+          </div>
+          <a class="btn btn-sm btn-outline" href="class-manage.html">返回</a>
+        </div>
+        <!-- 仅当班级不存在时提示，正常状态不显示 -->
+        <p class="small muted" id="dSub" style="margin-top:6px;display:none"></p>
+      </div>
+
+      <!-- 页签：本班课程（默认）｜学员列表｜本班练习｜本班答疑｜本班公告 -->
+      <div class="tabs" data-tabs="clsd" style="margin-bottom:14px">
+        <button data-key="course" class="active">本班课程</button>
+        <button data-key="stu">学员列表</button>
+        <button data-key="prac">本班练习</button>
+        <button data-key="qa">本班答疑</button>
+        <button data-key="news">本班公告</button>
+      </div>
+
+      <div data-pane="clsd" data-key="course">
+        <div class="card">
+          <div class="card-head"><h3>本班课程</h3>
+            <span class="row" style="gap:6px" id="dCourseAct"></span></div>
+          <div class="card-pad" id="dCourses"></div>
+          <div class="pager" id="coursePager"></div>
+        </div>
+      </div>
+
+      <div data-pane="clsd" data-key="stu" class="hide">
+        <div class="card">
+          <div class="card-head"><h3>学员列表</h3>
+            <span class="row" style="gap:6px" id="dStuAct"></span></div>
+          <div class="card-pad" id="dStus"></div>
+          <div class="pager" id="stuPager"></div>
+        </div>
+      </div>
+
+      <div data-pane="clsd" data-key="prac" class="hide">
+        <div class="card">
+          <div class="card-head"><h3>本班练习</h3>
+            <span class="row" style="gap:6px" id="dPracAct"></span></div>
+          <div class="card-pad" id="dPracs"></div>
+          <div class="pager" id="pracPager"></div>
+        </div>
+      </div>
+
+      <div data-pane="clsd" data-key="qa" class="hide">
+        <div class="card">
+          <div class="card-head"><h3>本班答疑</h3></div>
+          <div class="card-pad" id="dQas"></div>
+        </div>
+      </div>
+
+      <div data-pane="clsd" data-key="news" class="hide">
+        <div class="card">
+          <div class="card-head"><h3>本班公告</h3>
+            <span class="row" style="gap:6px" id="dNewsAct"></span></div>
+          <div class="card-pad" id="dNews"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/class-ui.js?v=20261014.476"></script>
+<script>
+const GID = (location.search.match(/gid=([^&]*)/) || [, ''])[1];
+App.mount({ active: 'teach-cls', title: '培训班详情' });
+
+/* 三个列表的分页状态（数据变化不重置页码，切页由 pageBar 驱动） */
+const crsPg = { page: 1, size: 5 }, stuPg = { page: 1, size: 5 }, pracPg = { page: 1, size: 5 };
+
+function renderDetail() {
+  const c = LMS.findCls(GID);
+  if (!c) {
+    document.getElementById('dName').textContent = '培训班不存在';
+    const sb = document.getElementById('dSub');
+    sb.textContent = '该班级可能已被撤销，请返回培训班管理重新选择。';
+    sb.style.display = '';
+    ['dCourses', 'dStus', 'dPracs', 'dQas', 'dNews'].forEach(id => { document.getElementById(id).innerHTML = ''; });
+    ['coursePager', 'stuPager', 'pracPager'].forEach(id => { document.getElementById(id).innerHTML = ''; });
+    return;
+  }
+
+  document.getElementById('dName').textContent = c.name;
+  const tg = document.getElementById('dTag');
+  tg.textContent = c.status;
+  tg.className = 'tag ' + (c.status === '进行中' ? 'tag-blue' : c.status === '已结业' ? 'tag-green' : 'tag-amber');
+  document.getElementById('dSub').style.display = 'none';
+
+  renderCourses(c);
+  renderStudents(c);
+  renderPracs(c);
+  renderQaPanel(GID);
+
+  const news = LMS.clsNotices(GID);
+  document.getElementById('dNews').innerHTML = news.length ? `<div class="crs-list">
+    ${news.map((n, i) => `<div class="crs-row">
+      <span class="no">${i + 1}</span>
+      <span class="t">${esc(n.title)}<span class="m">${esc(n.at)} · ${esc(n.by || '')}${n.body ? ' · ' + esc(n.body) : ''}</span></span></div>`).join('')}</div>`
+    : '<div class="small muted">本班暂无公告。</div>';
+  document.getElementById('dNewsAct').innerHTML = CAN_TEACH ? '<button class="btn btn-sm btn-outline" data-act="notice">发布公告</button>' : '';
+
+  bind();
+}
+
+/* 本班课程：分页列表 + 调整课程 */
+function renderCourses(c) {
+  const cs = LMS.clsCourses(c);
+  const rows = App.pageSlice(cs, crsPg);
+  const off = (crsPg.page - 1) * crsPg.size;
+  document.getElementById('dCourses').innerHTML = cs.length ? `<div style="overflow:auto"><table class="tb"><thead><tr>
+    <th style="width:52px">序号</th><th>课程名称</th><th style="width:88px">创建人</th>
+    <th style="width:92px">审核状态</th><th style="width:92px">发布状态</th><th style="width:100px">创建时间</th>
+    <th style="width:110px">操作</th></tr></thead><tbody>
+    ${rows.map((x, i) => {
+      const a = LMS.auditStatus(x), p = LMS.pubStatus(x);
+      return `<tr>
+      <td>${off + i + 1}</td>
+      <td class="strong">${esc(x.t)}</td>
+      <td>${esc(x.teacher || '—')}</td>
+      <td><span class="tag ${a.cls}">${a.t}</span></td>
+      <td><span class="tag ${p.cls}">${p.t}</span></td>
+      <td>${esc(x.created || '—')}</td>
+      <td><button class="btn btn-sm btn-outline" data-syl="${x.gid}">查看大纲</button></td></tr>`;
+    }).join('')}</tbody></table></div>`
+    : '<div class="small muted">本班尚未选用课程。</div>';
+  document.getElementById('dCourseAct').innerHTML = CAN_TEACH ? '<button class="btn btn-sm btn-outline" data-act="editCourse">调整课程</button>' : '';
+  App.pageBar('coursePager', crsPg, cs.length, renderCourses);
+}
+
+/* 学员列表：分页表格 + 新增 / 导入 / 导出 + 结业审批 / 撤销班级 */
+function renderStudents(c) {
+  const stu = c.students || [];
+  const rows = App.pageSlice(stu, stuPg);
+  document.getElementById('dStus').innerHTML = stu.length ? `<div style="overflow:auto"><table class="tb"><thead><tr>
+    <th>姓名</th><th>性别</th><th>身份证号</th><th>手机</th><th>单位</th><th style="width:110px">操作</th></tr></thead><tbody>
+    ${rows.map(x => `<tr>
+      <td class="strong">${esc(x.name)}</td>
+      <td>${esc(x.sex || '—')}</td>
+      <td>${esc(x.idcard || '—')}</td>
+      <td>${esc(x.tel || '—')}</td>
+      <td>${esc((DB.org && DB.org.name) || '—')}</td>
+      <td><button class="btn btn-sm btn-primary" data-score="${esc(x.name)}">查看成绩</button></td>
+    </tr>`).join('')}</tbody></table></div>`
+    : '<div class="small muted">本班暂无学员，可通过「新增」或「导入」补充名册。</div>';
+  document.getElementById('dStuAct').innerHTML = [
+    CAN_TEACH ? '<button class="btn btn-sm btn-primary" data-act="stuNew">新增</button>' : '',
+    CAN_TEACH ? '<button class="btn btn-sm btn-outline" data-act="stuImport">导入</button>' : '',
+    '<button class="btn btn-sm btn-outline" data-act="stuExport">导出</button>',
+    CAN_TEACH && c.status !== '已结业' ? '<button class="btn btn-sm btn-outline" data-act="finish">结业审批</button>' : '',
+    CAN_TEACH ? '<button class="btn btn-sm btn-outline" data-act="delCls">撤销班级</button>' : ''
+  ].filter(Boolean).join('');
+  App.pageBar('stuPager', stuPg, stu.length, () => renderStudents(LMS.findCls(GID)));
+}
+
+/* 本班练习：分页列表 + 练习配置 */
+function renderPracs(c) {
+  const pracs = LMS.clsPractices(GID).filter(x => LMS.pracRule(x).mode !== 'scene');
+  const rows = App.pageSlice(pracs, pracPg);
+  const off = (pracPg.page - 1) * pracPg.size;
+  document.getElementById('dPracs').innerHTML = pracs.length ? `<div class="crs-list">
+    ${rows.map((x, i) => `<div class="crs-row">
+      <span class="no">${off + i + 1}</span>
+      <span class="t">${esc(x.title)}<span class="m">${esc(pracMetaOf(x))}</span></span>
+      ${CAN_TEACH ? `<button class="btn btn-sm btn-outline" data-prac-del="${x.gid}">移除</button>` : ''}</div>`).join('')}</div>`
+    : '<div class="small muted">本班暂无练习。</div>';
+  document.getElementById('dPracAct').innerHTML = CAN_TEACH
+    ? '<button class="btn btn-sm btn-primary" data-act="pracCfg">练习配置</button>'
+    : '<button class="btn btn-sm btn-outline" data-act="pracCfg">练习查看</button>';
+  App.pageBar('pracPager', pracPg, pracs.length, () => renderPracs(LMS.findCls(GID)));
+}
+
+/* 学生成绩详情：按培训班维度汇总学习 / 练习时长、考核成绩与证书 */
+function openScore(name) {
+  const c = LMS.findCls(GID);
+  if (!c) return;
+  const p = (LMS.classProgress(c).list || []).find(x => x.name === name);
+  const examGids = LMS.clsExams(c.gid).map(e => e.gid);
+  const logs = LMS.examLogs().filter(l => l.name === name && examGids.indexOf(l.gid) >= 0)
+    .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  const best = logs[0];
+  const score = best ? `${best.score} 分（${best.pass ? '合格' : '不合格'}）` : '--';
+  const cert = best && best.pass && c.status === '已结业' ? '安检员（初级）职业资格证书' : '无';
+  App.sheet({
+    title: '学生成绩详情 · ' + name, width: 960,
+    sections: [{
+      t: 'table', title: '',
+      head: ['培训班名称', '培训班开始时间', '培训班结束时间', '培训班状态', '累计学习时长', '累计练习时长', '考试成绩（合格）', '取得证书'],
+      rows: [[
+        esc(c.name), esc((c.start || '').slice(0, 10)), esc((c.end || '').slice(0, 10) || '待定'),
+        { html: `<span class="tag ${c.status === '进行中' ? 'tag-blue' : c.status === '已结业' ? 'tag-green' : 'tag-amber'}">${esc(c.status)}</span>` },
+        p && p.hours ? p.hours + ' h' : '0秒', '0秒', score, cert
+      ]]
+    }],
+    actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+  });
+}
+
+/* 加入学员：手动补充班级名册（批量用「导入名单模板」） */
+function addStuSheet(gid) {
+  const c = LMS.findCls(gid);
+  if (!c) return;
+  App.sheet({
+    title: '加入学员 · ' + c.name, width: 480,
+    sections: [{
+      t: 'form', title: '学员信息', submit: '加入班级',
+      fields: [
+        { k: 'name', label: '学员姓名', ph: '请输入真实姓名' },
+        { k: 'sex', label: '性别', type: 'select', options: ['男', '女'] },
+        { k: 'idcard', label: '身份证号', ph: '18 位身份证号码' },
+        { k: 'tel', label: '手机', ph: '11 位手机号码' },
+        { k: 'post', label: '所属部门', ph: '如：旅检一大队' }
+      ],
+      onSubmit: (v, api) => {
+        if (!v.name) return App.toast('请填写学员姓名');
+        if (v.idcard && !/^\d{17}[\dXx]$/.test(v.idcard.trim())) return App.toast('身份证号需为 18 位');
+        if (v.tel && !/^1\d{10}$/.test(v.tel.trim())) return App.toast('手机号需为 11 位数字');
+        if (!LMS.addStudent(gid, { name: v.name.trim(), post: (v.post || '').trim(), sex: v.sex || '', idcard: (v.idcard || '').trim(), tel: (v.tel || '').trim() })) return App.toast('该学员已在班级中');
+        App.toast('已加入班级：' + v.name.trim());
+        api.close(); renderDetail(); syncClass();
+      }
+    }],
+    actions: [{ text: '取消', cls: 'btn-outline', on: a => a.close() }]
+  });
+}
+
+/* 导入学员：CSV 列顺序 = 姓名,性别,身份证号,手机,部门；首行表头自动跳过，姓名重复跳过 */
+function importStus(gid) {
+  const c = LMS.findCls(gid);
+  if (!c) return;
+  App.sheet({
+    title: '导入学员 · ' + c.name, width: 520,
+    sections: [{ t: 'html', html: `
+      <div class="row wrap" style="gap:8px">
+        <button class="btn btn-sm btn-outline" id="impTpl">下载名单模板</button>
+        <button class="btn btn-sm btn-primary" id="impPick">选择 CSV 文件</button>
+        <input type="file" id="impFile" accept=".csv,text/csv" style="display:none">
+</div>
+      <div class="small muted mt8">列顺序：姓名，性别，身份证号，手机，部门。首行表头自动跳过；与现有名册重复的学员将跳过。</div>` }],
+    actions: [{ text: '关闭', cls: 'btn-outline', on: a => a.close() }]
+  });
+  const api = { close: () => document.querySelectorAll('.sheet-mask,.sheet').forEach(x => x.remove()) };
+  document.getElementById('impTpl').addEventListener('click', () => stuTpl(GID));
+  document.getElementById('impPick').addEventListener('click', () => document.getElementById('impFile').click());
+  document.getElementById('impFile').addEventListener('change', e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => {
+      let ok = 0, skip = 0;
+      String(rd.result).split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach(l => {
+        const s = l.split(',').map(x => x.replace(/^"|"$/g, '').trim());
+        if (!s[0] || s[0] === '姓名') return;
+        if (LMS.addStudent(gid, { name: s[0], sex: s[1] || '', idcard: s[2] || '', tel: s[3] || '', post: s[4] || '' })) ok++; else skip++;
+      });
+      api.close();
+      App.toast(`导入完成：新增 ${ok} 人` + (skip ? `，跳过 ${skip} 人（重复或姓名为空）` : ''));
+      stuPg.page = 1; renderStudents(LMS.findCls(gid));
+    };
+    rd.readAsText(f, 'utf-8');
+  });
+}
+/* 名单模板（与导入列顺序一致） */
+function stuTpl(gid) {
+  const c = LMS.findCls(gid);
+  App.download(`学员名单模板-${(c || {}).name || gid}.csv`,
+    [['姓名', '性别', '身份证号', '手机', '部门']].concat([['示例学员', '男', '110101199001010011', '13800000000', '旅检一大队']]));
+}
+
+function bind() {
+  /* 卡头与行内按钮随分页重渲染，统一用 document 级事件委托，只挂一次 */
+  if (bind._wired) return;
+  bind._wired = true;
+  document.addEventListener('click', e => {
+    const t = e.target.closest('[data-act], [data-syl], [data-score], [data-prac-del]');
+    if (!t || t.disabled) return;
+    if (t.dataset.syl) return showSyllabus(t.dataset.syl);
+    if (t.dataset.score) return openScore(t.dataset.score);
+    if (t.dataset.pracDel) return delPrac(GID, t.dataset.pracDel);
+    switch (t.dataset.act) {
+      case 'editCourse': return editClsCourses(GID);
+      case 'pracCfg': return openPracCfg(GID);
+      case 'notice': return classNotice(GID);
+      case 'stuNew': return addStuSheet(GID);
+      case 'stuImport': return importStus(GID);
+      case 'stuExport': return exportRoster(GID);
+      case 'finish': return finishClass(GID);
+      case 'delCls': return App.confirmBox({
+        title: '撤销班级', text: `确认撤销《${(LMS.findCls(GID) || {}).name}》？班级名册将一并移除。`,
+        ok: '确认撤销', danger: true, onOk: close => {
+          LMS.removeCls(GID); App.toast('已撤销班级'); close(); location.href = 'class-manage.html';
+        }
+      });
+    }
+  });
+}
+
+App.boot(function () { renderDetail(); });
+/* 支持从外部直接定位到指定页签：class-detail.html?gid=xxx&tab=stu
+   复用页签已有的点击绑定，等价于用户手点该页签（如教学工作台跳「学员列表」） */
+(function openTabFromUrl() {
+  const m = /[?&]tab=([^&]+)/.exec(location.search || '');
+  if (!m) return;
+  const key = decodeURIComponent(m[1]);
+  const tabs = document.querySelector('.tabs[data-tabs="clsd"]');
+  const b = tabs && tabs.querySelector('button[data-key="' + key + '"]');
+  if (b) setTimeout(() => b.click(), 60);
+})();
+</script>
+</body>
+</html>

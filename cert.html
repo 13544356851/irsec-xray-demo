@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>证书中心 · 电子证书与查验</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  /* ---------- 电子证书纸张：居中对称版式 + 金色双线内框 ---------- */
+  .cert {
+    position: relative; overflow: hidden; border-radius: 8px; padding: 30px 34px 22px;
+    border: 1px solid #c9a961;
+    color: #3b2c14; font-family: "Songti SC", "STSong", "Source Han Serif SC", "Noto Serif SC", serif;
+    background:
+      radial-gradient(120% 80% at 12% 6%, rgba(255,255,255,.9), rgba(255,255,255,0) 58%),
+      linear-gradient(158deg, #fffdf7 0%, #fdf6e6 46%, #f4e5c5 100%);
+    box-shadow: 0 22px 46px -24px rgba(118,88,26,.5), inset 0 1px 0 rgba(255,255,255,.7);
+  }
+  .cert::before { content: ""; position: absolute; inset: 8px; border: 1px solid rgba(184,139,61,.5); border-radius: 5px; pointer-events: none; }
+  .cert .cn { position: absolute; width: 18px; height: 18px; border: 2px solid rgba(184,139,61,.7); pointer-events: none; }
+  .cert .cn.tl { left: 14px; top: 14px; border-right: 0; border-bottom: 0; }
+  .cert .cn.tr { right: 14px; top: 14px; border-left: 0; border-bottom: 0; }
+  .cert .cn.bl { left: 14px; bottom: 14px; border-right: 0; border-top: 0; }
+  .cert .cn.br { right: 14px; bottom: 14px; border-left: 0; border-top: 0; }
+  .watermark { position: absolute; inset: 0; opacity: .06; font-size: 34px; font-weight: 900; letter-spacing: 14px;
+    transform: rotate(-22deg); display: grid; place-items: center; color: #7c2d12; pointer-events: none; }
+  .cert-crest { width: 54px; height: 54px; margin: 0 auto 10px; border-radius: 50%; display: grid; place-items: center;
+    color: #fff; font-size: 13px; font-weight: 800; letter-spacing: 1px; font-family: inherit;
+    background: radial-gradient(circle at 34% 28%, #4a86e8, #123a86 72%);
+    border: 2px solid #c9a961; box-shadow: 0 6px 14px rgba(18,58,134,.32); }
+  .cert-org { text-align: center; font-size: 16px; font-weight: 700; letter-spacing: 3px; color: #7a5a1e; }
+  .cert-org-en { text-align: center; font-size: 10px; letter-spacing: 2px; color: #b0946a; margin-top: 5px; }
+  .cert-rule { display: flex; align-items: center; gap: 12px; max-width: 460px; margin: 16px auto 14px; }
+  .cert-rule::before, .cert-rule::after { content: ""; flex: 1; height: 1px;
+    background: linear-gradient(90deg, rgba(201,169,97,0), #c9a961, rgba(201,169,97,0)); }
+  .cert-rule i { font-size: 11px; color: #c9a961; }
+  .cert-kind { text-align: center; }
+  .cert-kind-tag { display: inline-block; font-size: 12px; letter-spacing: 2px; padding: 3px 14px; border-radius: 20px;
+    background: rgba(124,45,18,.08); color: #7c2d12; border: 1px solid #c9a961; }
+  .cert-name { text-align: center; font-size: 27px; font-weight: 800; letter-spacing: 3px;
+    margin: 12px 0 6px; color: #4a3512; text-shadow: 0 1px 0 rgba(255,255,255,.75); }
+  .cert-name-en { text-align: center; font-size: 11px; letter-spacing: 2px; color: #b0946a; }
+  .cert-facts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; text-align: center;
+    margin-top: 18px; padding-top: 16px; border-top: 1px dashed rgba(184,139,61,.5); }
+  .cf span { display: block; font-size: 12px; letter-spacing: 1px; color: #8a6a2a; }
+  .cf b { display: block; margin-top: 5px; font-size: 16px; font-weight: 800; color: #3b2c14; }
+  .cert-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 30px; font-size: 13px;
+    margin-top: 14px; padding-top: 13px; border-top: 1px dashed rgba(184,139,61,.5); }
+  .cert-foot .k { color: #8a6a2a; letter-spacing: 1px; margin-right: 8px; }
+  .cert-foot .v { font-weight: 700; letter-spacing: .5px; }
+  .cert-bottom { margin-top: 20px; }
+  .cert-sign { width: 260px; margin: 0 auto; text-align: center; }
+  .cert-sign .line { height: 1px; margin-bottom: 8px; background: linear-gradient(90deg, rgba(201,169,97,0), #b88b3d, rgba(201,169,97,0)); }
+  .cert-sign .t { font-size: 13px; font-weight: 700; letter-spacing: 2px; color: #7a5a1e; }
+  @media (max-width: 640px) {
+    .cert { padding: 26px 18px 18px; }
+    .cert-org { font-size: 14px; letter-spacing: 2px; }
+    .cert-name { font-size: 20px; letter-spacing: 1px; }
+    .cert-facts { grid-template-columns: repeat(2, 1fr); gap: 14px; }
+    .cert-sign { width: 200px; }
+  }
+  .cert-empty { text-align: center; padding: 38px 16px; }
+  .cert-empty .ic { width: 64px; height: 64px; margin: 0 auto 12px; border-radius: 50%; background: var(--surface-2);
+    display: grid; place-items: center; font-size: 26px; color: var(--ink-300); }
+  .cert-empty .t { font-weight: 700; margin-bottom: 6px; }
+
+  /* ---------- 证书台账（需求文档第三章）：种类切换 + 多维查询 + 两张明细表 ---------- */
+  .cl-tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .cl-tabs button { padding: 5px 15px; border-radius: 18px; border: 1px solid var(--line); background: transparent;
+    color: var(--ink-500); font-size: 13px; cursor: pointer; }
+  .cl-tabs button.on { background: var(--navy-800); color: #fff; border-color: var(--navy-800); }
+  .cl-scroll { overflow-x: auto; }
+  /* 筛选栏：标题在前、控件紧随其后（原来是标签压在控件上方，一行放不下几项） */
+  .cl-bar { display: flex; gap: 10px 14px; flex-wrap: wrap; align-items: center; }
+  .cl-bar .f { display: flex; align-items: center; gap: 8px; }
+  .cl-bar .f > label { font-size: 13px; color: var(--ink-700); white-space: nowrap; }
+  .cl-bar .inp, .cl-bar select { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--card); color: var(--ink-900); font-size: 13px; min-width: 110px; max-width: 190px; }
+  /* 关键字这一项吃掉剩余宽度：按钮换到下一行时，这一行末尾才不会空出一大片 */
+  .cl-bar .f-grow { flex: 1; min-width: 190px; }
+  .cl-bar .f-grow .inp { flex: 1; max-width: none; }
+  .cl-file { display: flex; align-items: center; gap: 10px; padding: 14px; border: 1px dashed var(--line); border-radius: 10px; }
+  .cl-res { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: var(--bg); font-size: 13px; color: var(--ink-700); }
+  .cl-res .ok { color: var(--green); font-weight: 700; }
+  .cl-res .bad { color: var(--red); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title"></div>
+
+      <div class="tabs" data-tabs="cert">
+        <button class="active" data-key="mine" id="tabMine">我的证书</button>
+        <button data-key="manage" id="tabManage" hidden>证书管理</button>
+</div>
+
+      <!-- 我的证书：本人电子证书纸张（所有角色均只展示本人证书） -->
+      <div data-pane="cert" data-key="mine">
+        <div id="certBox" style="max-width:900px">
+          <div class="cert" id="certPaper">
+            <i class="cn tl"></i><i class="cn tr"></i><i class="cn bl"></i><i class="cn br"></i>
+            <div class="watermark">IRSEC · DEMO</div>
+            <div class="cert-crest">IRSEC</div>
+            <div class="cert-org" id="cOrg">智慧航安（北京）科技有限公司</div>
+            <div class="cert-org-en">IRSEC TECHNOLOGY (BEIJING) CO., LTD.</div>
+            <div class="cert-rule"><i>✦</i></div>
+            <div class="cert-kind"><span class="cert-kind-tag" id="cType">初级安检员</span></div>
+            <h2 class="cert-name" id="cName">初级安检员上岗资格证书</h2>
+            <div class="cert-name-en">Certificate of Security Screening Competence</div>
+            <div class="cert-facts">
+              <div class="cf"><span>持证人</span><b id="certPaperName">李慕辰</b></div>
+              <div class="cf"><span>所属部门</span><b id="certPaperDept">旅检一大队</b></div>
+              <div class="cf"><span>职业等级</span><b id="certPaperGrade">初级安检员</b></div>
+              <div class="cf"><span>综合成绩</span><b id="cScore">优秀（89.5）</b></div>
+</div>
+            <div class="cert-foot">
+              <div><span class="k">证书编号</span><span class="v" id="cNo">CERT-2024-AJ-00312</span></div>
+              <div><span class="k">发证日期</span><span class="v" id="cIss">2024-09-15</span></div>
+              <div><span class="k">有效期至</span><span class="v" id="cVal">2027-09-14</span></div>
+              <div><span class="k">课时达标</span><span class="v" id="cHours">40 / 40 h</span></div>
+</div>
+            <div class="cert-bottom">
+              <div class="cert-sign">
+                <div class="line"></div>
+                <div class="t" id="cOrgSign">智慧航安（北京）科技有限公司</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+
+      <!-- 管理（按角色渲染：签发队列 / 单位平台台账） -->
+      <div data-pane="cert" data-key="manage" class="hide" id="managePane"></div>
+    </main>
+</div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'cert', title: '证书中心', });
+const canSign = App.can('cert.sign');      // 签发：单位管理员 / 超级管理员
+const canManage = App.can('cert.manage');  // 台账与预警：单位管理员 / 平台
+
+/* ---------- 我的证书（所有角色均只能看到本人证书） ---------- */
+const myGrade = DB.me.grade || '初级安检员';
+const myDept = (DB.profile.base.filter(x => x.k === '部门')[0] || {}).v || '';
+
+document.getElementById('certPaperName').textContent = DB.me.name;
+document.getElementById('certPaperDept').textContent = myDept || '—';
+document.getElementById('certPaperGrade').textContent = myGrade;
+
+/* 综合成绩：理论与实操均分（无成绩项的证书显示 —） */
+const scoreTxt = c => (c.th == null ? '—' : '优秀（' + Math.round((c.th + c.op) / 2 * 10) / 10 + '）');
+
+/* 证书纸张：展示本人当前证书 */
+function paintCert(i) {
+  const c = DB.certs[i];
+  document.getElementById('cName').textContent = c.n;
+  document.getElementById('cType').textContent = c.lv;
+  document.getElementById('cNo').textContent = c.no;
+  document.getElementById('cOrg').textContent = c.org || '智慧航安（北京）科技有限公司';
+  document.getElementById('cOrgSign').textContent = c.org || '智慧航安（北京）科技有限公司';
+  document.getElementById('cScore').textContent = scoreTxt(c);
+  document.getElementById('cHours').textContent = c.hours ? c.hours + ' h' : '—';
+  document.getElementById('cIss').textContent = c.issue;
+  document.getElementById('cVal').textContent = c.valid;
+}
+
+const certBox = document.getElementById('certBox');
+if (!DB.certs.length) {
+  /* 空态：完成培训考核后由系统自动颁发 */
+  certBox.innerHTML = `
+    <div class="card card-pad cert-empty">
+      <div class="ic">🏅</div>
+      <div class="t">暂无证书</div>
+      <div class="small muted">完成培训考核后，系统将自动为您颁发对应证书</div>
+</div>`;
+} else {
+  paintCert(0);
+}
+
+/* ---------- 管理视图：按角色渲染不同数据范围 ---------- */
+/* 三个子页签的分页状态，与页面上其它列表同一套口径 */
+const expPage = { page: 1, size: 10 }, outPage = { page: 1, size: 10 }, issPage = { page: 1, size: 10 };
+
+/* 推送 / 重发 / 作废 / 签发 / 退回原先是直接改 DOM，分页后翻页会重绘、改动就丢了；
+   统一改成先写回数据行（_ov 覆盖状态 + 各自的动作标记），再整表重绘 */
+function setRow(x, s, t) { x._ov = { s: s, t: t }; }
+function rowState(x) { return x._ov || { s: x.s, t: x.t }; }
+
+function renderExpire() {
+  const box = document.getElementById('expWrap'); if (!box) return;
+  const base = (expPage.page - 1) * expPage.size;
+  box.innerHTML = `<table class="tb"><thead><tr><th>姓名</th><th>单位</th><th>证书</th><th>到期日</th><th>剩余</th><th>状态</th><th>操作</th></tr></thead><tbody>${
+    App.pageSlice(DB.certExpire, expPage).map((x, j) => {
+      const i = base + j, st = rowState(x);
+      return `<tr><td class="strong">${x.n}</td><td>${x.u}</td><td>${x.c}</td><td>${x.d}</td><td>${x.l}</td>
+            <td><span class="tag ${st.t}" data-exp-st="${i}">${st.s}</span></td>
+            <td><button class="btn btn-sm btn-outline" data-push="${i}"${x.pushed ? ' disabled' : ''}>${x.pushed ? '已推送' : '推送任务'}</button></td></tr>`;
+    }).join('')}</tbody></table>`;
+  App.pageBar('expPager', expPage, DB.certExpire.length, renderExpire);
+}
+
+function renderCertLedgerTab() {
+  const box = document.getElementById('outWrap'); if (!box) return;
+  const base = (outPage.page - 1) * outPage.size;
+  box.innerHTML = `<table class="tb"><thead><tr><th>姓名</th><th>证书编号</th><th>证书名称</th><th>发证日期</th><th>签发人</th><th>状态</th><th>操作</th></tr></thead><tbody>${
+    App.pageSlice(DB.certLedger, outPage).map((x, j) => {
+      const i = base + j, st = rowState(x);
+      return `<tr><td class="strong">${x.n}</td><td class="small muted">${x.no}</td><td>${x.c}</td><td class="small">${x.d}</td><td class="small">${x.by}</td>
+        <td><span class="tag ${st.t}" data-ledger-st="${i}">${st.s}</span></td>
+        <td><div class="row" style="gap:6px">
+          <button class="btn btn-sm btn-outline" data-resend="${i}"${x.resent ? ' disabled' : ''}>${x.resent ? '已重发' : '重发'}</button>
+          <button class="btn btn-sm btn-outline" data-void="${i}"${x.voided ? ' disabled' : ''}>作废</button></div></td></tr>`;
+    }).join('')}</tbody></table>`;
+  App.pageBar('outPager', outPage, DB.certLedger.length, renderCertLedgerTab);
+}
+
+function renderCertIssue() {
+  const box = document.getElementById('issWrap'); if (!box) return;
+  const base = (issPage.page - 1) * issPage.size;
+  const canSign = App.can('cert.sign');
+  box.innerHTML = `<table class="tb"><thead><tr><th>姓名</th><th>证书名称</th><th>来源</th><th>状态</th><th>操作</th></tr></thead><tbody>${
+    App.pageSlice(DB.certIssue, issPage).map((x, j) => {
+      const i = base + j, st = rowState(x);
+      const pending = !x.done && st.s === '待签发';
+      return `<tr><td class="strong">${x.n}</td><td>${x.c}</td>
+          <td class="small">${x.src}</td><td><span class="tag ${st.t}" data-issue-st="${i}">${st.s}</span></td>
+          <td><div class="row" style="gap:6px" data-issue-ops="${i}">
+            ${pending && canSign
+        ? `<button class="btn btn-sm btn-primary" data-sign="${i}">签发</button>
+                 <button class="btn btn-sm btn-outline" data-back="${i}">退回</button>`
+        : `<span class="tag tag-gray">已处理</span>`}</div></td></tr>`;
+    }).join('')}</tbody></table>`;
+  App.pageBar('issPager', issPage, DB.certIssue.length, renderCertIssue);
+}
+
+function renderCertSubs() { renderExpire(); renderCertLedgerTab(); renderCertIssue(); }
+
+function renderManage() {
+  const pane = document.getElementById('managePane');
+  const tab = document.getElementById('tabManage');
+  if (!canSign && !canManage) { if (tab) tab.hidden = true; return; }
+  tab.hidden = false;
+  tab.textContent = canManage ? '证书管理' : '证书签发';
+
+  /* 管理视图里这几块业务原本是上下平铺的卡片，内容多了要一直往下滚；
+     这里收成二级页签，统计卡留在顶部做总览 */
+  const subs = [];
+  if (canManage) {
+    subs.push({ k: 'ledger', n: '证书台账', html: '<div id="certLedgerBox"></div>' });
+    subs.push({ k: 'expire', n: '到期预警', html: `
+      <div class="card">
+        <div class="card-head" style="justify-content:flex-end">
+          <button class="btn btn-sm btn-outline" id="btnPushAll">批量推送预警</button></div>
+        <div id="expWrap"></div>
+        <div class="pager" id="expPager"></div>
+</div>` });
+    subs.push({ k: 'out', n: '发证台账', html: `
+      <div class="card">
+        <div class="card-head" style="justify-content:flex-end">
+          <div class="row" style="gap:8px">
+            <button class="btn btn-sm btn-outline" id="btnBatchSign">批量签发</button>
+            <button class="btn btn-sm btn-outline" id="btnExpLedger">导出台账</button>
+</div></div>
+        <div id="outWrap"></div>
+        <div class="pager" id="outPager"></div>
+</div>` });
+  }
+  // 签发队列：有签发权限即可见
+  subs.push({ k: 'sign', n: canManage ? '待签发' : '我的签发队列', html: `
+    <div class="card">
+        <div id="issWrap"></div>
+        <div class="pager" id="issPager"></div>
+</div>` });
+
+  /* 顶部四个统计卡（累计发证 / 本月发证 / 90 天内到期 / 累计查验次数）已按要求移除：
+     它们是写死的静态数字，进不了台账也点不开，属于纯装饰 */
+  let html = '';
+  /* 只有一个页签时页签栏没有意义（例如只持有 cert.sign 的角色），直接隐藏。
+     用 style 而非 hidden 属性：.tabs 是 display:flex，会盖掉 UA 的 [hidden]{display:none} */
+  html += `<div class="tabs" data-tabs="certmg"${subs.length < 2 ? ' style="display:none"' : ''}>`
+    + subs.map((s, i) => `<button class="${i === 0 ? 'active' : ''}" data-key="${s.k}">${s.n}</button>`).join('')
+    + '</div>'
+    + subs.map((s, i) => `<div data-pane="certmg" data-key="${s.k}"${i === 0 ? '' : ' class="hide"'}>${s.html}</div>`).join('');
+
+  pane.innerHTML = html;
+  renderCertLedger();
+  /* 二级页签是在 renderManage 之后才进 DOM 的，mount 时的那次 bindTabs 没扫到，
+     这里补一次（App.bindTabs 自身幂等，不会把外层页签重复绑一遍） */
+  App.bindTabs();
+  renderCertSubs();
+
+  /* 交互绑定：推送 / 签发 / 退回 / 作废 / 导出。
+     三个列表都会因为翻页整表重绘，所以这里统一走事件委托，不再给按钮逐个 addEventListener */
+  const push = i => {
+    const x = DB.certExpire[i];
+    x.pushed = true; setRow(x, '已推送', 'tag-green');
+    renderExpire();
+  };
+  const resend = i => {
+    const x = DB.certLedger[i];
+    x.resent = true; setRow(x, '已重发', 'tag-blue');
+    renderCertLedgerTab();
+  };
+  const voidIt = i => {
+    const x = DB.certLedger[i];
+    x.voided = true; setRow(x, '已作废', 'tag-gray');
+    renderCertLedgerTab();
+  };
+  const signIt = i => {
+    const x = DB.certIssue[i];
+    x.done = true; setRow(x, '已签发', 'tag-green');
+    renderCertIssue();
+  };
+  const backIt = i => {
+    const x = DB.certIssue[i];
+    x.done = true; setRow(x, '已退回', 'tag-gray');
+    renderCertIssue();
+  };
+
+  pane.addEventListener('click', e => {
+    const t = e.target.closest('[data-push],[data-resend],[data-void],[data-sign],[data-back]');
+    if (!t) return;
+    if (t.dataset.push !== undefined) {
+      const i = +t.dataset.push;
+      App.confirmBox({
+        title: '推送续期任务', text: `向 ${DB.certExpire[i].n}（${DB.certExpire[i].u}）推送续期通知？`,
+        ok: '确认推送', onOk: c => { push(i); c(); App.toast(`已推送续期任务给 ${DB.certExpire[i].n}`); }
+      });
+      return;
+    }
+    if (t.dataset.resend !== undefined) {
+      const i = +t.dataset.resend, x = DB.certLedger[i];
+      if (t.disabled) return;
+      App.confirmBox({
+        title: '重新发送证书', text: `确认重新发送《${x.c}》（${x.no}）至 ${x.n}？\n重发后原证书编号不变，发送记录留痕。`,
+        ok: '确认重发', onOk: c => { resend(i); c(); App.toast(`已重新发送《${x.c}》至 ${x.n}（发送记录已留痕）`); }
+      });
+      return;
+    }
+    if (t.dataset.void !== undefined) {
+      const i = +t.dataset.void, x = DB.certLedger[i];
+      App.confirmBox({
+        title: '作废证书', text: `确认作废 ${x.no}（${x.n}·${x.c}）？\n操作将留痕、通知持证人，并同步至查验服务。`,
+        ok: '确认作废', danger: true, onOk: c => { voidIt(i); c(); App.toast(`已作废 ${x.no}（操作留痕并通知持证人）`); }
+      });
+      return;
+    }
+    if (t.dataset.sign !== undefined) {
+      const i = +t.dataset.sign, x = DB.certIssue[i];
+      App.confirmBox({
+        title: '签发证书', text: `确认向 ${x.n} 签发《${x.c}》？\n签发后将生成电子证书并推送至持证人端。`,
+        ok: '确认签发', onOk: c => { signIt(i); c(); App.toast(`已签发《${x.c}》给 ${x.n}，电子证书已生成`); }
+      });
+      return;
+    }
+    if (t.dataset.back !== undefined) {
+      const i = +t.dataset.back, x = DB.certIssue[i];
+      App.sheet({
+        title: '退回签发 · ' + x.n, tag: '需说明原因', tagCls: 'tag-amber', width: 480,
+        sections: [{ t: 'form', title: '退回原因', submit: '确认退回', fields: [
+          { k: 'reason', label: '退回原因', type: 'select', options: ['考核成绩未达签发标准', '实操考评结论缺失', '材料不完整', '其他'], value: '考核成绩未达签发标准' },
+          { k: 'note', label: '补充说明', type: 'textarea', ph: '将同步给申请人与其所在单位' }],
+          onSubmit: (v, api) => { backIt(i); api.close(); App.toast(`已退回 ${x.n} 的签发申请：${v.reason}`); } }],
+        actions: [{ text: '取消', cls: 'btn-outline', on: a => a.close() }]
+      });
+    }
+  });
+  const btnPushAll = pane.querySelector('#btnPushAll');
+  if (btnPushAll) btnPushAll.addEventListener('click', () => App.confirmBox({
+    title: '批量推送到期预警', text: `将向 ${DB.certExpire.length} 名临近到期人员推送续期通知。`,
+    ok: '批量推送', onOk: c => {
+      DB.certExpire.forEach(x => { x.pushed = true; setRow(x, '已推送', 'tag-green'); });
+      renderExpire(); c(); App.toast(`已向 ${DB.certExpire.length} 名持证人员推送续期通知`);
+    }
+  }));
+  const btnBatch = pane.querySelector('#btnBatchSign');
+  if (btnBatch) btnBatch.addEventListener('click', () => {
+    const pending = DB.certLedger.map((x, i) => i).filter(i => DB.certLedger[i].s !== '已签发');
+    App.confirmBox({
+      title: '批量签发', text: `将对待签发台账中的 ${pending.length} 条记录发起批量签发，并生成电子证书。`,
+      ok: '发起批量签发', onOk: c => {
+        pending.forEach(i => { setRow(DB.certLedger[i], '已签发', 'tag-green'); });
+        renderCertLedgerTab();
+        c(); App.toast(`已发起批量签发：${pending.length} 张电子证书`);
+      }
+    });
+  });
+  const btnLedger = pane.querySelector('#btnExpLedger');
+  if (btnLedger) btnLedger.addEventListener('click', () => App.download('发证台账.csv',
+    [['姓名', '证书编号', '证书名称', '发证日期', '签发人', '状态']].concat(
+      DB.certLedger.map(x => [x.n, x.no, x.c, x.d, x.by, rowState(x).s]))));
+}
+
+/* ========== 证书台账（需求文档第三章）==========
+   职鉴证书与危险品证书同一张表、用 kind 区分：职鉴看等级与理论/操作/评定三项成绩，
+   危险品看 12 类 / 6 类与培训项目、地点、教材、教师、考核结论。两类都查取证时间与复审时间，
+   另有批量导入与多维查询。有效期不单独存——职鉴三年一复审，复审日即到期日 */
+const ZW_LEVELS = ['五级（初级）', '四级（中级）', '三级（高级）', '二级（技师）'];
+const DG_LEVELS = ['12 类', '6 类'];
+const CERT_Q = { kind: '职鉴证书', level: '全部', staff: '全部', state: '全部', key: '' };
+const CERT_STATES = ['有效', '30 天内到期', '已过期'];
+const todayStr = () => new Date().toISOString().slice(0, 10);
+const staffOpt = () => LMS.staffAll().map(s => s.id + ' · ' + s.name);
+const numOf = v => (v === '' || v == null ? '' : +v);
+
+/* 有效期状态与开岗放权页共用 lms.js 的同一份判断 */
+const certState = c => LMS.certStateOf(c);
+/* 多维查询：种类（页签）+ 等级或类别 + 持证人 + 有效期状态 + 关键字（编号 / 姓名） */
+function certRows() {
+  return LMS.certAll().filter(c => {
+    if (c.kind !== CERT_Q.kind) return false;
+    if (CERT_Q.level !== '全部' && c.level !== CERT_Q.level) return false;
+    if (CERT_Q.staff !== '全部' && c.staffId !== CERT_Q.staff) return false;
+    if (CERT_Q.state !== '全部' && certState(c).t !== CERT_Q.state) return false;
+    if (CERT_Q.key && String(c.no).indexOf(CERT_Q.key) < 0 && String(c.staff).indexOf(CERT_Q.key) < 0) return false;
+    return true;
+  });
+}
+function composite(c) {
+  return (c.theory === '' || c.op === '' || c.judge === '') ? '—'
+    : Math.round((+c.theory + +c.op + +c.judge) / 3 * 10) / 10;
+}
+const clPage = { page: 1, size: 10 };
+
+function certTableHtml() {
+  const rows = App.pageSlice(certRows(), clPage);
+  if (!rows.length) {
+    return '<table class="tb"><tbody><tr><td class="small muted" style="padding:26px;text-align:center">没有符合条件的证书</td></tr></tbody></table>';
+  }
+  const zw = CERT_Q.kind === '职鉴证书';
+  const head = zw
+    ? ['持证人', '等级', '证书编号', '发证日期', '理论', '操作', '评定', '综合成绩', '取证时间', '复审时间', '补考详情', '有效期状态', '操作']
+    : ['持证人', '类别', '证书编号', '培训项目', '培训地点', '培训教材', '培训教师', '发证日期', '取证时间', '复审时间', '考核结论', '有效期状态', '操作'];
+  const body = rows.map(c => {
+    const st = certState(c);
+    if (zw) return `<tr><td class="strong">${c.staff}</td><td>${c.level}</td><td class="small muted">${c.no}</td>
+      <td class="small">${c.issue}</td><td>${c.theory || '—'}</td><td>${c.op || '—'}</td><td>${c.judge || '—'}</td>
+      <td class="strong">${composite(c)}</td><td class="small">${c.take || '—'}</td><td class="small">${c.review || '—'}</td>
+      <td><span class="tag ${st.c}">${st.t}</span></td>
+      <td class="small">${resitText(c.id)}</td>
+      <td><div class="row" style="gap:6px">
+        <button class="btn btn-sm btn-outline" data-ed="${c.id}">编辑</button>
+        <button class="btn btn-sm btn-outline" data-rs="${c.id}">补考</button>
+        <button class="btn btn-sm btn-outline" data-del="${c.id}">删除</button></div></td></tr>`;
+    return `<tr><td class="strong">${c.staff}</td><td>${c.level}</td><td class="small muted">${c.no}</td>
+      <td>${c.project || '—'}</td><td>${c.place || '—'}</td><td>${c.book || '—'}</td><td>${c.teacher || '—'}</td>
+      <td class="small">${c.issue}</td><td class="small">${c.take || '—'}</td><td class="small">${c.review || '—'}</td>
+      <td><span class="tag ${c.result === '通过' ? 'tag-green' : 'tag-red'}">${c.result}</span></td>
+      <td><span class="tag ${st.c}">${st.t}</span></td>
+      <td><div class="row" style="gap:6px">
+        <button class="btn btn-sm btn-outline" data-ed="${c.id}">编辑</button>
+        <button class="btn btn-sm btn-outline" data-del="${c.id}">删除</button></div></td></tr>`;
+  }).join('');
+  return `<table class="tb"><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+function renderCertLedger() {
+  const box = document.getElementById('certLedgerBox');
+  if (!box) return;   // 容器只在有管理权限时才存在
+  const levels = CERT_Q.kind === '危险品证书' ? DG_LEVELS : ZW_LEVELS;
+  if (CERT_Q.level !== '全部' && levels.indexOf(CERT_Q.level) < 0) CERT_Q.level = '全部';
+  const sel = (id, opts, cur) => `<div class="f"><label>${labelOf(id)}</label><select id="${id}">${
+    ['全部'].concat(opts).map(o => `<option${o === cur ? ' selected' : ''}>${o}</option>`).join('')}</select></div>`;
+  function labelOf(id) {
+    return { qLevel: '等级 / 类别', qStaff: '持证人', qState: '有效期状态' }[id] || '';
+  }
+  box.innerHTML = `
+    <div class="card">
+      <div class="card-head cl-bar" style="justify-content:flex-start">
+        ${sel('qLevel', levels, CERT_Q.level)}
+        ${sel('qStaff', staffOpt(), CERT_Q.staff === '全部' ? '全部' : (LMS.staffAll().filter(s => s.id === CERT_Q.staff)[0] || {}).id + ' · ' + (LMS.staffAll().filter(s => s.id === CERT_Q.staff)[0] || {}).name)}
+        ${sel('qState', CERT_STATES, CERT_Q.state)}
+        <div class="f f-grow"><label>关键字</label><input id="qKey" class="inp" placeholder="证书编号 / 姓名" value="${CERT_Q.key}"></div>
+        <button class="btn btn-sm btn-outline" id="btnCertReset">重置</button>
+        <!-- margin-left:auto 而不是弹性占位元素：后者在 flex-wrap 换行后会失效，把按钮留在第二行左侧 -->
+        <div class="row" style="gap:8px;margin-left:auto">
+          <button class="btn btn-sm btn-outline" id="btnCertImp">批量导入</button>
+          <button class="btn btn-sm btn-outline" id="btnCertExp">导出台账</button>
+          <button class="btn btn-sm btn-primary" id="btnCertAdd">新增证书</button>
+        </div>
+      </div>
+      <div class="cl-scroll" id="clTable"></div>
+      <div class="pager" id="clPager"></div>
+    </div>`;
+
+  const refresh = () => {
+    document.getElementById('clTable').innerHTML = certTableHtml();
+    bindTableOps();
+    App.pageBar('clPager', clPage, certRows().length, refresh);
+  };
+  const bindSel = (id, key) => {
+    const el = box.querySelector('#' + id);
+    el.addEventListener('change', () => {
+      const v = el.value;
+      CERT_Q[key] = (key === 'staff' && v !== '全部') ? String(v).split(' ·')[0] : v;
+      refresh();
+    });
+  };
+  bindSel('qLevel', 'level'); bindSel('qStaff', 'staff'); bindSel('qState', 'state');
+  box.querySelector('#qKey').addEventListener('input', e => { CERT_Q.key = e.target.value.trim(); refresh(); });
+  /* 「职鉴证书 / 危险品证书」的切换按钮已移除，台账固定看职鉴证书（CERT_Q.kind 默认值）。
+     如需恢复危险品证书视图，把 cl-tabs 那三个按钮加回来并重新挂上这段监听即可 */
+  box.querySelector('#btnCertReset').addEventListener('click', () => {
+    Object.assign(CERT_Q, { level: '全部', staff: '全部', state: '全部', key: '' }); renderCertLedger();
+  });
+  box.querySelector('#btnCertAdd').addEventListener('click', () => openCertForm(null));
+  box.querySelector('#btnCertExp').addEventListener('click', expCert);
+  box.querySelector('#btnCertImp').addEventListener('click', openCertImport);
+  refresh();
+}
+
+function bindTableOps() {
+  const box = document.getElementById('certLedgerBox');
+  box.querySelectorAll('[data-ed]').forEach(b => b.addEventListener('click', () => openCertForm(b.dataset.ed)));
+  box.querySelectorAll('[data-rs]').forEach(b => b.addEventListener('click', () => openResitForm(b.dataset.rs)));
+  box.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
+    const c = LMS.findCert(b.dataset.del);
+    App.confirmBox({
+      title: '删除证书', danger: true, text: `确认删除 ${c.staff} 的《${c.kind} · ${c.level}》证书（编号 ${c.no}）？\n删除后不可恢复。`,
+      ok: '确认删除', onOk: close => {
+        LMS.removeCert(c.id); close(); App.toast(`已删除 ${c.staff} 的证书（${c.no}）`);
+        document.getElementById('clTable').innerHTML = certTableHtml(); bindTableOps();
+      }
+    });
+  }));
+}
+
+/* ---------- 补考成绩录入（文档第七章第 2 节）----------
+   规则：① 补考次数不限；② 补考通过后不能再补考；③ 有补考试卷用补考试卷，无则用正考试卷；
+        ④ 记录补考通过的科目、成绩与时间；⑤ 实操补考成绩由系统人为录入，超出 70 分方为合格。 */
+const RS_SUBJECTS = ['实操', '理论', '图像', '验证', '手检', '开包'];
+function resitLine(sub) { return sub === '实操' ? 70 : 80; }
+function dayOf(s) { return String(s || '').slice(0, 10); }
+/* 详情列：最近一条补考记录；一次都没补过显示「未补考」 */
+/* cert.html 没有现成的 esc，这里自带一个（不叫 esc，避免与别处撞名） */
+function rsEsc(s) {
+  return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+  });
+}
+function resitText(certId) {
+  const c = LMS.findCert(certId);
+  if (!c) return '<span class="muted">—</span>';
+  const rs = (LMS.resitLogs ? LMS.resitLogs() : []).filter(x => x.gid === certId && x.name === c.staff);
+  if (!rs.length) return '<span class="muted">未补考</span>';
+  const last = rs[rs.length - 1];
+  return rsEsc(last.subject || '—') + ' ' + (last.score == null ? '—' : last.score) + ' 分 · '
+    + rsEsc(dayOf(last.at)) + (rs.length > 1 ? '（第 ' + rs.length + ' 次）' : '')
+    + (last.pass ? ' <span class="tag tag-green">通过</span>'
+                 : ' <span class="tag tag-red">未通过</span>');
+}
+function openResitForm(certId) {
+  const c = LMS.findCert(certId);
+  if (!c) return App.toast('未找到该证书');
+  if (LMS.resitPassed && LMS.resitPassed(certId, c.staff)) {
+    return App.toast(c.staff + ' 的该证书补考已通过，不能再补考');
+  }
+  App.sheet({
+    title: '录入补考成绩 · ' + c.staff,
+    width: 560, center: true,
+    sections: [{
+      t: 'form', layout: 'grid',
+      fields: [
+        { k: 'subject', label: '补考科目', type: 'select', options: RS_SUBJECTS, value: RS_SUBJECTS[0] },
+        { k: 'score', label: '补考成绩', type: 'number', value: '', ph: '0 - 100' },
+        { k: 'at', label: '通过时间', type: 'date', value: todayStr() }
+      ],
+      onSubmit: (v, api) => {
+        const sub = v.subject || RS_SUBJECTS[0];
+        if (v.score === '' || v.score == null) return App.toast('请填写补考成绩');
+        const sc = +v.score, line = resitLine(sub);
+        LMS.addResitLog({ gid: certId, name: c.staff, subject: sub,
+          score: sc, pass: sc >= line, at: v.at || todayStr() });
+        api.close();
+        App.toast('已录入：' + sub + ' ' + sc + ' 分（及格线 ' + line + '）');
+        /* 注意：App.sheet 的表单由 actions 里 submit:true 的按钮触发 requestSubmit，
+           不配 actions 就没有提交入口 */
+        document.getElementById('clTable').innerHTML = certTableHtml();
+        bindTableOps();
+      }
+    }],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: api => api.close() },
+      { text: '提交', cls: 'btn-primary', submit: true }
+    ]
+  });
+}
+
+/* ---------- 新增 / 编辑 ---------- */
+function openCertForm(id) {
+  const ed = id ? LMS.findCert(id) : null;
+  const kind = ed ? ed.kind : CERT_Q.kind;
+  const zw = kind === '职鉴证书';
+  const owner = ed ? ed.staffId + ' · ' + ed.staff : staffOpt()[0];
+  const f = [
+    { k: 'owner', label: '持证人', type: 'select', options: staffOpt(), value: owner },
+    zw ? { k: 'level', label: '证书等级', type: 'select', options: ZW_LEVELS, value: ed ? ed.level : ZW_LEVELS[0] }
+       : { k: 'level', label: '证书类别', type: 'select', options: DG_LEVELS, value: ed ? ed.level : DG_LEVELS[0] },
+    { k: 'no', label: '证书编号', type: 'txt', value: ed ? ed.no : '', ph: zw ? '如 ZJ-2026-0001' : '如 DG-2026-0001' },
+    { k: 'issue', label: '发证日期', type: 'date', value: ed ? ed.issue : todayStr() },
+    { k: 'take', label: '取证时间', type: 'date', value: ed ? ed.take : '' },
+    { k: 'review', label: '复审时间', type: 'date', value: ed ? ed.review : '' }
+  ];
+  if (zw) f.push(
+    { k: 'theory', label: '理论成绩', type: 'number', value: ed ? ed.theory : '', ph: '0 - 100' },
+    { k: 'op', label: '操作成绩', type: 'number', value: ed ? ed.op : '', ph: '0 - 100' },
+    { k: 'judge', label: '评定成绩', type: 'number', value: ed ? ed.judge : '', ph: '0 - 100' });
+  else f.push(
+    { k: 'project', label: '培训项目', type: 'txt', value: ed ? ed.project : '', ph: '如 危险品运输 12 类初训' },
+    { k: 'place', label: '培训地点', type: 'txt', value: ed ? ed.place : '', ph: '如 线上 · 网授' },
+    { k: 'book', label: '培训教材', type: 'txt', value: ed ? ed.book : '', ph: '如 第 7 版' },
+    { k: 'teacher', label: '培训教师', type: 'txt', value: ed ? ed.teacher : '' },
+    { k: 'result', label: '考核结论', type: 'select', options: ['通过', '不通过'], value: ed ? ed.result : '通过' });
+
+  App.sheet({
+    title: id ? '编辑证书' : '新增证书',
+    width: 560,
+    sections: [{ t: 'form', title: zw ? '职鉴证书信息' : '危险品证书信息', submit: '保存',
+      fields: f,
+      onSubmit: (v, api) => {
+        const sid = String(v.owner).split(' ·')[0];
+        const s = LMS.staffAll().filter(x => x.id === sid)[0] || {};
+        const patch = { staffId: s.id || '', staff: s.name || '', kind: kind, level: v.level, no: v.no,
+          issue: v.issue, take: v.take, review: v.review };
+        if (zw) patch.theory = numOf(v.theory), patch.op = numOf(v.op), patch.judge = numOf(v.judge);
+        else Object.assign(patch, { project: v.project, place: v.place, book: v.book, teacher: v.teacher, result: v.result });
+        if (ed) LMS.patchCert(ed.id, patch);
+        else LMS.addCert(Object.assign({ id: 'CE' + Date.now().toString(36) }, patch));
+        api.close();
+        App.toast(ed ? `已更新 ${s.name} 的证书（${v.no}）` : `已为 ${s.name} 新增证书（${v.no}）`);
+        renderCertLedger();
+      } }],
+    actions: [{ text: '取消', cls: 'btn-outline', on: a => a.close() }]
+  });
+}
+
+/* ---------- 导出台账 ---------- */
+function expCert() {
+  const zw = CERT_Q.kind === '职鉴证书';
+  const head = zw ? ['姓名', '等级', '证书编号', '发证日期', '理论成绩', '操作成绩', '评定成绩', '综合成绩', '取证时间', '复审时间', '有效期状态']
+                  : ['姓名', '类别', '证书编号', '培训项目', '培训地点', '培训教材', '培训教师', '发证日期', '取证时间', '复审时间', '考核结论', '有效期状态'];
+  const rows = certRows().map(c => zw
+    ? [c.staff, c.level, c.no, c.issue, c.theory, c.op, c.judge, composite(c), c.take, c.review, certState(c).t]
+    : [c.staff, c.level, c.no, c.project, c.place, c.book, c.teacher, c.issue, c.take, c.review, c.result, certState(c).t]);
+  App.download(`${CERT_Q.kind}台账.csv`, [head].concat(rows));
+}
+
+/* ---------- 批量导入 ---------- */
+let impRows = [];
+function impTmpl() {
+  return CERT_Q.kind === '职鉴证书'
+    ? ['姓名', '等级', '证书编号', '发证日期', '理论成绩', '操作成绩', '评定成绩', '取证时间', '复审时间']
+    : ['姓名', '类别', '证书编号', '培训项目', '培训地点', '培训教材', '培训教师', '发证日期', '取证时间', '复审时间', '考核结论'];
+}
+function parseCertCsv(txt) {
+  const zw = CERT_Q.kind === '职鉴证书';
+  return txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(1).map(line => {
+    const c = line.split(',').map(s => s.trim());
+    const s = LMS.staffAll().filter(x => x.name === c[0])[0];
+    if (!s) return { bad: '查无此人：' + c[0] };
+    if (!c[2]) return { bad: '证书编号为空：' + (c[0] || '(空行)') };
+    const base = { staffId: s.id, staff: s.name, kind: CERT_Q.kind, level: c[1], no: c[2],
+      issue: zw ? c[3] : c[7], take: zw ? c[8] : c[8], review: zw ? c[9] : c[9] };
+    if (zw) Object.assign(base, { theory: numOf(c[4]), op: numOf(c[5]), judge: numOf(c[6]) });
+    else Object.assign(base, { project: c[3], place: c[4], book: c[5], teacher: c[6], result: c[10] || '通过' });
+    return base;
+  });
+}
+function openCertImport() {
+  impRows = [];
+  App.sheet({
+    title: '批量导入证书', width: 600,
+    sections: [
+      { t: 'html', html: `<div class="card-pad">
+        <div class="cl-file">
+          <span class="btn btn-sm btn-outline" id="impPick">选择 CSV 文件</span>
+          <span class="small muted" id="impName">未选择文件</span>
+          <input type="file" id="impInput" accept=".csv,.txt" hidden>
+        </div>
+        <div class="cl-res" id="impRes">选择文件后显示解析结果</div>
+      </div>` },
+      { t: 'form', title: '导入设置', submit: '确认导入', fields: [
+        { k: 'mode', label: '证书编号重复时', type: 'select', options: ['跳过', '覆盖'], value: '跳过' }],
+        onSubmit: (v, api) => {
+          if (!impRows.length) { App.toast('请先选择要导入的文件'); return; }
+          const ok = impRows.filter(r => !r.bad), bad = impRows.filter(r => r.bad);
+          let n = 0;
+          ok.forEach(r => {
+            const dup = LMS.certAll().filter(x => x.no === r.no && x.kind === r.kind)[0];
+            if (dup) { if (v.mode === '覆盖') { LMS.patchCert(dup.id, r); n++; } return; }
+            LMS.addCert(Object.assign({ id: 'CE' + Date.now().toString(36) + n }, r)); n++;
+          });
+          api.close();
+          App.toast(`导入完成：成功 ${n} 条${bad.length ? '，失败 ' + bad.length + ' 条' : ''}`);
+          renderCertLedger();
+        } }
+    ],
+    actions: [
+      { text: '下载模板', cls: 'btn-outline', on: () => App.download('证书导入模板.csv', [impTmpl(), demoImpRow()]) },
+      { text: '取消', cls: 'btn-outline', on: a => a.close() }]
+  });
+  setTimeout(() => {
+    const input = document.getElementById('impInput');
+    const pick = document.getElementById('impPick');
+    const name = document.getElementById('impName');
+    const res = document.getElementById('impRes');
+    if (!input) return;
+    pick.addEventListener('click', () => input.click());
+    input.addEventListener('change', () => {
+      const f = input.files[0];
+      if (!f) return;
+      name.textContent = f.name;
+      const rd = new FileReader();
+      rd.onload = () => {
+        impRows = parseCertCsv(String(rd.result || ''));
+        const bad = impRows.filter(r => r.bad);
+        res.innerHTML = `共解析 ${impRows.length} 行：<span class="ok">可导入 ${impRows.length - bad.length} 条</span>`
+          + (bad.length ? `，<span class="bad">异常 ${bad.length} 条</span><br>${bad.slice(0, 3).map(b => '· ' + b.bad).join('<br>')}` : '');
+      };
+      rd.readAsText(f, 'utf-8');
+    });
+  }, 40);
+}
+function demoImpRow() {
+  return CERT_Q.kind === '职鉴证书'
+    ? ['李慕辰', '五级（初级）', 'ZJ-2026-0001', '2026-01-10', 85, 88, 86, '2026-01-25', '2029-01-10']
+    : ['李慕辰', '12 类', 'DG-2026-0001', '危险品运输 12 类初训', '线上 · 网授', '第 7 版', '吴明', '2026-01-10', '2026-01-25', '2029-01-10', '通过'];
+}
+
+renderManage();
+
+/* ---------- 单位管理员 / 超管的默认视图切到「证书管理」----------
+   这两个角色进来是做签发与台账的，「我的证书」是学员本人的电子证书，
+   对他们没有意义 —— 页签隐藏，并把默认页签切到管理视图 */
+if (canSign || canManage) {
+  const mineTab = document.getElementById('tabMine');
+  const minePane = document.querySelector('[data-pane="cert"][data-key="mine"]');
+  if (mineTab) mineTab.hidden = true;
+  if (minePane) minePane.classList.add('hide');
+  const tab = document.getElementById('tabManage');
+  if (tab && !tab.hidden) tab.click();
+}
+
+/* 外层只剩一个可见页签时把它收起来：页面标题已经写了「证书管理」，
+   再留一行同名页签既不能切换、又和标题重复 */
+(function collapseOuterTabs() {
+  const bar = document.querySelector('.tabs[data-tabs="cert"]');
+  if (!bar) return;
+  const vis = Array.prototype.filter.call(bar.querySelectorAll('button'), function (b) { return !b.hidden; });
+  /* 用 display 而不是 hidden 属性：.tabs 是 display:flex，会盖掉 UA 的 [hidden]{display:none} */
+  if (vis.length <= 1) bar.style.display = 'none';
+})();
+</script>
+</body>
+</html>

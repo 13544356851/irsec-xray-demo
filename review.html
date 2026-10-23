@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>审核 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <!-- 顶栏已经显示了「我的审核 / 我的提交」，页内不再重复写一遍标题 -->
+
+      <!-- 筛选在最上面，条件对全部页签生效 -->
+      <div class="card card-pad">
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
+          <input id="fKey" class="inp" placeholder="搜索编号 / 名称" style="width:240px;flex:0 0 auto">
+          <select id="fKind" class="inp" style="width:150px;flex:0 0 auto"></select>
+          <select id="fExtra" class="inp" style="width:170px;flex:0 0 auto"></select>
+          <button class="btn btn-sm btn-outline" id="fReset">重置</button>
+          <span class="small muted" id="fCount" style="margin-left:auto"></span>
+        </div>
+      </div>
+
+      <!-- 页签按钮由脚本按角色渲染，不走 [data-pane] 那套切换机制，所以不需要 data-tabs -->
+      <div class="tabs" id="rvTabs"></div>
+
+      <div class="card">
+        <div class="card-pad" id="rvList"></div>
+        <div class="pager" id="rvPager"></div>
+</div>
+    </main>
+</div>
+</div>
+
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script>
+/* 审核人＝单位管理员（review.do）；创建者在各自页面提交，来这里看进度与驳回原因 */
+const canReview = App.can('review.do');
+App.mount({ active: canReview ? 'teach-review' : 'teach-submit', title: canReview ? '我的审核' : '我的提交' });
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+const rvPage = { page: 1, size: 10 };
+/* 审核人只看「未审核 / 已审核」两档；非审核人（如教员）只提交，只有「我的提交」一档 */
+let rvTab = canReview ? '未审核' : '我的提交';
+const KIND_CLS = { '课件': 'tag-blue', '课程': 'tag-blue', '试题': 'tag-gray', '试卷': 'tag-gray', '图像试卷': 'tag-amber', '图像包': 'tag-amber', '判图题': 'tag-amber', '专项训练': 'tag-purple' };
+const BACK = ['未通过', '驳回待改'];
+function stCls(s) { return s === '已发布' ? 'tag-green' : s === '审核中' ? 'tag-amber' : s === '未通过' || s === '驳回待改' ? 'tag-red' : 'tag-gray'; }
+
+function tabs() { return canReview ? ['未审核', '已审核'] : ['我的提交']; }
+function rowsOf() {
+  if (rvTab === '未审核') return LMS.reviewList();
+  if (rvTab === '已审核') return LMS.reviewDone();
+  return LMS.reviewMine();
+}
+function countOf(k) {
+  return (k === '未审核' ? LMS.reviewList() : k === '已审核' ? LMS.reviewDone() : LMS.reviewMine()).length;
+}
+
+/* 页签用系统统一的 .tabs（下划线 + 高亮），不再是三个胶囊按钮 */
+function renderTabs() {
+  const bar = document.getElementById('rvTabs');
+  const list = tabs();
+  /* 只有一个页签时整条收起。用 display 而非 hidden：.tabs 是 display:flex 会盖掉 UA 的 [hidden] */
+  if (list.length < 2) { bar.style.display = 'none'; return; }
+  bar.style.display = '';
+  bar.innerHTML = list.map(k => `<button class="${rvTab === k ? 'active' : ''}" data-key="${k}">${k} ${countOf(k)}</button>`).join('');
+  bar.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    rvTab = b.dataset.key;
+    /* 第二个下拉的语义随页签变（提交人 / 结果 / 状态），只清它；关键词和类型是通用条件，继续生效 */
+    F.extra = '';
+    rvPage.page = 1; render();
+  }));
+}
+/* ---------- 筛选 ----------
+   两个下拉的选项都从当前页签的数据里抽，不写死取值；
+   第二个下拉的语义随页签变：未审核=提交人、已审核=审核结果、我的提交=状态 */
+const F = { key: '', kind: '', extra: '' };
+function uniqOf(arr, get) {
+  const seen = {}, out = [];
+  arr.forEach(x => { const v = get(x); if (v && !seen[v]) { seen[v] = 1; out.push(v); } });
+  return out;
+}
+function extraOf(x) {
+  return rvTab === '已审核' ? x.act : rvTab === '我的提交' ? x.status : (x.by || '');
+}
+function extraLabel() {
+  return rvTab === '已审核' ? '审核结果' : rvTab === '我的提交' ? '状态' : '提交人';
+}
+function fillSel(id, allLabel, values, cur) {
+  const sel = document.getElementById(id);
+  sel.innerHTML = '<option value="">' + allLabel + '</option>'
+    + values.map(v => '<option' + (v === cur ? ' selected' : '') + '>' + esc(v) + '</option>').join('');
+}
+function fillFilters() {
+  const all = rowsOf();
+  fillSel('fKind', '全部类型', uniqOf(all, x => x.kind), F.kind);
+  fillSel('fExtra', '全部' + extraLabel(), uniqOf(all, extraOf), F.extra);
+  /* 下拉是静态元素、只换 option，用 onchange 赋值：重复 addEventListener 会累积监听 */
+  document.getElementById('fKind').onchange = e => { F.kind = e.target.value; rvPage.page = 1; renderList(); };
+  document.getElementById('fExtra').onchange = e => { F.extra = e.target.value; rvPage.page = 1; renderList(); };
+}
+function resetFilter() {
+  F.key = ''; F.kind = ''; F.extra = '';
+  document.getElementById('fKey').value = '';
+}
+function filtered() {
+  const kw = F.key.toLowerCase();
+  return rowsOf().filter(x => {
+    if (F.kind && x.kind !== F.kind) return false;
+    if (F.extra && extraOf(x) !== F.extra) return false;
+    if (kw && ((x.id || '') + (x.t || '') + (x.sub || '')).toLowerCase().indexOf(kw) < 0) return false;
+    return true;
+  });
+}
+function hasFilter() { return !!(F.key || F.kind || F.extra); }
+document.getElementById('fKey').addEventListener('input', e => {
+  F.key = e.target.value.trim(); rvPage.page = 1; renderList();
+});
+document.getElementById('fReset').addEventListener('click', () => {
+  resetFilter(); fillFilters(); rvPage.page = 1; renderList();
+});
+
+function renderList() {
+  const all = rowsOf();
+  const arr = filtered();
+  const rows = App.pageSlice(arr, rvPage);
+  document.getElementById('fCount').textContent = arr.length === all.length
+    ? '共 ' + all.length + ' 条'
+    : '筛选出 ' + arr.length + ' / 共 ' + all.length + ' 条';
+  document.getElementById('rvList').innerHTML = rows.length ? `
+    <table class="mini-tb" style="min-width:940px">
+      <thead><tr>
+        <th style="width:9%">类型</th><th style="width:13%">编号</th><th style="width:${rvTab === '已审核' ? '36' : '30'}%">名称 / 摘要</th>
+        <th style="width:10%">${rvTab === '我的提交' ? '状态' : rvTab === '已审核' ? '结果' : '提交人'}</th>
+        <th style="width:12%">时间</th><th style="width:${rvTab === '未审核' ? '20' : '24'}%;text-align:right">操作</th>
+      </tr></thead>
+      <tbody>${rows.map(x => `<tr>
+        <td><span class="tag ${KIND_CLS[x.kind] || 'tag-gray'}">${esc(x.kind)}</span></td>
+        <td class="fp">${esc(x.id)}</td>
+        <td><div class="strong">${esc(x.t)}</div><div class="small muted">${esc(x.sub || '')}</div>
+          ${x.reason ? '<div class="small" style="color:#f87171;margin-top:4px">驳回原因：' + esc(x.reason) + '</div>' : ''}</td>
+        <td>${rvTab === '我的提交' ? '<span class="tag ' + stCls(x.status) + '">' + esc(x.status) + '</span>'
+            : rvTab === '已审核' ? '<span class="tag ' + (x.act === '通过' ? 'tag-green' : 'tag-red') + '">' + esc(x.act) + '</span>'
+            : '<span class="small">' + esc(x.by || '—') + '</span>'}</td>
+        <td class="small muted">${esc(x.at || '—')}</td>
+        <td style="text-align:right;white-space:nowrap">${acts(x)}</td>
+      </tr>`).join('')}</tbody>
+    </table>` : `<div class="small muted">${hasFilter() ? '没有符合条件的内容' : emptyTip()}</div>`;
+  bind();
+  App.pageBar('rvPager', rvPage, arr.length, renderList);
+}
+function acts(x) {
+  if (rvTab === '未审核') return `<button class="btn btn-sm btn-primary" data-ok="${x.kind}|${x.id}">通过</button>
+    <button class="btn btn-sm btn-outline" data-no="${x.kind}|${x.id}">驳回</button>
+    <button class="btn btn-sm btn-outline" data-dt="${x.kind}|${x.id}">详情</button>`;
+  if (rvTab === '我的提交') {
+    if (x.status === '审核中') return '<span class="small muted">审核中</span>';
+    return `<button class="btn btn-sm btn-primary" data-sub="${x.kind}|${x.id}">重新提交</button>
+      <button class="btn btn-sm btn-outline" data-dt="${x.kind}|${x.id}">详情</button>`;
+  }
+  return `<button class="btn btn-sm btn-outline" data-dt="${x.kind}|${x.id}">详情</button>`;
+}
+function emptyTip() {
+  if (rvTab === '未审核') return '暂无待审核内容。';
+  if (rvTab === '我的提交') return '暂无提交记录，课件、课程、试题、试卷、图像包、图像试卷、判图题、专项训练提交审核后会显示在这里。';
+  return '暂无审核记录。';
+}
+function bind() {
+  const q = s => document.querySelectorAll(s);
+  q('[data-ok]').forEach(b => b.addEventListener('click', () => { const p = b.dataset.ok.split('|'); passItem(p[0], p[1]); }));
+  q('[data-no]').forEach(b => b.addEventListener('click', () => { const p = b.dataset.no.split('|'); rejectItem(p[0], p[1]); }));
+  q('[data-sub]').forEach(b => b.addEventListener('click', () => { const p = b.dataset.sub.split('|'); resubmit(p[0], p[1]); }));
+  q('[data-dt]').forEach(b => b.addEventListener('click', () => { const p = b.dataset.dt.split('|'); detailItem(p[0], p[1]); }));
+}
+function render() { renderTabs(); fillFilters(); renderList(); }
+
+function passItem(kind, id) {
+  App.confirmBox({
+    title: '审核通过', ok: '确认通过',
+    text: '确认通过「' + kind + ' · ' + id + '」？通过后状态变为已发布。',
+    onOk: close => { LMS.reviewDo(kind, id, true, ''); App.toast('已通过：' + id); close(); render(); }
+  });
+}
+function rejectItem(kind, id) {
+  App.sheet({
+    title: '驳回 · ' + id, tag: '驳回', width: 520,
+    sections: [{ t: 'html', html: `
+      <div class="f"><label>驳回原因（必填）</label>
+        <textarea id="rjWhy" rows="4" placeholder="如：题干表述有歧义，请明确「随身携带」与「托运」的处置差异"></textarea></div>` }],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '确认驳回', cls: 'btn-primary', on: a => {
+        const why = a.el.querySelector('#rjWhy').value.trim();
+        if (!why) return App.toast('请填写驳回原因');
+        LMS.reviewDo(kind, id, false, why);
+        App.toast('已驳回：' + id); a.close(); render();
+      } }
+    ]
+  });
+}
+function resubmit(kind, id) {
+  App.confirmBox({
+    title: '重新提交审核', ok: '提交',
+    text: '确认把「' + kind + ' · ' + id + '」重新提交给单位管理员审核？',
+    onOk: close => { LMS.reviewSubmit(kind, id); App.toast('已提交：' + id); close(); render(); }
+  });
+}
+function detailItem(kind, id) {
+  const x = LMS.reviewAll().find(y => y.kind === kind && y.id === id);
+  if (!x) return App.toast('未找到该记录');
+  const extra = [];
+  if (kind === '图像试卷') {
+    const e = LMS.findImgExam(id);
+    if (e) extra.push(['采题设备', e.device], ['题量', (e.qs || []).length + ' 题'], ['推荐用时', (e.minutes || 0) + ' 分钟'],
+      ['配分 / 计分', (e.scoreRule || '') + ' · ' + (e.countRule || '')], ['试卷说明', e.desc || '—']);
+  }
+  if (kind === '判图题') {
+    const q = (typeof QBank !== 'undefined' ? QBank.get('image', []) : []).find(y => y.id === id);
+    if (q) {
+      const NAME = { has: '判断有无', kind: '识别类型', zone: '定位位置' };
+      const st = (q.steps || []).map(s => NAME[s.t] || s.t).join(' + ');
+      extra.push(['题型组合', st || '单题型'], ['素材编号', (q.img && q.img.caseId) || q.src || '—'],
+        ['所属题库', q.from === 'pkg' ? '包裹图像库' : '元素图像库']);
+    }
+  }
+  if (kind === '专项训练') {
+    const p = LMS.findPrac(id);
+    if (p) {
+      const r = LMS.pracRule(p);
+      extra.push(['训练场景', r.scene || '—'], ['判图张数', (r.count || 0) + ' 张'],
+        ['包裹来源', (r.caseIds || []).length ? '指定 ' + r.caseIds.length + ' 个（' + r.caseIds.slice(0, 6).join('、') + (r.caseIds.length > 6 ? ' 等' : '') + '）' : '按场景随机抽'],
+        ['限时', r.limitSec ? r.limitSec + 's / 张' : '不限时'],
+        ['下发班级', p.cls || '—'], ['截止日期', p.deadline || '长期有效']);
+    }
+  }
+  if (kind === '图像包') {
+    const p = LMS.findPack(id);
+    if (p) extra.push(['所属图库', LMS.imgLibName(p.lib)], ['图像分类', p.cat || '—'], ['图像数', (p.ids || []).length + ' 张'], ['用途说明', p.note || '—']);
+  }
+  const log = LMS.reviewLog().filter(l => l.kind === kind && l.id === id).slice(0, 5)
+    .map(l => [l.at, l.act + ' · ' + (l.by || '') + (l.reason ? ' · ' + l.reason : '')]);
+  App.sheet({
+    title: '详情 · ' + id, tag: x.status, width: 580,
+    sections: [
+      { t: 'kv', title: '基本信息', items: [
+        ['类型', kind], ['编号', id], ['名称 / 摘要', x.t], ['附加信息', x.sub || '—'],
+        ['提交人', x.by || '—'], ['提交时间', x.at || '—'], ['当前状态', x.status]
+      ].concat(extra).concat(x.reason ? [['驳回原因', x.reason]] : []) },
+      log.length ? { t: 'kv', title: '审核留痕', items: log } : { t: 'html', html: '' }
+    ],
+    actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+  });
+}
+
+App.boot(function () { render(); });
+</script>
+</body>
+</html>

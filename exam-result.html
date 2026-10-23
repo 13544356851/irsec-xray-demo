@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>考核成绩 · 考核中心 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  .res-img { width: 100%; max-width: 260px; border-radius: 10px; overflow: hidden; background: #061229; line-height: 0; }
+  .res-img img.xray-photo { width: 100%; height: auto; display: block; }
+  .res-img svg { width: 100%; height: auto; display: block; }
+  .ex-score { font-size: 46px; font-weight: 900; letter-spacing: 1px; line-height: 1; }
+  @media (max-width: 640px) { .ex-score { font-size: 34px; } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title">
+        <div class="row" style="gap:8px">
+          <button class="btn btn-sm btn-outline" id="btnBack">← 返回考核中心</button>
+          <button class="btn btn-sm btn-primary" id="btnAgain">再考一次</button>
+</div>
+</div>
+      <div id="host"></div>
+    </main>
+</div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script>
+/* =========================================================
+ *  考核成绩页（独立页面）
+ *  机考「交卷」后立即跳转到此：试卷结果由 exam.html 按 key 序列化落本地，
+ *  本页只读不重算，成绩与提交那一刻完全一致（刷新也不变）。
+ * ========================================================= */
+App.mount({ active: 'exam', title: '考核中心' });
+
+/* 个人成绩页只属于参考学员：管理角色（教员 / 单位 / 平台）回到考核安排 */
+if (!App.can('exam.take')) { location.replace('exam.html'); }
+
+const qs = new URLSearchParams(location.search);
+const KEY = qs.get('key') || '';
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function mmss(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+function fmtAt(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+function readResult(k) {
+  try {
+    const raw = localStorage.getItem('demo_exam_result_' + k);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+let R = KEY ? readResult(KEY) : null;
+if (!R) { try { R = readResult(localStorage.getItem('demo_exam_last') || ''); } catch (e) { R = null; } }
+
+/* ---------- 示例成绩 ----------
+   本机查不到交卷记录（清理过浏览器数据 / 没在这儿考过）时，用与 exam.html 同一套题源
+   （图像判读题由 XRay.truth 现算，保证「图所见」＝「题所答」）现算一份 8 题的成绩，
+   保证「查看成绩」总有内容可看；页头会明确标注这是示例数据。 */
+const DEMO_TITLE = qs.get('t') || '新入职员工能力验证';
+function buildDemoResult() {
+  if (!window.XRay || !XRay.truth) return null;
+  const judgeQ = (caseId, seed) => {
+    const t = XRay.truth(seed, { caseId: caseId });
+    return {
+      type: 'img', caseId: caseId, seed: seed,
+      q: '【快速判断】判读图中包裹的 X 光图像，是否存在危险 / 限制物品？',
+      opts: ['存在危险物品，应结合物品类别按规定处置', '未发现危险物品，可正常放行', '图像密度不足，无法判读', '存在危险物品但无需处置'],
+      a: t && t.threat ? 0 : 1,
+      tip: t && t.threat ? `真实判读结论：存在危险物品——${t.cls}。判读要点：先看伪彩定类别，再看轮廓 / 位置。` : '真实判读结论：未发现危险物品，图像无异常密度堆积与可疑轮廓，可放行。'
+    };
+  };
+  const kindQ = (caseId, seed) => {
+    const t = XRay.truth(seed, { caseId: caseId });
+    const kinds = ['火种', '锐器', '弹药', '无违禁品'];
+    const right = t && t.threat ? (t.name || '违禁品') : '无违禁品';
+    const opts = kinds.indexOf(right) >= 0 ? kinds : ['火种', '锐器', '弹药', right];
+    return {
+      type: 'img', caseId: caseId, seed: seed,
+      q: '图中包裹的危险物品属于下列哪一类？', opts: opts, a: opts.indexOf(right),
+      tip: t && t.threat ? `真实判读结论：${t.cls}。可切「高亮增强 / 有机物剔除」复核该物品的密度与轮廓。` : '真实判读结论：未发现危险物品。'
+    };
+  };
+  const txtQ = (q, opts, a, tip) => ({ type: 'txt', q: q, opts: opts, a: a, tip: tip });
+  const QS = [
+    judgeQ('xrc-16', 1101),
+    kindQ('xrc-01', 1102),
+    txtQ('根据《民航安检工作手册》，旅客随身携带液态物品单体容器容积不得超过多少？', ['50 mL', '100 mL', '150 mL', '200 mL'], 1, '国内航班随身携带液态物品每件不超过 100 mL，需置于透明塑料袋中。'),
+    kindQ('xrc-17', 1103),
+    txtQ('X 射线机安全联锁装置失效时的正确处置是？', ['继续运行并加强观察', '立即停机、报告并悬挂故障标识', '调高射线剂量继续判图', '交由旅客自行处理'], 1, '联锁失效属重大安全隐患，须立即停机报告并设置故障标识。'),
+    txtQ('发现疑似爆炸物时的第一处置原则是？', ['立即开包确认', '撤离无关人员、启动预案并上报', '直接搬离行李转盘', '通知旅客自行认领'], 1, '先控制现场、疏散人员并上报，严禁非专业人员触碰。'),
+    judgeQ('xrc-09', 1104),
+    txtQ('图像判读中，伪彩色显示主要用于判断什么？', ['包裹重量', '物品的材质与密度类别', '行李归属旅客', '传送带速度'], 1, '伪彩按材质密度着色：有机物多偏橙、金属偏蓝，用于快速区分材质类别。')
+  ];
+  const WRONG = 3;   /* 示例设定：第 4 题（图像判读）判错，其余答对 */
+  const per = QS.map((q, i) => {
+    const full = q.type === 'img' ? 10 : 5, ok = i !== WRONG;
+    const mineIdx = ok ? q.a : (q.a + 1) % q.opts.length;
+    return {
+      n: i + 1, type: q.type, kind: q.type === 'img' ? '图像判读题' : '理论题', full: full, got: ok ? full : 0, ok: ok,
+      q: q.q, mineIdx: mineIdx, rightIdx: q.a,
+      mine: 'ABCD'[mineIdx] + '. ' + q.opts[mineIdx],
+      right: 'ABCD'[q.a] + '. ' + q.opts[q.a],
+      opts: q.opts, tip: q.tip || '',
+      img: q.type === 'img' ? { caseId: q.caseId || '', seed: q.seed } : null
+    };
+  });
+  const sum = {};
+  per.forEach(x => {
+    sum[x.kind] = sum[x.kind] || { n: 0, got: 0, full: 0 };
+    sum[x.kind].n++; sum[x.kind].full += x.full; sum[x.kind].got += x.got;
+  });
+  const full = per.reduce((s, x) => s + x.full, 0), score = per.reduce((s, x) => s + x.got, 0);
+  return {
+    key: 'DEMO', demo: true, title: DEMO_TITLE,
+    at: '2026-09-28T10:20:00', sec: 300,
+    total: per.length, right: per.filter(x => x.ok).length,
+    score: score, full: full, acc: Math.round(score / full * 1000) / 10, pass: score / full >= .8,
+    kind: sum, per: per
+  };
+}
+if (!R) { try { R = buildDemoResult(); } catch (e) { R = null; } }
+
+document.getElementById('btnBack').addEventListener('click', () => App.go('exam.html'));
+document.getElementById('btnAgain').addEventListener('click', () => App.go('exam.html', { tab: 'ing' }));
+
+const host = document.getElementById('host');
+
+if (!R) {
+  host.innerHTML = `<div class="card card-pad center" style="text-align:center">
+    <div class="strong" style="font-size:16px">没有可展示的考核成绩</div>
+    <div class="small muted mt8">本次机考结果未找到，可能已清理浏览器数据。<br>回到「在线考试」重考一次即可生成成绩。</div>
+    <div class="row" style="gap:8px;justify-content:center;margin-top:16px">
+      <button class="btn btn-primary btn-sm" id="eAgain">去答卷</button>
+      <button class="btn btn-outline btn-sm" id="eHome">返回考核中心</button>
+</div>
+</div>`;
+  host.querySelector('#eAgain').addEventListener('click', () => App.go('exam.html', { tab: 'ing' }));
+  host.querySelector('#eHome').addEventListener('click', () => App.go('exam.html'));
+} else {
+  render();
+}
+
+function imgPreview(x) {
+  if (!x.img || !window.XRay || !XRay.build) return '';
+  return '<div class="res-img">' + XRay.build({ caseId: x.img.caseId || '', seed: x.img.seed, view: 'main', mode: 'color' }) + '</div>';
+}
+function itemHTML(x) {
+  return `<div class="mt8" style="padding:10px;border:1px solid ${x.ok ? '#bbf7d0' : '#fecaca'};border-radius:10px;background:${x.ok ? 'rgba(34,197,94,.05)' : 'rgba(239,68,68,.05)'}">
+    <div class="row between wrap">
+      <span class="strong small">第 ${x.n} 题 · ${esc(x.kind)} ${x.ok ? '✔' : '✘'}</span>
+      <span class="small muted">本题得分 ${x.got} / ${x.full} 分</span>
+</div>
+    <div class="small mt8">${esc(x.q)}</div>
+    ${x.img ? '<div class="mt8">' + imgPreview(x) + '</div>' : ''}
+    <div class="small mt8">你的答案：<b>${esc(x.mine)}</b>　｜　正确答案：<b>${esc(x.right)}</b></div>
+    ${x.tip ? '<div class="small muted mt8">' + esc(x.tip) + '</div>' : ''}
+</div>`;
+}
+
+/* 补考状态（文档第七章第 2 节）——原先写死的「7 天后可申请补考一次」改为按试卷设置推导：
+   ① 是否允许补考由课程加入试卷时设置；② 补考时效＝距正考 N 天后才可申请，留空＝随时；
+   ③ 次数不限，但补考通过后不能再补考；④ 记录补考通过的科目、成绩与时间；
+   ⑤ 实操补考成绩由系统人为录入。 */
+function resitInfo() {
+  if (!R || !LMS.findExam) return null;
+  const e = LMS.findExam(R.gid || '');
+  if (!e) return null;
+  const me = (DB.me && DB.me.name) || '李慕辰';
+  const mine = LMS.myResitLogs(me).filter(l => l.gid === KEY);
+  return { exam: e, allowed: LMS.resitable(e), mine: mine,
+    passed: mine.filter(l => l.pass)[0] || null,
+    openAt: LMS.resitOpenAt(e, R.at),
+    ready: LMS.resitReady(e, R.at) };
+}
+function resitHTML() {
+  const r = resitInfo();
+  if (!r) return '';
+  if (!r.allowed) return '<div class="small muted mt8">本场考核不安排补考。</div>';
+  if (r.passed) {
+    return '<div class="small mt8" style="color:#4ade80">补考已通过 · ' + esc(fmtAt(r.passed.at))
+      + ' · ' + esc(r.passed.subject) + ' ' + r.passed.score + ' 分；补考通过后不再安排补考。</div>';
+  }
+  const after = +r.exam.resitAfter || 0;
+  if (!r.ready) {
+    return '<div class="small muted mt8">不合格项可在 ' + esc(r.openAt)
+      + ' 之后申请补考（正考结束后 ' + after + ' 天）。</div>';
+  }
+  const rows = r.mine.map(l => '<li>' + esc(fmtAt(l.at)) + ' · ' + esc(l.subject) + ' '
+    + (l.score == null ? '—' : l.score) + ' 分 · ' + (l.pass ? '通过' : '未通过') + '</li>').join('');
+  return '<div class="row wrap mt8" style="gap:8px">'
+    + '<button class="btn btn-primary btn-sm" id="btnResit">申请补考</button>'
+    + '<span class="small muted">' + (r.mine.length ? '已补考 ' + r.mine.length + ' 次，次数不限'
+      : (after ? '正考结束后 ' + after + ' 天可申请补考' : '随时可申请补考')) + '</span></div>'
+    + (rows ? '<ul class="small muted mt8" style="margin:0;padding-left:18px">' + rows + '</ul>' : '');
+}
+function applyResit() {
+  const r = resitInfo();
+  if (!r) { App.toast('未找到本场考核'); return; }
+  const e = r.exam, me = (DB.me && DB.me.name) || '李慕辰';
+  App.sheet({
+    title: '申请补考', center: true, width: 560,
+    sections: [{ t: 'html', html: '<div class="sheet-sec"><div style="line-height:2;font-size:13.5px">'
+      + '<div><b>科目：</b>' + esc(e.title || '—') + '</div>'
+      + '<div><b>补考试卷：</b>' + esc(LMS.resitPaper(e)) + '</div>'
+      + '<div><b>正考成绩：</b>' + R.score + ' / ' + R.full + ' 分（' + (R.pass ? '合格' : '不合格') + '）</div>'
+      + '<div><b>已补考：</b>' + r.mine.length + ' 次</div>'
+      + '<div class="small muted">补考成绩通过后不能再补考；实操补考成绩由培训部门录入。</div>'
+      + '</div></div>' }],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '开始补考', cls: 'btn-primary', on: a => { a.close(); App.go('exam.html', { tab: 'ing' }); } }
+    ]
+  });
+}
+
+function render() {
+  const wrong = R.total - R.right;
+  const kinds = Object.keys(R.kind || {}).map(k => {
+    const t = R.kind[k], rate = t.full ? Math.round(t.got / t.full * 100) : 0;
+    return { k: k, txt: `${esc(k)} ${t.got}/${t.full} 分（${rate}%）`, rate: rate };
+  });
+  host.innerHTML = `
+    <div class="card card-pad" style="border:1px solid var(--line);border-radius:14px">
+      <div class="row between wrap">
+        <div style="min-width:0">
+          <div class="strong" style="font-size:16px">${esc(R.title)}</div>
+          ${R.demo ? `<div class="row wrap center mt8" style="gap:6px">
+            <span class="tag tag-amber">示例成绩</span>
+            <span class="small muted">本机未检测到交卷记录，以下为该场次的示例数据；点「再考一次」可生成你自己的成绩</span>
+          </div>` : ''}
+          <div class="small muted mt8">交卷时间 ${esc(fmtAt(R.at))}　·　用时 ${mmss(R.sec)}　·　满分 ${R.full} 分，${esc(R.pass ? '成绩合格' : '未达合格线（≥ 80 分制）')}</div>
+</div>
+        <div class="row center" style="gap:10px">
+          <div style="text-align:right">
+            <div class="ex-score" style="color:${R.pass ? '#4ade80' : '#f87171'}">${R.acc.toFixed ? R.acc.toFixed(1) : R.acc}</div>
+            <div class="small muted">折算百分制 · 得分 ${R.score} / ${R.full}</div>
+</div>
+          <span class="tag ${R.pass ? 'tag-green' : 'tag-red'}">${R.pass ? '合格' : '不合格'}</span>
+</div>
+</div>
+      <div class="stat-grid mt16" style="grid-template-columns:repeat(4,1fr);gap:10px">
+        <div class="stat" style="box-shadow:none"><div class="lbl">题量</div><div class="val">${R.total}</div></div>
+        <div class="stat" style="box-shadow:none"><div class="lbl">答对</div><div class="val">${R.right}</div></div>
+        <div class="stat" style="box-shadow:none"><div class="lbl">用时</div><div class="val">${mmss(R.sec)}</div></div>
+        <div class="stat" style="box-shadow:none"><div class="lbl">错题</div><div class="val" style="color:${wrong ? '#f87171' : ''}">${wrong}</div></div>
+</div>
+      ${kinds.length ? '<div class="row wrap mt8" style="gap:8px">' + kinds.map(k => (
+    `<span class="tag ${k.rate >= 80 ? 'tag-green' : k.rate >= 60 ? 'tag-blue' : 'tag-red'}">${k.txt}</span>`)).join('') + '</div>' : ''}
+      ${resitHTML()}
+      <div class="row wrap mt16" style="gap:8px">
+        <button class="btn btn-primary btn-sm" id="btnAi">查看 AI 分析</button>
+        <button class="btn btn-outline btn-sm" id="btnAgain2">再考一次</button>
+        <button class="btn btn-outline btn-sm" id="btnWrong">把 ${wrong} 道错题加入错题本</button>
+        <a class="btn btn-outline btn-sm" href="wrong.html?tab=exam">考核错题集</a>
+</div>
+</div>
+    <div id="aiHost"></div>
+    <div class="mt16">
+      <div class="row between wrap mb8">
+        <div class="strong">逐题解析<span class="small muted">　共 ${R.total} 题，错题 ${wrong} 题</span></div>
+        <label class="small muted row center" style="gap:6px;cursor:pointer"><input type="checkbox" id="onlyWrong">只看错题</label>
+</div>
+      <div id="perList"></div>
+</div>`;
+  const rb = host.querySelector('#btnResit');
+  if (rb) rb.addEventListener('click', applyResit);
+  host.querySelector('#btnAi').addEventListener('click', showAnalysis);
+  host.querySelector('#btnAgain2').addEventListener('click', () => App.go('exam.html', { tab: 'ing' }));
+  host.querySelector('#btnWrong').addEventListener('click', addWrong);
+  host.querySelector('#onlyWrong').addEventListener('change', paintList);
+  paintList();
+}
+
+function paintList() {
+  const only = !!(host.querySelector('#onlyWrong') && host.querySelector('#onlyWrong').checked);
+  const list = (R.per || []).filter(x => !only || !x.ok);
+  const box = host.querySelector('#perList');
+  box.innerHTML = list.length
+    ? list.map(itemHTML).join('')
+    : '<div class="small muted" style="padding:10px;border:1px dashed var(--line);border-radius:10px">本次没有错题，全部答对。</div>';
+}
+
+function addWrong() {
+  let n = 0;
+  (R.per || []).forEach(x => {
+    if (x.ok) return;
+    /* 带完整字段写入：错题集（考核页）可直接渲染原题选项与 X 光图像 */
+    LMS.addWrong({
+      gid: '', lesson: R.title, src: 'exam', kind: x.kind, q: x.q, mine: x.mine, right: x.right,
+      tip: x.tip, opts: x.opts || null, img: x.img ? { caseId: x.img.caseId || '', seed: x.img.seed } : null
+    });
+    n++;
+  });
+  App.toast(n ? ('已把 ' + n + ' 道错题加入错题本') : '本次没有错题');
+}
+
+/* ---------- AI 试卷分析（融入成绩页，不再跳回考核中心页签） ---------- */
+let aiOn = false;
+function showAnalysis() {
+  const box = host.querySelector('#aiHost');
+  if (!aiOn) { box.innerHTML = aiHTML(); aiOn = true; bindAi(); }
+  box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+function aiHTML() {
+  const wrongs = (R.per || []).filter(x => !x.ok);
+  const byKind = {};
+  wrongs.forEach(x => { byKind[x.kind] = (byKind[x.kind] || 0) + 1; });
+  const kinds = Object.keys(R.kind || {}).map(k => {
+    const t = R.kind[k];
+    return { k: k, n: t.n, rate: t.full ? Math.round(t.got / t.full * 100) : 0, wrong: byKind[k] || 0 };
+  });
+  const tips = kinds.map(t => {
+    if (!t.wrong) return `<li><b>${esc(t.k)}</b>：本场 ${t.n} 题全对，得分率 ${t.rate}%，保持稳定。</li>`;
+    return `<li><b>${esc(t.k)}</b>：错 ${t.wrong} / ${t.n} 题，得分率 ${t.rate}%，建议用双视角 / 多角度复核重做这 ${t.wrong} 题后再测一轮。</li>`;
+  });
+  const avg = Math.round(R.sec / R.total);
+  tips.push(`<li><b>速度</b>：平均 ${avg}s / 题${avg > 15 ? '，偏慢，建议做限时场景化训练把节奏压到 12s 左右' : '，节奏正常'}。</li>`);
+  return `<div class="card mt16">
+    <div class="card-head"><h3>AI 试卷分析</h3></div>
+    <div class="card-pad">
+      ${kinds.length ? '<canvas id="aiChart" style="width:100%;height:180px"></canvas>' : ''}
+      <ul class="timeline mt16 small">${tips.join('')}</ul>
+      <div class="row wrap mt16" style="gap:8px">
+        <button class="btn btn-primary btn-sm" id="aiPlan">生成提升计划</button>
+        <a class="btn btn-outline btn-sm" href="wrong.html?tab=exam">去考核错题集重练</a>
+</div>
+</div>
+</div>`;
+}
+function bindAi() {
+  const kinds = Object.keys(R.kind || {}).map(k => {
+    const t = R.kind[k];
+    return { l: k, v: t.full ? Math.round(t.got / t.full * 100) : 0 };
+  });
+  if (kinds.length && App.chart && App.chart.bars) {
+    App.chart.bars(host.querySelector('#aiChart'), kinds, { c1: '#38bdf8', c2: '#1552c9' });
+  }
+  const plan = host.querySelector('#aiPlan');
+  if (plan) plan.addEventListener('click', genPlan);
+}
+function genPlan() {
+  const wrongs = (R.per || []).filter(x => !x.ok);
+  const days = [
+    ['第 1 天', '错题逐题回看 15 min（先看图复核再作答）', '补齐本场 ' + wrongs.length + ' 道错题'],
+    ['第 2 天', '同类易混样本辨析 15 min', '强化易混组别'],
+    ['第 3 天', '双视角对照训练 20 min', '消除单视角遮挡误判'],
+    ['第 4 天', '颗粒度区分训练 15 min', '提升低密度边缘分辨'],
+    ['第 5 天', '场景化限时训练 20 图', '把判图速度压到 12s/图'],
+    ['第 6 天', '错题重练 + 复盘 12 题', '巩固薄弱点'],
+    ['第 7 天', '综合测评（30 图）', '验证提升效果']];
+  App.sheet({
+    title: '薄弱点突破 · 7 天计划', tag: '待开启', width: 580,
+    sections: [
+      { t: 'kv', title: '计划概览', items: [['本场错题', wrongs.length + ' 题'], ['计划周期', '7 天'], ['预计学时', '2.5 学时'], ['目标', '错题全部标记为已掌握']] },
+      { t: 'list', title: '每日任务', items: days.map(d => ({ title: d[0] + '：' + d[1], meta: d[2], state: 'todo' })) },
+      { t: 'html', html: `<div class="small muted">开启后计划将写入「今日任务」，并在工作台按日提醒。</div>` }
+    ],
+    actions: [
+      { text: '稍后再说', cls: 'btn-outline', on: a => a.close() },
+      { text: '开启计划', cls: 'btn-primary', on: a => {
+          const KEY = 'demo_today_tasks';
+          let arr = []; try { arr = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { arr = []; }
+          days.forEach(d => { if (!arr.some(x => x.t === d[0] + '：' + d[1])) arr.unshift({ t: d[0] + '：' + d[1], from: '提升计划' }); });
+          localStorage.setItem(KEY, JSON.stringify(arr.slice(0, 20)));
+          a.close(); App.toast('《薄弱点突破 7 天计划》已开启并写入今日任务'); } }
+    ]
+  });
+}
+</script>
+</body>
+</html>

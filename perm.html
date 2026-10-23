@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>权限管理 · 单位管理舱</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  /* 功能权限：树形勾选。一级是功能分组，二级缩进，勾父节点连带全选子项 */
+  .ptree { padding-right: 4px; }
+  .pt-row { display: flex; align-items: center; gap: 10px; padding: 10px 2px;
+    border-bottom: 1px dashed rgba(148,163,184,.16); cursor: pointer; }
+  .pt-row:last-child { border-bottom: 0; }
+  .pt-g { font-size: 14px; font-weight: 700; color: #dbeafe; }
+  .pt-i { padding-left: 30px; font-size: 13.5px; color: #cbd5e1; }
+  .pt-g:hover, .pt-i:hover { color: #fff; }
+  /* 复选框做成圆角方块，勾选 / 半选为蓝底白勾 */
+  .ptree input[type=checkbox] { appearance: none; -webkit-appearance: none; flex: none;
+    width: 20px; height: 20px; border-radius: 6px; border: 1.5px solid rgba(148,163,184,.45);
+    background: transparent; position: relative; cursor: pointer; transition: .15s; }
+  .ptree input[type=checkbox]:checked,
+  .ptree input[type=checkbox]:indeterminate { background: #2f7fe8; border-color: #2f7fe8; }
+  .ptree input[type=checkbox]:checked::after { content: ''; position: absolute; left: 6px; top: 2px;
+    width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(42deg); }
+  .ptree input[type=checkbox]:indeterminate::after { content: ''; position: absolute; left: 4.5px; top: 8px;
+    width: 8px; height: 2px; border-radius: 1px; background: #fff; }
+  .ptree input[type=checkbox]:disabled { opacity: .45; cursor: not-allowed; }
+  .code-cell { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #7dd3fc; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title"></div>
+
+      <div class="card">
+        <div class="query">
+          <div class="f"><label>关键词</label>
+            <input id="fKw" placeholder="角色名称 / 编码 / 描述"></div>
+          <div class="f"><label>角色类型</label>
+            <select id="fType">
+              <option value="">全部</option>
+              <option value="builtin">内置角色</option>
+              <option value="custom">自定义角色</option>
+            </select></div>
+          <div class="acts">
+            <button class="btn btn-sm btn-primary" id="btnSearch">查询</button>
+            <button class="btn btn-sm btn-outline" id="btnReset">重置</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mt16">
+        <div class="card-head">
+          <h3>角色列表</h3>
+          <button class="btn btn-sm btn-primary" id="btnNewRole">新增角色</button>
+        </div>
+        <table class="tb"><thead><tr><th style="width:20%">角色名称</th><th style="width:16%">角色编码</th><th>描述</th><th style="width:15%">创建时间</th><th style="width:14%">操作</th></tr></thead><tbody id="roleTbody"></tbody></table>
+        <div class="pager" id="rolePager"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'perm', title: '权限管理', });
+
+const CAN_PERM = App.can('org.perm');
+
+/* ---------- 功能点清单 ----------
+   权限 key 与 app.js 的 PERMS 一一对应；这里只决定「抽屉里能勾哪些」，
+   判断逻辑不在这里 */
+/* 功能权限清单。分组名与功能名一律取系统侧栏菜单里的真实模块名，
+   方便直接对照「能看到哪些页面 / 页面里能点哪些按钮」。
+   每项的第一个值是权限标识，与 App.can() 在各页面判断时使用的保持一致，
+   因此这里的勾选结果会真实作用到对应页面上 */
+const PERM_DEFS = [
+  { g: '学习与考核', items: [
+    ['learn', '学习中心'],
+    ['train.take', '专项训练'],
+    ['exam.take', '考核中心'],
+    ['cert.self', '证书中心'],
+    ['contest', '游戏中心']
+  ] },
+  { g: '教学教务', items: [
+    ['train.manage', '培训班管理'],
+    ['lib.manage', '图像管理'],
+    ['ques.view', '题库查看'],
+    ['ques.edit', '题库编辑'],
+    ['paper.compose', '知识试卷库'],
+    ['exam.view', '考核结果']
+  ] },
+  { g: '单位管理舱', items: [
+    ['org.manage', '单位事务'],
+    ['review.do', '我的审核']
+  ] },
+  { g: '证书管理', items: [
+    ['cert.sign', '证书签发'],
+    ['cert.manage', '证书台账与预警'],
+    ['cert.verify', '证书查验']
+  ] },
+  { g: '运维与配置', items: [
+    ['org.perm', '权限管理']
+  ] },
+  { g: '我的', items: [
+    ['message', '消息中心'],
+    ['profile', '个人中心']
+  ] }
+];
+
+/* ---------- 角色数据 ----------
+   内置 4 个角色是系统运行的前提（菜单、权限判断都按编码取），不可删除；
+   自定义角色存 demo_roles，功能权限存 demo_perm[编码]，与 App.can 共用同一份 */
+const BUILTIN = [
+  { code: 'student', n: '学员', d: '在岗安检人员，参与课程学习、专项训练与在线考核', at: '2024-03-12 10:20' },
+  { code: 'teacher', n: '教员', d: '承担课程与题库建设、授课与培训班管理', at: '2024-03-12 10:22' },
+  { code: 'org', n: '单位管理员', d: '单位人事与培训主管，负责本单位培训全流程与台账', at: '2024-05-06 09:14' },
+  { code: 'admin', n: '超级管理员', d: '平台运营与系统运维，拥有全部功能权限', at: '2024-01-08 08:30' }
+].map(r => Object.assign({ builtin: true }, r));
+
+const K_ROLES = 'demo_roles';
+function customRoles() { try { return JSON.parse(localStorage.getItem(K_ROLES) || '[]'); } catch (e) { return []; } }
+function saveCustom(list) { try { localStorage.setItem(K_ROLES, JSON.stringify(list)); } catch (e) {} }
+function allRoles() { return BUILTIN.concat(customRoles()); }
+function roleByCode(code) { return allRoles().filter(r => r.code === code)[0]; }
+
+/* 自定义角色的权限单独存，和内置角色共用 demo_perm 这张表 */
+function dropPerm(key) {
+  try {
+    const ov = JSON.parse(localStorage.getItem('demo_perm') || '{}');
+    delete ov[key];
+    localStorage.setItem('demo_perm', JSON.stringify(ov));
+  } catch (e) {}
+}
+
+let Q = { kw: '', type: '' };
+
+function filtered() {
+  const kw = Q.kw.trim().toLowerCase();
+  return allRoles().filter(r => {
+    if (Q.type === 'builtin' && !r.builtin) return false;
+    if (Q.type === 'custom' && r.builtin) return false;
+    if (!kw) return true;
+    return (r.n + ' ' + r.code + ' ' + (r.d || '')).toLowerCase().indexOf(kw) >= 0;
+  });
+}
+
+const rolePage = { page: 1, size: 10 };
+
+function render() {
+  const list = filtered(), rows = App.pageSlice(list, rolePage);
+  document.getElementById('roleTbody').innerHTML = rows.length ? rows.map(r => `
+    <tr>
+      <td class="strong">${r.n}</td>
+      <td class="code-cell">${r.code}</td>
+      <td class="small muted">${r.d || '—'}</td>
+      <td class="small muted">${r.at || '—'}</td>
+      <td class="row" style="gap:6px">
+        <button class="btn btn-sm btn-outline" data-edit="${r.code}">编辑</button>
+        ${r.builtin
+          ? `<button class="btn btn-sm btn-outline" disabled title="内置角色不可删除">删除</button>`
+          : `<button class="btn btn-sm btn-outline" data-del="${r.code}">删除</button>`}
+      </td>
+    </tr>`).join('')
+    : `<tr><td colspan="5" class="small muted" style="text-align:center;padding:28px">没有匹配的角色</td></tr>`;
+
+  document.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => openForm(roleByCode(b.dataset.edit))));
+  document.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => askDel(roleByCode(b.dataset.del))));
+  App.pageBar('rolePager', rolePage, list.length, render);
+}
+
+/* ---------- 新增 / 编辑 ---------- */
+/* 功能权限：树形勾选。一级是功能分组，二级缩进一层；
+   勾父节点连带全选该组子项，只勾一部分时父节点呈半选态 */
+function permBoxHTML(checked, locked) {
+  const rows = PERM_DEFS.map((g, gi) => `
+    <label class="pt-row pt-g">
+      <input type="checkbox" data-all="${gi}"${locked ? ' disabled' : ''}>
+      <span>${g.g}</span>
+    </label>
+    ${g.items.map(([k, n]) => `
+      <label class="pt-row pt-i">
+        <input type="checkbox" data-k="${k}"${checked.indexOf(k) >= 0 ? ' checked' : ''}${locked ? ' disabled' : ''}>
+        <span>${n}</span>
+      </label>`).join('')}`).join('');
+  return `<div class="ptree" id="ptree">${rows}</div>`;
+}
+
+function openForm(role) {
+  if (!CAN_PERM) return App.toast('当前角色无权限管理权限');
+  const isNew = !role;
+  const locked = !!role && role.builtin;   // 内置角色：只能看，不能改
+  const checked = isNew ? [] : App.permOf(role.code);
+  /* 编辑中的功能清单：下拉选中即入列，点 × 出列，提交时取这份 */
+  let picked = checked.slice();
+
+  const api = App.sheet({
+    title: isNew ? '新增角色' : '编辑角色', tag: isNew ? '' : role.code, width: 680,
+    sections: [
+      { t: 'form', layout: 'grid', title: '基本信息', submit: false, fields: [
+        { k: 'n', label: '角色名称', req: true, wide: true, value: isNew ? '' : role.n, ph: '例如：科室主管' },
+        { k: 'code', label: '角色编码', req: true, value: isNew ? '' : role.code, ph: '英文，如 section_lead' },
+        { k: 'd', label: '描述', wide: true, value: isNew ? '' : (role.d || ''), ph: '这个角色负责什么' }
+      ], onSubmit: v => {
+        if (!CAN_PERM) return App.toast('当前角色无权限管理权限');
+        const name = (v.n || '').trim();
+        if (!name) return App.toast('请填写角色名称');
+        const code = (v.code || '').trim();
+        if (!/^[A-Za-z][A-Za-z0-9_]{1,15}$/.test(code)) return App.toast('角色编码需 2-16 位英文字母开头，可含数字与下划线');
+
+        if (isNew) {
+          if (roleByCode(code)) return App.toast('角色编码「' + code + '」已存在');
+          const chosen = picked.slice();
+          const list = customRoles();
+          list.push({ code: code, n: name, d: (v.d || '').trim(), at: nowText() });
+          saveCustom(list);
+          App.setPerm(code, chosen);
+          api.close(); render();
+          App.toast('已新增角色「' + name + '」：' + chosen.length + ' 项功能');
+        } else if (locked) {
+          api.close();
+        } else {
+          const list = customRoles().map(r => r.code === role.code
+            ? Object.assign({}, r, { n: name, d: (v.d || '').trim() }) : r);
+          saveCustom(list);
+          App.setPerm(role.code, picked.slice());
+          api.close(); render();
+          App.toast('已保存角色「' + name + '」');
+        }
+      } },
+      { t: 'html', title: locked ? '功能权限（内置角色只读）' : '功能权限', html:
+        `<div class="small muted" style="margin-bottom:10px">选择该角色可执行的功能。移除某项后，对应页面上的按钮将不再显示。</div>` +
+        permBoxHTML(checked, locked) }
+    ],
+    actions: isNew
+      ? [{ text: '取消', cls: 'btn-outline', on: a => a.close() }, { text: '创建', cls: 'btn-primary', submit: true }]
+      : locked
+        ? [{ text: '关闭', cls: 'btn-outline', on: a => a.close() }]
+        : [{ text: '取消', cls: 'btn-outline', on: a => a.close() }, { text: '保存', cls: 'btn-primary', submit: true }]
+  });
+
+  /* 编码是角色的唯一标识，一旦创建不再允许修改（改了各处权限记录就对不上） */
+  if (!isNew) {
+    const ci = api.el.querySelector('input[name="code"]');
+    if (ci) { ci.readOnly = true; ci.style.opacity = '.55'; ci.style.cursor = 'not-allowed'; }
+  }
+
+  /* 功能权限：树形勾选绑定。勾子项即时反映到父节点的全选 / 半选状态 */
+  const tree = api.el.querySelector('#ptree');
+  if (tree) {
+    const items = () => Array.prototype.slice.call(tree.querySelectorAll('[data-k]'));
+
+    function sync() {
+      picked = items().filter(b => b.checked).map(b => b.dataset.k);
+      PERM_DEFS.forEach((g, gi) => {
+        const on = g.items.filter(x => picked.indexOf(x[0]) >= 0).length;
+        const head = tree.querySelector('[data-all="' + gi + '"]');
+        head.checked = on === g.items.length;
+        head.indeterminate = on > 0 && on < g.items.length;
+      });
+    }
+
+    items().forEach(b => b.addEventListener('change', sync));
+
+    /* 点父节点：整组跟着全选 / 取消 */
+    PERM_DEFS.forEach((g, gi) => {
+      tree.querySelector('[data-all="' + gi + '"]').addEventListener('change', function () {
+        g.items.forEach(([k]) => { tree.querySelector('[data-k="' + k + '"]').checked = this.checked; });
+        sync();
+      });
+    });
+
+    sync();
+  }
+}
+
+function nowText() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+
+/* ---------- 删除 ---------- */
+function askDel(role) {
+  if (!CAN_PERM) return App.toast('当前角色无权限管理权限');
+  if (role.builtin) return App.toast('内置角色不可删除');
+  App.confirmBox({
+    title: '删除角色', danger: true, ok: '确认删除',
+    text: '确认删除「' + role.n + '」（' + role.code + '）？已指派该角色的人员将失去对应权限。',
+    onOk: close => { close(); doDel(role); }
+  });
+}
+
+function doDel(role) {
+  saveCustom(customRoles().filter(r => r.code !== role.code));
+  dropPerm(role.code);
+  render();
+  App.toast('已删除角色「' + role.n + '」');
+}
+
+/* ---------- 筛选 ---------- */
+document.getElementById('btnSearch').addEventListener('click', () => {
+  Q.kw = document.getElementById('fKw').value;
+  Q.type = document.getElementById('fType').value;
+  render();
+});
+document.getElementById('btnReset').addEventListener('click', () => {
+  document.getElementById('fKw').value = '';
+  document.getElementById('fType').value = '';
+  Q = { kw: '', type: '' };
+  render();
+});
+document.getElementById('fKw').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('btnSearch').click();
+});
+document.getElementById('btnNewRole').addEventListener('click', () => openForm(null));
+
+if (!CAN_PERM) document.getElementById('btnNewRole').classList.add('hide');
+
+render();
+</script>
+</body>
+</html>

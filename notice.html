@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>系统公告 · 单位管理舱</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title"></div>
+
+      <!-- 筛选条独立一块，下面单独一块列表，与员工档案页保持一致 -->
+      <div class="card card-pad mb16">
+        <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
+          <input id="fKey" class="inp" placeholder="搜索标题" style="width:240px;flex:0 0 auto">
+          <select id="fRange" class="inp" style="width:180px;flex:0 0 auto"></select>
+          <select id="fStatus" class="inp" style="width:130px;flex:0 0 auto"></select>
+          <button class="btn btn-sm btn-outline" id="fReset">重置</button>
+          <span class="small muted" id="fCount" style="margin-left:auto"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>系统公告</h3>
+          <div class="row" style="gap:8px">
+            <button class="btn btn-sm btn-primary perm-cfg" id="btnNewBulletin">+ 新建公告</button>
+          </div>
+        </div>
+        <table class="tb">
+          <thead><tr><th>标题</th><th style="white-space:nowrap">投放范围</th><th>时间</th>
+            <th style="white-space:nowrap">状态</th><th style="white-space:nowrap">附件</th>
+            <th style="white-space:nowrap">操作</th></tr></thead>
+          <tbody id="bulletinBody"></tbody>
+        </table>
+        <div class="pager" id="bulletinPager"></div>
+      </div>
+    </main>
+</div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'notice', title: '系统公告', });
+
+/* 发布动作属于单位管理舱写权限；只读角色进来只看公告列表 */
+const CAN_CFG = App.can('org.manage');
+if (!CAN_CFG) {
+  document.querySelectorAll('.perm-cfg').forEach(b => b.style.display = 'none');
+}
+
+/* ---------- 公告列表 ----------
+   种子数据来自 data.js；新建的公告另存 localStorage，刷新后仍然在。
+   种子里的 ty（原「类型」）已弃用，公告不再区分类型 */
+const K_BULLETIN = 'demo_bulletins';
+function myBulletins() {
+  try { return JSON.parse(localStorage.getItem(K_BULLETIN) || '[]'); } catch (e) { return []; }
+}
+const BULLETINS = myBulletins().concat(DB.sys.notices.map(n => ({
+  t: n.t, r: n.r, d: n.d, s: n.s, files: []
+})));
+
+/* ---------- 筛选 ----------
+   投放范围 / 状态两个下拉的选项从现有数据里抽，新增公告带来新取值时会自动跟上 */
+function fillSelect(id, allLabel, values) {
+  const sel = document.getElementById(id);
+  sel.innerHTML = '<option value="">' + allLabel + '</option>'
+    + values.map(v => '<option>' + App.esc(v) + '</option>').join('');
+}
+function uniq(key) {
+  const seen = {}, out = [];
+  BULLETINS.forEach(n => { if (n[key] && !seen[n[key]]) { seen[n[key]] = 1; out.push(n[key]); } });
+  return out;
+}
+let filtersFilled = false;
+/* keep=true 用在新增公告之后：重填选项但保留用户已选的条件 */
+function fillFilters(keep) {
+  const old = {
+    r: document.getElementById('fRange').value,
+    s: document.getElementById('fStatus').value
+  };
+  fillSelect('fRange', '全部范围', uniq('r'));
+  fillSelect('fStatus', '全部状态', uniq('s'));
+  if (keep) {
+    document.getElementById('fRange').value = old.r;
+    document.getElementById('fStatus').value = old.s;
+  }
+  filtersFilled = true;
+}
+
+function matched() {
+  const kw = document.getElementById('fKey').value.trim().toLowerCase();
+  const rg = document.getElementById('fRange').value;
+  const st = document.getElementById('fStatus').value;
+  return BULLETINS.filter(n =>
+    (!kw || String(n.t).toLowerCase().indexOf(kw) >= 0) &&
+    (!rg || n.r === rg) &&
+    (!st || n.s === st));
+}
+
+const bltPage = { page: 1, size: 10 };
+
+function renderBulletins() {
+  if (!filtersFilled) fillFilters();
+  const list = matched(), rows = App.pageSlice(list, bltPage);
+  document.getElementById('fCount').textContent =
+    list.length === BULLETINS.length ? '共 ' + BULLETINS.length + ' 条'
+      : '筛选出 ' + list.length + ' / 共 ' + BULLETINS.length + ' 条';
+
+  if (!rows.length) {
+    document.getElementById('bulletinBody').innerHTML =
+      '<tr><td colspan="6"><div class="small muted" style="padding:26px 0;text-align:center">没有符合条件的公告</div></td></tr>';
+    App.pageBar('bulletinPager', bltPage, list.length, renderBulletins);
+    return;
+  }
+  document.getElementById('bulletinBody').innerHTML = rows.map(n => `
+    <tr><td>${App.esc(n.t)}</td>
+      <td class="small" style="white-space:nowrap">${App.esc(n.r)}</td>
+      <td class="small muted">${App.esc(n.d)}</td>
+      <td style="white-space:nowrap"><span class="tag ${n.s === '已发布' ? 'tag-green' : 'tag-amber'}">${App.esc(n.s)}</span></td>
+      <td class="small" style="white-space:nowrap">${n.files && n.files.length
+        ? '<span class="tag tag-gray">附件 ' + n.files.length + '</span>' : '<span class="muted">—</span>'}</td>
+      <td><div class="row" style="gap:6px">
+        <button class="btn btn-sm btn-outline" data-act="detail" data-title="预览" data-text="预览">预览</button>
+        ${CAN_CFG ? `<button class="btn btn-sm btn-primary" data-act="confirm" data-title="发布" data-text="发布" data-done="发布完成">发布</button>` : ''}</div></td></tr>`).join('');
+  App.pageBar('bulletinPager', bltPage, list.length, renderBulletins);
+}
+renderBulletins();
+
+/* 任一条件变化就重查；关键词用 input 事件，边打边筛 */
+document.getElementById('fKey').addEventListener('input', renderBulletins);
+['fRange', 'fStatus'].forEach(id => document.getElementById(id).addEventListener('change', renderBulletins));
+document.getElementById('fReset').addEventListener('click', () => {
+  document.getElementById('fKey').value = '';
+  ['fRange', 'fStatus'].forEach(id => { document.getElementById(id).value = ''; });
+  renderBulletins();
+});
+
+/* ---------- 新建公告（弹窗） ---------- */
+const RANGES = ['全部用户', '首都机场安检站', '第 12 期取证班', '全体教员'];
+const pad2 = n => String(n).padStart(2, '0');
+function nowText() {
+  const d = new Date();
+  return pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()) + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+}
+function sizeText(b) {
+  if (!b) return '';
+  if (b < 1024) return b + ' B';
+  if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+  return (b / 1048576).toFixed(1) + ' MB';
+}
+
+/* 附件在弹窗里暂存：只记文件名与大小，不把文件内容写进 localStorage（那是演示存储，塞不下） */
+let attach = [];
+function attachHTML() {
+  if (!attach.length) return '<div class="small muted">未添加附件</div>';
+  return attach.map((f, i) =>
+    '<div class="row between" style="padding:6px 0;border-bottom:1px dashed var(--line)">'
+    + '<span class="small">' + App.esc(f.n) + ' <span class="muted">' + sizeText(f.size) + '</span></span>'
+    + '<button type="button" class="btn btn-sm btn-outline" data-att-del="' + i + '">移除</button>'
+    + '</div>').join('');
+}
+const ATT_TIP_EMPTY = '未选择文件 · 支持 PDF / Word / Excel / 图片';
+
+function openNewBulletin() {
+  attach = [];
+  const api = App.sheet({
+    title: '新建公告', center: true, width: 760,
+    sections: [
+      { t: 'form', title: '', layout: 'grid', submit: false, fields: [
+        { k: 't', label: '标题', req: true, wide: true, ph: '如：2026 年度复训考核安排' },
+        { k: 'r', label: '投放范围', type: 'select', options: RANGES },
+        { k: 'd', label: '计划时间', ph: '如 10-12 14:00' },
+        { k: 'body', label: '正文', type: 'textarea', wide: true, ph: '填写公告正文' }
+      ] },
+      { t: 'html', html: '<div class="sheet-sec"><h4>附件</h4>'
+        + '<label class="file-drop">'
+        + '<input type="file" id="attFile" multiple>'
+        + '<span class="btn btn-sm btn-outline fd-btn">选择文件</span>'
+        + '<span class="fd-txt" id="attTip">' + ATT_TIP_EMPTY + '</span>'
+        + '</label>'
+        + '<div class="mt8" id="attList">' + attachHTML() + '</div></div>' },
+      { t: 'html', html: '<label class="small muted" style="display:flex;align-items:center;gap:6px">'
+        + '<input type="checkbox" id="nPush" checked style="width:auto"> 同时推送至小程序</label>' }
+    ],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '定时发布', cls: 'btn-outline', on: a => publishBulletin(a, '待发布') },
+      { text: '立即发布', cls: 'btn-primary', on: a => publishBulletin(a, '已发布') }
+    ]
+  });
+
+  /* 选文件与移除附件都委托在弹窗上 */
+  api.el.addEventListener('change', function (e) {
+    const inp = e.target.closest('#attFile');
+    if (!inp || !inp.files) return;
+    Array.prototype.forEach.call(inp.files, function (f) { attach.push({ n: f.name, size: f.size }); });
+    inp.value = '';                 // 清空，同一个文件才能被再次选中
+    refreshAttach(api.el);
+  });
+  api.el.addEventListener('click', function (e) {
+    const del = e.target.closest('[data-att-del]');
+    if (!del) return;
+    attach.splice(+del.dataset.attDel, 1);
+    refreshAttach(api.el);
+  });
+}
+
+function refreshAttach(el) {
+  const list = el.querySelector('#attList');
+  const tip = el.querySelector('#attTip');
+  if (list) list.innerHTML = attachHTML();
+  if (tip) {
+    tip.textContent = attach.length ? '已添加 ' + attach.length + ' 个附件' : ATT_TIP_EMPTY;
+    tip.classList.toggle('on', attach.length > 0);
+  }
+}
+
+function publishBulletin(a, status) {
+  const get = k => {
+    const x = a.el.querySelector('[name="' + k + '"]');
+    return x ? String(x.value || '').trim() : '';
+  };
+  const t = get('t');
+  if (!t) { App.toast('请填写公告标题'); return; }
+  /* 立即发布记录当前时间；定时发布用填写的计划时间，没填就记为待定 */
+  const item = {
+    t: t,
+    r: get('r') || RANGES[0],
+    d: get('d') || (status === '已发布' ? nowText() : '待定'),
+    s: status,
+    files: attach.slice()          // 附件随公告一起存
+  };
+  const list = myBulletins();
+  list.unshift(item);
+  try { localStorage.setItem(K_BULLETIN, JSON.stringify(list)); } catch (e) {}
+  BULLETINS.unshift(item);
+  a.close();
+  fillFilters(true);      // 新公告可能带来新的投放范围取值
+  renderBulletins();
+  App.toast(status === '已发布' ? '公告已发布并推送至目标用户' : '已保存为定时发布（' + item.d + '）');
+}
+
+document.getElementById('btnNewBulletin').addEventListener('click', openNewBulletin);
+</script>
+</body>
+</html>

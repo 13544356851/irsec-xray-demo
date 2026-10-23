@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>教学工作台 · 教员</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  .task { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px dashed var(--line); }
+  .task .grow { flex: 1; min-width: 0; }
+  /* 概览指标三列等宽 */
+  #homeStats { grid-template-columns: repeat(3, 1fr); }
+  @media (max-width: 1080px) { #homeStats { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title"></div>
+
+      <!-- 教学概览 -->
+      <div class="stat-grid" id="homeStats"></div>
+
+      <div class="cols-2 mt16">
+        <!-- 今日教学待办 -->
+        <div class="card">
+          <div class="card-head"><h3>今日教学待办</h3><span class="small muted" id="todoMeta">—</span></div>
+          <div class="card-pad" id="todos" data-scroll></div>
+</div>
+        <!-- 待答复提问 -->
+        <div class="card">
+          <div class="card-head"><h3>待答复提问</h3><a class="small" href="class-manage.html" style="color:var(--blue)">进入答疑 →</a></div>
+          <div class="card-pad" id="homeQa" data-scroll></div>
+</div>
+        <!-- 考核完成情况 -->
+        <div class="card">
+          <div class="card-head"><h3>班级考核完成情况</h3><a class="small" href="class-manage.html" style="color:var(--blue)">培训班管理 →</a></div>
+          <div class="card-pad" id="homeExam" data-scroll></div>
+</div>
+        <!-- 学员动态 -->
+        <div class="card">
+          <div class="card-head"><h3>学员动态</h3><span class="small muted">学员提问</span></div>
+          <div class="card-pad" id="homeFeed" data-scroll></div>
+</div>
+</div>
+    </main>
+</div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'teachHome', title: '教学工作台', });
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function courseName(gid) { const c = gid ? LMS.find(gid) : null; return c ? c.t : '—'; }
+
+/* ============ 教学概览：两个成效指标（课程完成率 / 练习完成率）+ 两个待办指标 ============ */
+function renderStats() {
+  const cls = LMS.classes();
+  const qa = LMS.qas().filter(q => !q.a).length;
+  const running = cls.filter(c => c.status === '进行中').length;
+  /* 演示数据里本人（DB.me）的进度取学员端真实学习进度，教员端读不到恒为 0，不计入平均 */
+  const me = (DB.me && DB.me.name) || '';
+  let people = 0, pDone = 0, pNeed = 0, cDone = 0, cNeed = 0;
+  cls.forEach(c => {
+    const n = (c.students || []).length;
+    people += n;
+    /* 课程完成率 = 已完成课程门次 ÷ 应完成课程门次（课程数 × 学员数）；
+       学员逐课程的完成记录只有学员端有，这里按该学员在班学习进度折算已完成门数 */
+    const cs = LMS.clsCourses(c).length;
+    const list = LMS.classProgress(c).list.filter(s => s.name !== me);
+    list.forEach(s => { cDone += Math.round(s.pr / 100 * cs); });
+    cNeed += cs * list.length;
+    /* 练习完成率 = 完成人次（每人每套练习去重）÷ 应完成人次（练习套数 × 班级人数） */
+    const ps = LMS.clsPractices(c.gid), pg = {}, names = {}, uniq = {};
+    ps.forEach(p => { pg[p.gid] = 1; });
+    (c.students || []).forEach(s => { names[s.name] = 1; });
+    LMS.pracLogs().forEach(l => { if (pg[l.gid] && names[l.name]) uniq[l.gid + '|' + l.name] = 1; });
+    pDone += Object.keys(uniq).length;
+    pNeed += ps.length * n;
+  });
+  const cRate = cNeed ? Math.round(cDone / cNeed * 100) : 0;
+  const rate = pNeed ? Math.round(pDone / pNeed * 100) : 0;
+  document.getElementById('homeStats').innerHTML = [
+    ['课程完成率', cRate + '<span class="small muted"> %</span>', '已完成 ' + cDone + ' / 应完成 ' + cNeed + ' 门'],
+    ['练习完成率', rate + '<span class="small muted"> %</span>', '已完成 ' + pDone + ' / 应完成 ' + pNeed],
+    ['待答复提问', qa + '<span class="small muted"> 条</span>', '']
+    /* 补充说明为空时不渲染右上角文案 */
+  ].map(x => `<div class="stat">${x[2] ? `<span class="st-top">${x[2]}</span>` : ''}<div class="lbl">${x[0]}</div><div class="val">${x[1]}</div></div>`).join('');
+}
+
+/* ============ 今日教学待办 ============
+   滞后口径：学员学习进度 < 80% 记为滞后（<60% 为严重），与 LMS.classProgress
+   里的 risk 档位一致。这里直接列出滞后学员姓名与进度，便于教员一眼看到要跟进谁。 */
+function buildTodos() {
+  const list = [];
+  LMS.classes().forEach(c => {
+    const p = LMS.classProgress(c);
+    const lag = (p.list || []).filter(x => x.risk !== 'green').sort((a, b) => a.pr - b.pr);
+    if (!lag.length) return;
+    const who = lag.slice(0, 5).map(x => x.name + ' ' + x.pr + '%').join('、')
+      + (lag.length > 5 ? ' 等 ' + lag.length + ' 人' : '');
+    list.push({
+      i: 'chart',
+      t: '跟进《' + c.name + '》滞后学员',
+      d: lag.length + ' 人进度低于 80% · 班级平均 ' + p.avg + '%',
+      who: who,
+      btn: '看学情',
+      gid: c.gid
+    });
+  });
+  return list;
+}
+function renderTodos() {
+  const list = buildTodos();
+  document.getElementById('todoMeta').textContent = list.length ? '共 ' + list.length + ' 项' : '已全部处理';
+  document.getElementById('todos').innerHTML = list.length ? list.map(x => `
+    <div class="task">
+      <div class="grow">
+        <div class="strong">${esc(x.t)}</div>
+        <div class="small muted">${esc(x.d)}</div>
+        <div class="small" style="margin-top:4px">${esc(x.who)}</div>
+      </div>
+      <button class="btn btn-sm btn-outline" data-lag="${esc(x.gid)}">${x.btn}</button>
+</div>`).join('')
+    : '<div class="small muted">暂无待办：班级进度正常。</div>';
+}
+/* 点「看学情」直接弹出该班滞后学员清单，不必先进班级详情再找。
+   口径与待办文案一致：进度 <80% 记为滞后，<60% 为严重。 */
+function openLagSheet(gid) {
+  const c = (LMS.classes() || []).filter(x => x.gid === gid)[0];
+  if (!c) return;
+  const p = LMS.classProgress(c);
+  const lag = (p.list || []).filter(x => x.risk !== 'green').sort((a, b) => a.pr - b.pr);
+  const rows = lag.length ? lag.map(x => [
+    x.name,
+    x.post || '—',
+    x.hours + ' 学时',
+    { html: '<b>' + x.pr + '%</b>' },
+    { html: '<span class="tag ' + (x.risk === 'red' ? 'tag-red' : 'tag-yellow') + '">' + (x.risk === 'red' ? '严重滞后' : '滞后') + '</span>' }
+  ]) : [[{ html: '<span class="small muted">该班暂无滞后学员</span>' }, '', '', '', '']];
+  App.sheet({
+    title: '《' + c.name + '》滞后学员', width: 660,
+    sections: [{
+      t: 'table',
+      title: lag.length + ' 人学习进度低于 80% · 班级平均 ' + p.avg + '%',
+      head: ['学员', '岗位', '学时', '进度', '判定'],
+      rows: rows
+    }],
+    actions: [
+      { text: '查看班级详情', cls: 'btn-outline', on: (a) => { a.close(); location.href = 'class-detail.html?gid=' + encodeURIComponent(gid) + '&tab=stu'; } },
+      { text: '关闭', cls: 'btn-primary', on: (a) => a.close() }
+    ]
+  });
+}
+(function bindLag() {
+  const box = document.getElementById('todos');
+  if (!box) return;
+  box.addEventListener('click', function (e) {
+    const b = e.target.closest ? e.target.closest('[data-lag]') : null;
+    if (b) openLagSheet(b.getAttribute('data-lag'));
+  });
+})();
+
+/* ============ 待答复提问 ============ */
+function renderQaHome() {
+  const qas = LMS.qas().filter(q => !q.a);
+  document.getElementById('homeQa').innerHTML = qas.length ? qas.map(q => `
+    <div class="task">
+      <div class="grow">
+        <div class="strong">${esc(q.by)} <span class="tag tag-gray">${esc(courseName(q.gid))}</span></div>
+        <div class="small muted">${esc(q.q)}${q.lesson ? '（' + esc(q.lesson) + '）' : ''}</div>
+        <div class="small muted">${esc(q.t || '')}</div>
+</div>
+      <a class="btn btn-sm btn-outline" href="class-manage.html">去答复</a>
+</div>`).join('')
+    : '<div class="small muted">学员提问已全部答复。</div>';
+}
+
+/* ============ 班级考核完成情况（参考率低的排前面） ============ */
+function renderExam() {
+  const rows = LMS.classes().map(c => {
+    const exs = LMS.clsExams(c.gid);
+    const n = (c.students || []).length;
+    let done = 0, pass = 0;
+    exs.forEach(e => { const s = LMS.examStat(e.gid); done += s.total; pass += s.pass; });
+    const need = exs.length * n;
+    return { cls: c.name, status: c.status, gid: c.gid, n: n, exs: exs.length, done: done, need: need, pass: pass,
+      rate: need ? Math.round(done / need * 100) : 0 };
+  }).filter(r => r.exs > 0).sort((a, b) => a.rate - b.rate);
+  document.getElementById('homeExam').innerHTML = rows.length ? rows.map(r => `
+    <div class="task" style="cursor:pointer" title="查看《${esc(r.cls)}》详情"
+         onclick="location.href='class-detail.html?gid=${encodeURIComponent(r.gid)}&tab=stu'">
+      <div class="grow">
+        <div class="strong">${esc(r.cls)} <span class="tag ${r.status === '进行中' ? 'tag-blue' : 'tag-gray'}">${esc(r.status)}</span>${r.done ? ' <span class="tag tag-green">及格 ' + r.pass + ' 人</span>' : ''}</div>
+        <div class="bar mt8"><i style="width:${r.rate}%"></i></div>
+        <div class="small muted">考核 ${r.exs} 场 · 已考 ${r.done} / 应考 ${r.need} 人次 · 学员 ${r.n} 人</div>
+</div>
+      <span class="strong">${r.rate}%</span>
+</div>`).join('')
+    : '<div class="small muted">还没有安排考核，可在「培训班管理」中为班级布置考核。</div>';
+}
+
+/* ============ 学员动态 ============ */
+function renderFeed() {
+  const rows = [];
+  LMS.qas().forEach(q => rows.push({ t: q.t, kind: q.a ? '提问已答复' : '学员提问', txt: q.by + ' · ' + courseName(q.gid) + (q.lesson ? ' · ' + q.lesson : '') }));
+  rows.sort((a, b) => String(b.t || '').localeCompare(String(a.t || '')));
+  document.getElementById('homeFeed').innerHTML = rows.length ? rows.slice(0, 8).map(r => `
+    <div class="row between small" style="padding:8px 0;border-bottom:1px dashed var(--line)">
+      <span style="min-width:0;flex:1"><span class="tag tag-gray">${esc(r.kind)}</span> ${esc(r.txt)}</span>
+      <span class="muted">${esc((r.t || '').slice(5, 16))}</span>
+</div>`).join('') : '<div class="small muted">暂无学员动态。</div>';
+}
+
+renderStats();
+renderTodos();
+renderQaHome();
+renderExam();
+renderFeed();
+</script>
+</body>
+</html>

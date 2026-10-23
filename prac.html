@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>练习答题 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  html, body { height: 100%; }
+  body { background: var(--surface-2); }
+  .pk { display: flex; flex-direction: column; height: 100vh; }
+  .pk-top { display: flex; align-items: center; gap: 10px; padding: 8px 14px; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; }
+  .pk-top .sp { flex: 1; }
+  .pk-main { flex: 1; min-height: 0; overflow: auto; padding: 14px; }
+  .pk-wrap { max-width: 920px; margin: 0 auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px; container-type: inline-size; }
+  /* 原生全屏被拒时的兜底：铺满视口、去掉边距 */
+  body.pk-wide .pk-wrap { max-width: none; margin: 0; border-radius: 0; border-left: 0; border-right: 0; border-top: 0; }
+  body.pk-wide .pk-main { padding: 0; }
+  :fullscreen .pk-wrap { max-width: none; margin: 0; border-radius: 0; border-left: 0; border-right: 0; }
+  .pk-empty { max-width: 420px; margin: 12vh auto; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 32px 24px; }
+</style>
+</head>
+<body>
+<div class="pk">
+  <div class="pk-top">
+    <button class="btn btn-sm btn-outline" id="btnBack">← 返回本班练习</button>
+    <span class="small muted" id="pkCls"></span>
+    <span class="small muted">/</span>
+    <span class="strong small" id="pkTitle"></span>
+    <span class="sp"></span>
+
+    <button class="btn btn-sm btn-outline" id="btnFs">⛶ 全屏</button>
+  </div>
+  <div class="pk-main"><div id="host"></div></div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script src="assets/js/practice.js?v=20261014.476"></script>
+<script>
+/* =========================================================
+ *  练习答题页（全屏）
+ *  从「我的培训班 → 本班练习」点「开始练习」进入；一套练习＝一张练习试卷。
+ *  答题器由 assets/js/practice.js 承载（判断 / 单选 / 多选 / 连线 / 配对）。
+ *  任何方式退出（返回按钮、Esc、关闭页面）都回到「本班练习」页签。
+ * ========================================================= */
+/* 练习答题是学员动作：教员 / 管理等非学员角色不作答、不落练习成绩，回到学习中心 */
+if (App.getRole() !== 'student') { location.replace('study.html'); }
+
+const qs = new URLSearchParams(location.search);
+const GID = qs.get('gid') || '';
+const PID = qs.get('prac') || '';
+const P = PID ? LMS.findPrac(PID) : null;
+const CID = GID || (P && P.cls) || '';          /* 班级可能只体现在练习记录上 */
+const CLS = CID ? LMS.findCls(CID) : null;
+
+/* 返回目标：始终回到本班练习页签 */
+function backUrl() {
+  return 'class.html?gid=' + encodeURIComponent(CID) + '&tab=prac';
+}
+let finished = false;   /* 是否已交卷：未交卷退出时给出提示 */
+
+document.getElementById('pkCls').textContent = CLS ? CLS.name : (P ? (P.cls || '') : '');
+document.getElementById('pkTitle').textContent = P ? P.title : '练习不存在';
+
+function gotoList() {
+  if (document.fullscreenElement && document.exitFullscreen) { try { document.exitFullscreen(); } catch (e) { } }
+  location.href = backUrl();
+}
+function askExit() {
+  if (finished) { gotoList(); return; }
+  if (window.confirm('本套练习尚未交卷，退出后本次作答不计入记录。确定退出？')) gotoList();
+}
+document.getElementById('btnBack').addEventListener('click', askExit);
+
+/* ---------- 全屏控制 ---------- */
+function applyFsBtn() {
+  const fs = !!document.fullscreenElement;
+  document.getElementById('btnFs').textContent = fs ? '⤢ 退出全屏' : '⛶ 全屏';
+  document.body.classList.toggle('pk-wide', fs);
+}
+function enterFs() {
+  const el = document.documentElement;
+  if (el.requestFullscreen) {
+    el.requestFullscreen().then(() => { applyFsBtn(); }).catch(() => {
+      document.body.classList.add('pk-wide');
+      App.toast('已进入宽屏模式（浏览器未授权全屏，可手动按 F11 / 点右上按钮）');
+    });
+  } else { document.body.classList.add('pk-wide'); }
+}
+document.getElementById('btnFs').addEventListener('click', () => {
+  if (document.fullscreenElement) { if (document.exitFullscreen) document.exitFullscreen(); return; }
+  enterFs();
+});
+document.addEventListener('fullscreenchange', applyFsBtn);
+/* Esc 键退出（原生全屏浏览器会先自行退出全屏，此处处理非原生全屏的情况） */
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && !document.fullscreenElement) askExit();
+});
+/* 强制退出（关闭页面 / 刷新）：未交卷时浏览器层面确认 */
+window.addEventListener('beforeunload', e => {
+  if (finished) return;
+  e.preventDefault(); e.returnValue = '';
+});
+
+/* ---------- 挂载答题器 ---------- */
+(function () {
+  const host = document.getElementById('host');
+  if (!P) {
+    document.querySelector('.pk-main').innerHTML = `<div class="pk-empty">
+      <div class="strong" style="font-size:16px">未找到该套练习</div>
+      <div class="small muted mt8">练习可能已被教员移除，或链接参数不完整。</div>
+      <button class="btn btn-primary mt16" id="btnBack2">返回本班练习</button>
+    </div>`;
+    document.getElementById('btnBack2').addEventListener('click', gotoList);
+    return;
+  }
+  if (!window.Practice) { App.toast('练习组件加载失败，请刷新重试'); return; }
+  host.className = 'pk-wrap';
+  Practice.mount(host, {
+    prac: P,
+    closeText: '← 退出练习',
+    homeText: '返回本班练习',
+    onClose: askExit,
+    onHome: gotoList,
+    /* 交卷后跳转独立的「练习小结」页（结果已按 key 存本地） */
+    resultUrl: r => 'prac-result.html?gid=' + encodeURIComponent(GID) + '&prac=' + encodeURIComponent(PID) + '&key=' + encodeURIComponent(r.key || ''),
+    onFinish: r => {
+      finished = true;
+      LMS.savePracLog(P.gid, r);
+      App.toast(`「${P.title}」完成：正确率 ${r.acc}%（已记录，不计入考核）`);
+    }
+  });
+  /* 进入即全屏（浏览器拒绝时降级为宽屏布局） */
+  setTimeout(enterFs, 120);
+})();
+</script>
+</body>
+</html>

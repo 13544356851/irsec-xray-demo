@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>错题集 · 考核中心 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <!-- 练习 / 考核错题集共用一页，用页签切换 -->
+      <div class="tabs" id="bkTabs"></div>
+
+      <div id="host"></div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script src="assets/js/wrong.js?v=20261014.476"></script>
+<script>
+/* 学员个人错题：仅学员可见（其他角色由 App.mount 的访问控制拦截） */
+App.mount({ active: 'wrong', title: '考核中心' });
+
+/* 练习与考核错题的数据来源不同（练习交卷明细 + 今日一图 + 手动加入 / 考核交卷明细），
+   共用一个菜单入口，页内用页签分开看，互不混淆 */
+const TABS = [
+  {
+    k: 'prac', n: '练习错题集', fileName: '练习错题集', title: '练习错题列表',
+    empty: '练习错题集为空。做错或漏检的题目会在交卷后自动进入这里，也可以到「学习中心 · 班级练习」先跑一轮。'
+  },
+  {
+    k: 'exam', n: '考核错题集', fileName: '考核错题集', title: '考核错题列表',
+    empty: '考核错题集为空。完成一次在线考核后，本场答错的题目会自动进入这里。'
+  }
+];
+
+/* 页签定位：URL 参数优先（可分享 / 刷新保持），其次 App.go(file,{tab}) 写入的 session */
+const qtab = new URLSearchParams(location.search).get('tab');
+let cur = qtab || sessionStorage.getItem('demo_tab_wrong.html') || 'prac';
+if (!TABS.some(t => t.k === cur)) cur = 'prac';
+
+function curTab() { return TABS.filter(t => t.k === cur)[0] || TABS[0]; }
+
+/* 页签上带各自错题数，切换前就能看到两边各有多少 */
+function renderTabs() {
+  document.getElementById('bkTabs').innerHTML = TABS.map(t => {
+    const n = Wrong.collect(t.k).length;
+    return `<button class="${t.k === cur ? 'active' : ''}" data-tab="${t.k}">${t.n}${n ? '（' + n + '）' : ''}</button>`;
+  }).join('');
+  document.getElementById('bkTabs').querySelectorAll('[data-tab]').forEach(b => {
+    b.addEventListener('click', () => show(b.dataset.tab));
+  });
+}
+
+function show(k) {
+  cur = k;
+  const t = curTab();
+  history.replaceState(null, '', '?tab=' + encodeURIComponent(k));
+  renderTabs();
+  Wrong.mount({
+    host: 'host', mode: k, fileName: t.fileName, title: t.title, emptyText: t.empty
+  });
+}
+
+show(cur);
+</script>
+</body>
+</html>

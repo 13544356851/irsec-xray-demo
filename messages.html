@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>消息中心</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  .lv-高 { color:#b91c1c; } .lv-中 { color:#b45309; } .lv-低 { color:var(--ink-500); }
+  /* 页签行：左页签、右三个控件，共用同一条底部下划线、同一条基线 */
+  .msg-bar { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+  .msg-bar .tabs { flex: 1; min-width: 0; border-bottom: 0; margin: 0; }
+  .msg-bar-grp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding-bottom: 5px; }
+  /* 类型筛选：与「全部已读 / 订阅设置」同高、同字号、同圆角，只多一个下拉箭头 */
+  .msg-bar-grp select { height: 32px; padding: 0 26px 0 12px; font-size: 13px; font-family: inherit;
+    color: var(--ink-700); border: 1px solid var(--line); border-radius: 8px; background: var(--surface);
+    appearance: none; -webkit-appearance: none; cursor: pointer;
+    background-image: url("data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%236b7d99' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 10px center; background-size: 10px 6px; }
+  .msg-bar-grp select:hover { border-color: var(--blue); }
+  /* 消息列表：铺满页面（不套卡片、不卡内滚动） */
+  .msg-list { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  /* 一条三行：标题 + 优先级 / 正文 / 类型 + 时间 */
+  .msg-item { padding: 14px 16px; border-bottom: 1px solid var(--line); cursor: pointer; transition: .15s; }
+  .msg-item:last-child { border-bottom: 0; }
+  .msg-item:hover { background: var(--surface-hover); }
+  .msg-item.unread { background: var(--surface-hover); box-shadow: inset 3px 0 0 var(--blue); }
+  .msg-item.read { opacity: .72; }
+  .msg-empty { padding: 22px; text-align: center; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <!-- 一行：左边未读 / 已读页签（数量带括号，默认未读），右边类型筛选 + 全部已读 + 订阅设置 与之齐平 -->
+      <div class="msg-bar">
+        <div class="tabs" id="msgTabs"></div>
+        <div class="msg-bar-grp">
+          <select id="msgFilter">
+            <option>全部类型</option><option>考试通知</option><option>学习任务</option><option>证书预警</option><option>系统公告</option></select>
+          <button class="btn btn-outline btn-sm" id="btnReadAll">全部已读</button>
+          <button class="btn btn-primary btn-sm" id="btnSub">订阅设置</button>
+        </div>
+      </div>
+      <div class="msg-list" id="msgBox"></div>
+      <div class="pager" id="msgPager"></div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script>
+const role = App.mount({ active: 'messages', title: '消息中心',
+  aiOpt: { welcome: '我可以帮你归纳今日待办优先级，也能起草回复与审批意见。', suggestions: ['今天最紧急的事是什么？', '帮我起草驳回理由'] } });
+
+/* 运行时产生的消息（如重新开放申请待审批）存在 localStorage，
+   读取时与 data.js 的静态演示数据合并，保证跨页面可见 */
+let msgs = (LMS.allMsgs ? LMS.allMsgs() : DB.messages).map(m => ({ ...m }));
+/* 与上方「角色隔离」一致：成绩 / 证书 / 考勤 / 学习任务属于学员个人消息，
+   教员 / 单位 / 平台只看系统公告与考核安排类（流程待办本身已按 scope 过滤） */
+if (role !== 'student') {
+  const skip = ['成绩提醒', '证书预警', '考勤提醒', '学习任务'];
+  msgs = msgs.filter(m => skip.indexOf(m.ty) < 0);
+}
+
+/* 消息详情：复用 App.openMsg，与右上角铃铛弹窗里点开的效果完全一致
+   （详情正文 + 消息信息 + 按类型跳对应业务页），打开后重绘列表同步已读 */
+function openMsg(i) { App.openMsg(msgs[i], renderMsgs); }
+
+/* 未读 / 已读页签：默认看未读，页签上带各自条数 */
+let tab = 'unread';
+function renderTabs() {
+  const unread = msgs.filter(m => !m.read).length;
+  const tabs = [{ k: 'unread', n: '未读（' + unread + '）' }, { k: 'read', n: '已读（' + (msgs.length - unread) + '）' }];
+  const box = document.getElementById('msgTabs');
+  box.innerHTML = tabs.map(t => `<button class="${tab === t.k ? 'active' : ''}" data-tab="${t.k}">${t.n}</button>`).join('');
+  box.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => {
+    if (tab === b.dataset.tab) return;
+    tab = b.dataset.tab; msgPage.page = 1; renderMsgs();
+  }));
+}
+
+const msgPage = { page: 1, size: 10 };
+
+function renderMsgs() {
+  const f = document.getElementById('msgFilter').value;
+  const rows = msgs.filter(m => (tab === 'unread' ? !m.read : m.read) && (f === '全部类型' ? true : m.ty === f));
+  /* 卡片上的 data-i 取的是 msgs 里的全局下标，所以这里按页切片也不影响点开哪一条 */
+  document.getElementById('msgBox').innerHTML = App.pageSlice(rows, msgPage).map(m => {
+    const i = msgs.indexOf(m);
+    return `<div class="msg-item ${m.read ? 'read' : 'unread'}" data-i="${i}">
+      <div class="row between">
+        <span class="strong">${m.t}</span>
+        <span class="tag ${m.lv === '高' ? 'tag-red' : m.lv === '中' ? 'tag-amber' : 'tag-gray'}">${m.lv}优先</span>
+      </div>
+      <div class="small muted mt8">${m.b}</div>
+      <div class="row between mt8"><span class="tag tag-blue">${m.ty}</span><span class="small muted">${m.d}</span></div>
+    </div>`;
+  }).join('') || `<div class="msg-empty small muted">${tab === 'unread' ? '没有未读消息' : '暂无已读消息'}</div>`;
+  document.querySelectorAll('.msg-item').forEach(el => el.addEventListener('click', () => openMsg(+el.dataset.i)));
+  renderTabs();   /* 未读 / 已读数量就显示在页签上 */
+  App.pageBar('msgPager', msgPage, rows.length, renderMsgs);
+}
+document.getElementById('msgFilter').addEventListener('change', function () { msgPage.page = 1; renderMsgs(); });
+
+/* 订阅偏好：可勾选的消息类型，状态存在本地（demo_msg_sub） */
+const SUB = [
+  ['考试与考核通知', true], ['学习提醒', true], ['证书到期预警', true],
+  ['部门打卡提醒', true], ['竞赛与活动', false], ['系统维护公告', true]
+];
+const SUB_KEY = 'demo_msg_sub';
+let subState;
+try { subState = JSON.parse(localStorage.getItem(SUB_KEY)) || null; } catch (e) { subState = null; }
+if (!subState || subState.length !== SUB.length) subState = SUB.map(s => s[1]);
+
+function subHTML() {
+  return SUB.map((s, i) => `
+    <label class="row between" style="padding:9px 0;border-bottom:1px dashed var(--line)">
+      <span class="small">${s[0]}</span>
+      <input type="checkbox" data-sub="${i}" ${subState[i] ? 'checked' : ''} style="width:auto"></label>`).join('');
+}
+function saveSub() {
+  localStorage.setItem(SUB_KEY, JSON.stringify(subState));
+  const on = SUB.filter((s, i) => subState[i]).map(s => s[0]).join('、');
+  App.toast(subState.some(Boolean) ? '订阅偏好已保存：' + on : '已取消全部订阅（高优先消息仍会通过站内信触达）');
+}
+
+document.getElementById('btnReadAll').addEventListener('click', () => {
+  const unread = msgs.filter(m => !m.read).length;
+  if (!unread) return App.toast('当前没有未读消息');
+  msgs.forEach(m => { m.read = true; });
+  renderMsgs();
+  App.toast(`已将 ${unread} 条消息标记为已读`);
+});
+
+/* 订阅设置：弹窗里勾选要接收的消息类型，保存后写入本地 */
+document.getElementById('btnSub').addEventListener('click', () => {
+  App.sheet({
+    title: '订阅设置', width: 520,
+    sections: [{
+      t: 'html', html: `<div class="sheet-sec"><h4>订阅偏好</h4>${subHTML()}
+        <div class="small muted mt8">高优先级消息（证书到期、考核变更）不受订阅开关影响，仍会通过站内信触达。</div></div>`
+    }],
+    actions: [
+      {
+        text: '保存', cls: 'btn-primary', on: a => {
+          a.el.querySelectorAll('[data-sub]').forEach(cb => { subState[+cb.dataset.sub] = cb.checked; });
+          saveSub();
+          a.close();
+        }
+      },
+      { text: '取消', cls: 'btn-outline', on: a => a.close() }
+    ]
+  });
+});
+
+renderMsgs();
+</script>
+</body>
+</html>

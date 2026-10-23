@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>数据字典 · 单位管理舱</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  /* 字典是树形表格：一级行带展开箭头，二级行缩进到与一级名称文字左对齐 */
+  .dt-name { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; }
+  .dt-arrow { display: inline-block; width: 12px; text-align: center; color: var(--ink-500);
+              font-size: 15px; line-height: 1; transition: transform .15s; }
+  .dt-arrow.open { transform: rotate(90deg); }
+  .dt-arrow.none { opacity: .22; }
+  .dt-child { padding-left: 19px; cursor: default; }
+  .dt-count { font-size: 12px; font-weight: 400; color: var(--ink-500); }
+  .dt-link { background: none; border: 0; padding: 0; margin-right: 16px; font-size: 13px;
+             color: var(--blue); cursor: pointer; }
+  .dt-link:hover { text-decoration: underline; }
+  .dt-link:last-child { margin-right: 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title"></div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>数据字典</h3>
+          <button class="btn btn-sm btn-primary perm-cfg" id="btnNewDict">+ 新增字典</button>
+        </div>
+        <table class="tb">
+          <thead><tr>
+            <th style="width:34%">字典名称</th>
+            <th>描述</th>
+            <th style="width:88px;white-space:nowrap">层级</th>
+            <th style="width:170px;white-space:nowrap">操作</th>
+          </tr></thead>
+          <tbody id="dictBody"></tbody>
+        </table>
+        <div class="pager" id="dictPager"></div>
+      </div>
+    </main>
+</div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'dict', title: '数据字典', });
+
+/* 改字典属于单位管理舱写权限；只读角色进来只看配置 */
+const CAN_CFG = App.can('org.manage');
+if (!CAN_CFG) {
+  document.querySelectorAll('.perm-cfg').forEach(b => b.style.display = 'none');
+}
+
+/* ---------- 字典数据 ----------
+   首次用 data.js 的种子（扁平 k / v）初始化，之后整份存 localStorage。
+   旧键 demo_dict 只存过新增项，改名 / 编辑落不了盘，故换 demo_dict_v2 存全量 */
+const K_DICT = 'demo_dict_v2';
+function seedDict() {
+  return DB.sys.dict.map(d => ({ name: d.k, level: 1, parent: '', value: d.v }));
+}
+function loadDict() {
+  try {
+    const raw = localStorage.getItem(K_DICT);
+    if (raw) return JSON.parse(raw);
+  } catch (e) {}
+  return seedDict();
+}
+const dict = loadDict();
+function saveStore() {
+  try { localStorage.setItem(K_DICT, JSON.stringify(dict)); } catch (e) {}
+}
+
+/* 展开状态：默认展开有子类的一级，收起后记住 */
+const collapsed = {};
+function subsOf(name) { return dict.filter(d => d.level === 2 && d.parent === name); }
+function isOpen(name) { return collapsed[name] !== true; }
+
+function rowHTML(d) {
+  const top = d.level === 1;
+  const subs = top ? subsOf(d.name) : [];
+  const hasSub = subs.length > 0;
+  /* 没有小类的一级，箭头置灰（点了没东西可摊开） */
+  const arrowCls = 'dt-arrow' + (top ? (hasSub ? (isOpen(d.name) ? ' open' : '') : ' none') : '');
+  return '<tr>'
+    + '<td>'
+      + '<span class="dt-name' + (top ? '' : ' dt-child') + '"'
+        + (top && hasSub ? ' data-toggle="' + App.esc(d.name) + '"' : '') + '>'
+        + (top ? '<span class="' + arrowCls + '">›</span>' : '')
+        + '<span class="' + (top ? 'strong' : '') + '">' + App.esc(d.name) + '</span>'
+        + (hasSub ? '<span class="dt-count">（' + subs.length + '）</span>' : '')
+      + '</span>'
+    + '</td>'
+    + '<td class="small muted">' + App.esc(d.value || '—') + '</td>'
+    + '<td style="white-space:nowrap"><span class="tag ' + (top ? 'tag-blue' : 'tag-gray') + '">'
+      + (top ? '一级' : '二级') + '</span></td>'
+    /* 按权限直接决定要不要输出：.perm-cfg 的隐藏跑在首次渲染之前，动态生成的按钮扫不到 */
+    + '<td style="white-space:nowrap">'
+      + (top && CAN_CFG ? '<button class="dt-link" data-add="' + App.esc(d.name) + '">添加小类</button>' : '')
+      + (CAN_CFG ? '<button class="dt-link" data-edit="' + App.esc(d.name) + '">编辑</button>' : '')
+    + '</td></tr>';
+}
+
+const dictPage = { page: 1, size: 10 };
+
+/* 分页按一级字典切：二级小类跟着父行走，不能被页码切开 */
+function renderDict() {
+  let html = '';
+  const tops = dict.filter(d => d.level === 1);
+  App.pageSlice(tops, dictPage).forEach(t => {
+    html += rowHTML(t);
+    if (isOpen(t.name)) subsOf(t.name).forEach(c => { html += rowHTML(c); });
+  });
+  document.getElementById('dictBody').innerHTML = html
+    || '<tr><td colspan="4"><div class="small muted" style="padding:26px 0;text-align:center">暂无字典</div></td></tr>';
+  App.pageBar('dictPager', dictPage, tops.length, renderDict);
+}
+renderDict();
+
+/* 行内操作统一委托：展开收起 / 添加小类 / 编辑 */
+document.getElementById('dictBody').addEventListener('click', function (e) {
+  const tg = e.target.closest('[data-toggle]');
+  if (tg) { collapsed[tg.dataset.toggle] = !collapsed[tg.dataset.toggle]; renderDict(); return; }
+  const add = e.target.closest('[data-add]');
+  if (add) { openAddSub(add.dataset.add); return; }
+  const ed = e.target.closest('[data-edit]');
+  if (ed) openEdit(ed.dataset.edit);
+});
+
+function fieldVal(a, k) {
+  const x = a.el.querySelector('[name="' + k + '"]');
+  return x ? String(x.value || '').trim() : '';
+}
+
+/* ---------- 新增一级字典 ----------
+   只建一级；小类在列表里对着一级行点「添加小类」建，上级不用选 */
+function openNewDict() {
+  App.sheet({
+    title: '新增字典', center: true, width: 600,
+    sections: [
+      { t: 'form', title: '', layout: 'grid', submit: false, fields: [
+        { k: 'name', label: '字典名称', req: true, wide: true, ph: '如：考核方式' },
+        { k: 'value', label: '描述', wide: true, ph: '多项描述用 / 分隔，如：易 / 中 / 难' }
+      ] },
+      { t: 'html', html: '<div class="small muted">新增的是一级字典。建好后在列表里点该行的「添加小类」，即可在它底下建二级。</div>' }
+    ],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存', cls: 'btn-primary', on: function (a) {
+        const name = fieldVal(a, 'name');
+        if (!name) { App.toast('请填写字典名称'); return; }
+        if (dict.some(d => d.name === name)) { App.toast('字典「' + name + '」已存在'); return; }
+        dict.push({ name: name, level: 1, parent: '', value: fieldVal(a, 'value') });
+        saveStore();
+        a.close(); renderDict();
+        App.toast('已新增一级字典：' + name);
+      } }
+    ]
+  });
+}
+
+/* ---------- 在一级底下添加小类 ---------- */
+function openAddSub(parent) {
+  App.sheet({
+    title: '添加小类', center: true, width: 600,
+    sections: [
+      { t: 'kv', items: [['上级字典', parent]] },
+      { t: 'form', title: '', layout: 'grid', submit: false, fields: [
+        { k: 'name', label: '小类名称', req: true, wide: true, ph: '如：极难' },
+        { k: 'value', label: '描述', wide: true, ph: '多项描述用 / 分隔' }
+      ] }
+    ],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存', cls: 'btn-primary', on: function (a) {
+        const name = fieldVal(a, 'name');
+        if (!name) { App.toast('请填写小类名称'); return; }
+        if (dict.some(d => d.name === name)) { App.toast('字典「' + name + '」已存在'); return; }
+        dict.push({ name: name, level: 2, parent: parent, value: fieldVal(a, 'value') });
+        saveStore();
+        collapsed[parent] = false;      // 建完把它展开，新增的小类立刻看得见
+        a.close(); renderDict();
+        App.toast('已在「' + parent + '」下添加小类：' + name);
+      } }
+    ]
+  });
+}
+
+/* ---------- 编辑（改名 / 改描述） ---------- */
+function openEdit(name) {
+  const d = dict.filter(x => x.name === name)[0];
+  if (!d) return;
+  const kv = [['层级', d.level === 1 ? '一级字典' : '二级小类']];
+  if (d.level === 2) kv.push(['上级字典', d.parent]);
+
+  App.sheet({
+    title: '编辑字典', center: true, width: 600,
+    sections: [
+      { t: 'kv', items: kv },
+      { t: 'form', title: '', layout: 'grid', submit: false, fields: [
+        { k: 'name', label: '名称', req: true, wide: true, value: d.name },
+        { k: 'value', label: '描述', wide: true, value: d.value || '',
+          ph: '多项描述用 / 分隔' }
+      ] }
+    ],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存', cls: 'btn-primary', on: function (a) {
+        const nn = fieldVal(a, 'name');
+        if (!nn) { App.toast('请填写名称'); return; }
+        if (nn !== name && dict.some(x => x.name === nn)) { App.toast('字典「' + nn + '」已存在'); return; }
+        if (nn !== name) {
+          /* 一级改名：底下小类的 parent 跟着改，否则挂不上；展开状态也一起迁移 */
+          dict.forEach(x => { if (x.level === 2 && x.parent === name) x.parent = nn; });
+          if (collapsed[name] !== undefined) { collapsed[nn] = collapsed[name]; delete collapsed[name]; }
+        }
+        d.name = nn;
+        d.value = fieldVal(a, 'value');
+        saveStore();
+        a.close(); renderDict();
+        App.toast('已保存');
+      } }
+    ]
+  });
+}
+
+document.getElementById('btnNewDict').addEventListener('click', openNewDict);
+</script>
+</body>
+</html>

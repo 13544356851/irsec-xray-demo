@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>知识试卷库</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  /* 试卷库查询条：4 个条件按可用宽度铺满一行（默认 .query 是固定 3 列） */
+  .query { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+  /* 新增试卷 · 选择题库：勾选 | 题面 | 题型 | 难度 | 分值 | 知识点分类 | 操作 */
+  .sheet .grid-que .pt-h, .sheet .grid-que .pt-r { grid-template-columns: 28px minmax(0, 2.7fr) 74px 52px 56px minmax(0, 1.15fr) 50px; }
+  /* 筛选条 6 项（题目 + 题型 + 三级 + 重置）挤一行，flex-basis 0 均分剩余宽度 */
+  .sheet #qpFilter .fc { flex:1 1 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <!-- ================= 组卷：查询条件 + 试卷库列表 ================= -->
+        <div class="card">
+          <div class="query">
+            <div class="f"><label>试卷名称</label><input id="qPaperName" placeholder="输入试卷名称或编号"></div>
+            <div class="f"><label>组卷方式</label><select id="qPaperMode"></select></div>
+            <div class="f"><label>用途</label>
+              <select id="qPaperUse"><option>全部</option><option>考核</option><option>练习</option></select></div>
+            <div class="f"><label>状态</label><select id="qPaperStatus"></select></div>
+            <div class="acts">
+              <button class="btn btn-sm btn-primary" id="paperSearch">查询</button>
+              <button class="btn btn-sm btn-outline" id="paperReset">重置</button>
+</div>
+</div>
+</div>
+
+        <div class="card mt16">
+          <div class="tools">
+            <h3>试卷库</h3>
+            <div class="q"><button class="btn btn-sm btn-primary" id="btnNewPaper">+ 新增试卷</button></div>
+</div>
+          <table class="tb">
+            <thead><tr><th>编号</th><th>试卷名称</th><th>组卷方式</th><th>用途</th><th>题量</th><th>难度</th><th>覆盖率</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="paperBody"></tbody>
+          </table>
+          <div class="pager" id="paperPager"></div>
+</div>
+
+    </main>
+</div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'paper', title: '知识试卷库',
+  aiOpt: { welcome: '我可以按知识点权重与难度分布组卷、分析成绩分布，也能生成班级讲评要点。', suggestions: ['帮我组一套中等难度卷', '本次考试哪些知识点最弱？', '生成班级讲评要点'] } });
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+/* ---------- 权限：组卷（paper.compose）按角色开放（阅卷已取消，系统自动打分） ---------- */
+const ROLE = App.getRole();
+const canCompose = App.can('paper.compose');
+/* ---------- 组卷 ----------
+   一张卷子组出来先选「用途」：考核 → 提交审核 → 发布至考核中心（成绩入库）；
+   练习 → 作为固定卷面练习下发到培训班（学员端「本班练习」开练，可反复练、不入库考核）。 */
+const USE_TXT = { exam: '考核', prac: '练习' };
+const ASSIGNED = '练习卷 · 已下发';
+const paperState = DB.paper.list.map(p => ({ ...p }));
+function useOf(p) { return (p.use === 'prac' || p.use === '练习') ? 'prac' : 'exam'; }
+/* 已应用的查询条件（点「查询」才生效） */
+const paperQ = { name: '', mode: '全部', use: '全部', status: '全部' };
+function filteredPapers() {
+  return paperState.filter(p =>
+    (!paperQ.name || p.n.indexOf(paperQ.name) >= 0 || String(p.no).indexOf(paperQ.name) >= 0) &&
+    (paperQ.mode === '全部' || p.mode === paperQ.mode) &&
+    (paperQ.use === '全部' || (paperQ.use === '练习' ? useOf(p) === 'prac' : useOf(p) === 'exam')) &&
+    (paperQ.status === '全部' || p.status === paperQ.status));
+}
+const ppPage = { page: 1, size: 10 };
+
+function renderPaper() {
+  const list = filteredPapers(), rows = App.pageSlice(list, ppPage);
+  document.getElementById('paperBody').innerHTML = (rows.length ? rows : []).map(p => `
+  <tr>
+    <td class="small muted">${p.no}</td>
+    <td>${p.n}</td>
+    <td class="small">${p.mode}</td>
+    <td class="small"><span class="tag ${useOf(p) === 'prac' ? 'tag-blue' : 'tag-gray'}">${USE_TXT[useOf(p)]}</span></td>
+    <td class="small">${p.q}</td>
+    <td><span class="tag ${p.diff === '难' ? 'tag-red' : p.diff === '中' ? 'tag-amber' : 'tag-green'}">${p.diff}</span></td>
+    <td class="small">${p.cov}</td>
+    <td><span class="tag ${p.status === '已发布' || p.status === ASSIGNED ? 'tag-green' : p.status === '审核中' ? 'tag-amber' : 'tag-gray'}">${p.status}</span></td>
+    <td><div class="row" style="gap:6px">
+      <button class="btn btn-sm btn-outline" data-paper-preview="${p.no}">预览</button>
+      ${!canCompose ? '<span class="tag tag-gray">无权操作</span>'
+        : useOf(p) === 'prac'
+          ? (p.status === ASSIGNED ? '<span class="tag tag-green">已下发</span>'
+            : `<button class="btn btn-sm btn-primary" data-paper-assign="${p.no}">下发练习</button>`)
+          : (p.status === '已发布' ? '<span class="tag tag-green">已发布</span>'
+            : `<button class="btn btn-sm btn-primary" data-paper-publish="${p.no}">发布</button>`)}</div></td>
+  </tr>`).join('') || `<tr><td colspan="9" class="small muted" style="padding:20px">没有符合条件的试卷</td></tr>`;
+  document.querySelectorAll('[data-paper-preview]').forEach(b =>
+    b.addEventListener('click', () => paperPreview(b.dataset.paperPreview)));
+  document.querySelectorAll('[data-paper-publish]').forEach(b =>
+    b.addEventListener('click', () => paperPublish(b.dataset.paperPublish)));
+  document.querySelectorAll('[data-paper-assign]').forEach(b =>
+    b.addEventListener('click', () => assignPaperPrac(b.dataset.paperAssign)));
+  App.pageBar('paperPager', ppPage, list.length, renderPaper);
+}
+
+/* 试卷库查询：组卷方式 / 状态选项按当前试卷实时生成（草稿卷状态会变），点「查询」才应用 */
+function fillPaperQSel() {
+  const mode = document.getElementById('qPaperMode'), st = document.getElementById('qPaperStatus');
+  if (!mode || !st) return;
+  const opt = (arr, keep) => '<option>全部</option>' +
+    arr.map(v => `<option${v === keep ? ' selected' : ''}>${esc(v)}</option>`).join('');
+  mode.innerHTML = opt(Array.from(new Set(paperState.map(p => p.mode))), paperQ.mode);
+  st.innerHTML = opt(Array.from(new Set(paperState.map(p => p.status))), paperQ.status);
+}
+function applyPaperQ() {
+  paperQ.name = (document.getElementById('qPaperName').value || '').trim();
+  paperQ.mode = document.getElementById('qPaperMode').value;
+  paperQ.use = document.getElementById('qPaperUse').value;
+  paperQ.status = document.getElementById('qPaperStatus').value;
+  renderPaper();
+}
+document.getElementById('paperSearch').addEventListener('click', () => {
+  applyPaperQ(); App.toast('已按条件查询');
+});
+document.getElementById('paperReset').addEventListener('click', () => {
+  Object.assign(paperQ, { name: '', mode: '全部', use: '全部', status: '全部' });
+  document.getElementById('qPaperName').value = '';
+  document.getElementById('qPaperUse').value = '全部';
+  fillPaperQSel(); renderPaper(); App.toast('已重置查询条件');
+});
+fillPaperQSel(); renderPaper();
+
+/* 试卷数据变化后（组卷 / 提交审核 / 下发练习）同步刷新筛选项与列表 */
+function refreshPaper() { fillPaperQSel(); renderPaper(); }
+
+function statOf(qs) {
+  const lv = { 1: 0, 2: 0, 3: 0 };
+  qs.forEach(q => { if (lv[q.lv] != null) lv[q.lv]++; });
+  return { img: qs.filter(q => !!q.img).length, txt: qs.filter(q => !q.img).length, lv: lv };
+}
+function covOf(qs) {
+  const all = (LMS.knFlat() || []).length || 1;
+  const u = {}; qs.forEach(q => { if (q.kn) u[String(q.kn)] = 1; });
+  return Math.min(100, Math.round(Object.keys(u).length / all * 100)) + '%';
+}
+/* 题库题 → 预览 / 导出用的一行（兼容演示题库 DB.queBank 的字段） */
+function qRow(q, i) {
+  return [i + 1, LMS.QTYPE[q.type] || q.type || '—', q.stem,
+    (q.img || q.caseId || q.type === '图像') ? '10 分' : '5 分',
+    q.diff || (['易', '中', '难'][q.lv - 1] || '—')];
+}
+
+/* 用途＝练习：把卷子作为「固定卷面练习」下发到培训班（学员端「本班练习」可见） */
+function assignPrac(d) {
+  if (!d || !d.qs || !d.qs.length) return App.toast('这张卷还没有题目，请在「+ 新增试卷」里勾选题目');
+  App.sheet({
+    title: '下发为班级练习', tag: '练习', width: 640,
+    sections: [
+      { t: 'form', title: '下发设置', submit: '确认下发', fields: [
+        { k: 'cls', label: '下发班级', type: 'select', options: LMS.classes().map(c => c.name) },
+        { k: 'title', label: '练习名称', value: '10 月判图测评卷（练习）' },
+        { k: 'deadline', label: '截止日期', type: 'date' },
+        { k: 'desc', label: '练习说明', type: 'textarea' }
+      ], onSubmit: (v, a) => {
+        const cls = LMS.classes().find(c => c.name === v.cls);
+        if (!cls) return App.toast('请选择下发班级');
+        const prac = LMS.addPrac({
+          cls: cls.gid, title: v.title || ('练习卷 · ' + d.no), desc: v.desc || '', deadline: v.deadline || '',
+          rule: { mode: 'paper', fixed: true, qids: d.qs.map(q => q.id), total: d.qs.length, levels: [1, 2, 3], imps: [1, 2, 3], kns: [], prof: null, ai: false, img: true, limitSec: 0 }
+        });
+        const pp = paperState.find(x => x.no === d.no);
+        if (pp) { pp.use = 'prac'; pp.status = ASSIGNED; }
+        refreshPaper(); a.close();
+        App.toast(`已下发到「${cls.name}」：${prac.count} 题固定卷面练习，学员端「本班练习」可见（成绩不入库考核）`);
+      } }
+    ]
+  });
+}
+/* 试卷库里直接下发练习（用该卷生成时的题目清单） */
+function assignPaperPrac(no) {
+  const p = paperState.find(x => x.no === no);
+  if (!p) return;
+  const qids = (p.qids || []).slice();
+  if (!qids.length) return App.toast('该卷暂无题目清单，请先「AI 一键生成试卷」');
+  assignPrac({ no: no, use: 'prac', qs: qids.map(id => LMS.qbank().filter(q => q.id === id)[0]).filter(Boolean) });
+}
+
+function paperPreview(no) {
+  const p = paperState.find(x => x.no === no);
+  /* 有题目清单（新增试卷时勾选的题）就按清单预览；历史演示卷沿用演示题库 */
+  const qs = (p.qids && p.qids.length)
+    ? p.qids.map(id => LMS.qbank().filter(q => q.id === id)[0]).filter(Boolean)
+    : LMS.ques().slice(0, 6);
+  App.sheet({
+    title: p.n, tag: p.status, tagCls: p.status === '已发布' || p.status === ASSIGNED ? 'tag-green' : 'tag-amber', width: 600,
+    sections: [
+      { t: 'kv', title: '试卷信息', items: [['试卷编号', p.no], ['组卷方式', p.mode], ['用途', USE_TXT[useOf(p)] + (useOf(p) === 'prac' ? '（下发到培训班「本班练习」，不入库考核）' : '（发布至考核中心，成绩入库）')],
+['适用范围', p.kn ? LMS.knName(p.kn) : '—'], ['题量', p.q], ['难度', p.diff], ['知识点覆盖率', p.cov], ['总分 / 时长', (p.total || 100) + ' 分 / ' + (p.dur || 90) + ' min']] },
+      { t: 'table', title: '题目清单（前 ' + Math.min(qs.length, 6) + ' 题 / 共 ' + qs.length + ' 题）', head: ['序号', '题型', '题干', '分值', '难度'],
+        rows: qs.slice(0, 6).map((q, i) => qRow(q, i)) },
+      { t: 'progress', title: '知识点覆盖', items: [
+        { label: '火种类', value: 96, text: '96%' }, { label: '刀具类', value: 92, text: '92%' },
+        { label: '枪支弹药', value: 88, text: '88%' }, { label: '电子设备', value: 94, text: '94%' },
+        { label: '爆炸装置', value: 68, text: '68%（建议补充 8 题）' }, { label: '法规', value: 90, text: '90%' }] },
+    ],
+    actions: [
+      { text: '导出试卷', cls: 'btn-outline', on: () => App.download(`试卷-${p.no}.csv`,
+        [['序号', '题型', '题干', '分值']].concat(qs.slice(0, 6).map((q, i) => [i + 1, LMS.QTYPE[q.type] || q.type, q.stem, (q.img || q.caseId || q.type === '图像') ? 10 : 5]))) },
+      ...(canCompose && useOf(p) === 'prac' && p.status !== ASSIGNED
+        ? [{ text: '下发为班级练习', cls: 'btn-primary', on: a => { a.close(); assignPaperPrac(p.no); } }]
+        : canCompose && useOf(p) !== 'prac' && p.status !== '已发布'
+          ? [{ text: '提交审核', cls: 'btn-primary', on: a => { a.close(); paperPublish(p.no); } }]
+          : [])
+    ]
+  });
+}
+
+function paperPublish(no) {
+  const p = paperState.find(x => x.no === no);
+  if (useOf(p) === 'prac') return App.toast('该卷用途为「练习」，请点「下发练习」把它下发到培训班「本班练习」');
+  App.confirmBox({
+    title: '提交审核', text: `确认将《${p.n}》(${p.no}) 提交给单位管理员审核？\n审核通过后发布至考核中心。`,
+    ok: '提交审核', onOk: c => {
+      LMS.reviewSubmit('试卷', p.no);
+      p.status = '审核中';   /* 之前只写审核台账，卷子自己还停在草稿 */
+      refreshPaper(); c();
+      App.toast(`${p.no} 已提交审核`);
+    }
+  });
+}
+
+/* ================= 新增试卷（与「创建课程」同一套弹窗样式） =================
+   上半是试卷基本信息，下半是「选择题库」——从题库里勾题组成卷面，
+   筛选条与创建大纲一致：题目关键字 + 题型 + 知识点分类三级。 */
+const BANK_IMG = 'X 射线图像题库', BANK_TXT = '理论知识题库';
+/* 题库里的题 → 带上下文字段：来自哪个题库、该题分值（图像 10 分 / 理论 5 分） */
+function quePool() {
+  return LMS.qbank().map(q => Object.assign({}, q, {
+    from: q.img ? BANK_IMG : BANK_TXT,
+    score: q.img ? 10 : 5
+  }));
+}
+const LV_TXT = ['易', '中', '难'];
+function ansTxt(q) {
+  if (q.type === 'judge') return q.ans ? '正确' : '错误';
+  if (Array.isArray(q.opts) && q.opts[q.ans] != null) return String(q.opts[q.ans]);
+  return q.ans == null ? '—' : String(q.ans);
+}
+function nextPaperNo() {
+  /* 只取编号最后一段（P-2026-1001 → 1001），整串去非数字会拼成 20261001 */
+  const nums = paperState.map(p => parseInt(String(p.no).split('-').pop(), 10)).filter(n => !isNaN(n));
+  return 'P-' + new Date().getFullYear() + '-' + ((nums.length ? Math.max.apply(null, nums) : 1000) + 1);
+}
+function diffOf(qs) {
+  const sum = qs.reduce((a, q) => a + (+q.lv || 1), 0) / (qs.length || 1);
+  return sum < 1.6 ? '易' : sum < 2.4 ? '中' : '难';
+}
+let QP_SEL = null, QP_PICK = null;
+
+function newPaper() {
+  const api = App.sheet({
+    title: '新增试卷',
+    center: true, width: 980,
+    sections: [
+      { t: 'form', title: '', layout: 'grid', submit: false, fields: [
+        { k: 'n', label: '试卷名称', req: true, ph: '如：10 月判图技能测评卷（B 卷）' },
+        { k: 'use', label: '用途', type: 'select', options: ['考核', '练习'] },
+        { k: 'total', label: '总分', type: 'number', value: '100' },
+        { k: 'dur', label: '时长（分钟）', type: 'number', value: '90' },
+        { k: 'kn', label: '适用范围', type: 'kn', wide: true },
+        { k: 'intro', label: '试卷说明', type: 'textarea', wide: true, ph: '适用范围、组卷依据与注意事项（非必填）' }
+      ], onSubmit: (v, a) => {
+        if (!v.n) return App.toast('请填写试卷名称');
+        const kn = knApi.value();
+        if (!kn) return App.toast('请选择适用范围（选到第三级）');
+        const picks = QP_SEL ? Array.from(QP_SEL).map(id => QP_PICK.get(id)).filter(Boolean) : [];
+        if (!picks.length) return App.toast('请至少勾选一道题目');
+        const st = statOf(picks);
+        const d = new Date(), p2 = n => (n < 10 ? '0' : '') + n;
+        paperState.unshift({
+          no: nextPaperNo(), n: v.n, mode: '手动组卷',
+          q: (st.img && st.txt ? st.img + ' 图像 + ' + st.txt + ' 理论' : st.img ? st.img + ' 图像' : st.txt + ' 理论'),
+          diff: diffOf(picks), cov: covOf(picks), author: (DB.me && DB.me.name) || '当前教员',
+          status: '草稿', upd: p2(d.getMonth() + 1) + '-' + p2(d.getDate()), used: 0,
+          use: v.use === '练习' ? 'prac' : 'exam',
+          kn: kn, total: +v.total || 100, dur: +v.dur || 90, intro: v.intro,
+          qids: picks.map(q => q.id)
+        });
+        App.toast('试卷已保存（草稿）· 共 ' + picks.length + ' 题，可在列表「提交审核 / 下发练习」');
+        a.close(); refreshPaper();
+      } },
+      /* 选择题库：筛选条 + 勾选表 + 汇总，与创建课程「创建大纲」同一套样式 */
+      { t: 'html', html: `
+        <div class="ttl">选择题库</div>
+        <div class="filter-bar" id="qpFilter">
+          <div class="fc"><label>题目</label><input data-q="kw" placeholder="按题面关键字搜索"></div>
+          <div class="fc"><label>题型</label><select data-q="type"></select></div>
+          <div class="fc"><label>知识点分类</label><select data-q="kn1"></select></div>
+          <div class="fc"><label>&nbsp;</label><select data-q="kn2"></select></div>
+          <div class="fc"><label>&nbsp;</label><select data-q="kn3"></select></div>
+          <button type="button" class="reset" data-reset>重置</button>
+        </div>
+        <div class="pick-table grid-que">
+          <div class="pt-h"><div></div><div>题目</div><div>题型</div><div>难度</div><div style="text-align:right">分值</div><div>知识点分类</div><div>操作</div></div>
+          <div class="pt-scroll" id="qpBody"></div>
+          <div class="sum" id="qpSum"><span class="muted">请勾选题目</span></div>
+        </div>` }
+    ],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存', cls: 'btn-primary', submit: true }
+    ]
+  });
+  /* 知识点分类三级联动：不传 cur，打开时三个下拉都是空的 */
+  const knApi = LMS.bindKn(api.el, '', LMS.knowledge());
+  bindQuePick(api.el);
+}
+
+/* 勾中的题目（id → 题目对象），提交时由 newPaper 的 onSubmit 取用 */
+function bindQuePick(root) {
+  const pool = quePool();
+  const byId = new Map(pool.map(x => [x.id, x]));
+  const form = root.querySelector('#qpFilter');
+  const body = root.querySelector('#qpBody');
+  const sumEl = root.querySelector('#qpSum');
+  const sel = new Set();
+  QP_SEL = sel; QP_PICK = byId;
+
+  /* 题型下拉按题库里的实际值生成，不写死 */
+  const typeEl = form.querySelector('[data-q="type"]');
+  typeEl.innerHTML = '<option value="">全部</option>' +
+    Array.from(new Set(pool.map(x => x.type)))
+      .map(v => '<option value="' + esc(v) + '">' + esc(LMS.QTYPE[v] || v) + '</option>').join('');
+
+  /* 筛选条件每次从 DOM 现读：三级联动重建下拉后，增量维护容易与 DOM 里看到的值脱节 */
+  function readQ() {
+    const o = {};
+    form.querySelectorAll('[data-q]').forEach(el => { o[el.dataset.q] = el.value.trim(); });
+    return o;
+  }
+  function filtered(q) {
+    const want = q.kn3 || q.kn2 || q.kn1;
+    return pool.filter(x => {
+      if (q.type && x.type !== q.type) return false;
+      if (q.kw && String(x.stem || '').toLowerCase().indexOf(q.kw.toLowerCase()) < 0) return false;
+      /* 知识点越选越细，取最细一级做前缀匹配 */
+      if (want && String(x.kn || '').indexOf(want) !== 0) return false;
+      return true;
+    });
+  }
+  function repaint() {
+    const list = filtered(readQ());
+    body.innerHTML = list.length ? list.map(x => {
+      const on = sel.has(x.id);
+      return '<div class="pt-r grid-que' + (on ? ' on' : '') + '" data-row="qp">' +
+        '<input type="checkbox" data-qp value="' + esc(x.id) + '"' + (on ? ' checked' : '') + '>' +
+        (() => {
+          /* 图像题的题干几乎一样，补案例号才分得清是哪一张图；有案例号就少截几个字 */
+          const no = x.img && x.img.caseId ? String(x.img.caseId) : '';
+          const cut = no ? 18 : 30, t = String(x.stem);
+          return '<div class="t" title="' + esc(t) + '">' + esc(t.slice(0, cut)) + (t.length > cut ? '…' : '') +
+            (no ? ' <span class="muted">· 案例 ' + esc(no) + '</span>' : '') + '</div>';
+        })() +
+        '<div class="small">' + esc(LMS.QTYPE[x.type] || x.type) + '</div>' +
+        '<div class="small">' + esc(LV_TXT[x.lv - 1] || '—') + '</div>' +
+        '<div class="num">' + x.score + '</div>' +
+        '<div class="small" title="' + esc(x.kn ? LMS.knName(x.kn) : '—') + '" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' +
+          esc(x.kn ? LMS.knName(x.kn) : '—') + '</div>' +
+        '<div class="ops"><button type="button" data-qpv="' + esc(x.id) + '">预览</button></div>' +
+      '</div>';
+    }).join('') : '<div class="empty">没有符合条件的题目</div>';
+    const picks = Array.from(sel).map(id => byId.get(id)).filter(Boolean);
+    const st = statOf(picks);
+    const score = picks.reduce((a, x) => a + x.score, 0);
+    sumEl.innerHTML = picks.length
+      ? '<span><b>已选 ' + picks.length + ' 题</b> · 合计 ' + score + ' 分 · 图像 ' + st.img + ' / 理论 ' + st.txt + '</span>'
+      : '<span class="muted">请勾选题目</span>';
+  }
+  function pv(id) {
+    const x = byId.get(id);
+    if (!x) return;
+    App.sheet({
+      title: '题目预览', center: true, width: 460,
+      sections: [{ t: 'html', html: '<div class="sheet-sec"><div style="line-height:2;font-size:13.5px">' +
+        '<div style="margin-bottom:8px">' + esc(x.stem) + '</div>' +
+        '<div><b>题型：</b>' + esc(LMS.QTYPE[x.type] || x.type) + '</div>' +
+        '<div><b>难度：</b>' + esc(LV_TXT[x.lv - 1] || '—') + ' · <b>分值：</b>' + x.score + ' 分</div>' +
+        '<div><b>知识点：</b>' + esc(x.kn ? LMS.knName(x.kn) : '—') + '</div>' +
+        '<div><b>题库：</b>' + esc(x.from) + '</div>' +
+        '<div><b>正确答案：</b>' + esc(ansTxt(x)) + '</div>' +
+        (x.tip ? '<div class="small muted" style="margin-top:8px">解析：' + esc(x.tip) + '</div>' : '') +
+        '</div></div>' }],
+      actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+    });
+  }
+
+  form.addEventListener('input', () => repaint());
+  form.addEventListener('change', () => repaint());
+  form.querySelector('[data-reset]').addEventListener('click', () => {
+    form.querySelectorAll('[data-q]').forEach(i => { i.value = ''; });
+    repaint();
+  });
+  body.addEventListener('change', e => {
+    const cb = e.target.closest('input[data-qp]');
+    if (!cb) return;
+    if (cb.checked) sel.add(cb.value); else sel.delete(cb.value);
+    repaint();
+  });
+  body.addEventListener('click', e => {
+    const pvBtn = e.target.closest('[data-qpv]');
+    if (pvBtn) { e.stopPropagation(); return pv(pvBtn.dataset.qpv); }
+    if (e.target.closest('input, button, a')) return;
+    const r = e.target.closest('[data-row]');
+    if (!r) return;
+    const cb = r.querySelector('input[data-qp]');
+    if (!cb) return;
+    cb.checked = !cb.checked;
+    cb.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  App.knCascade(form);
+  repaint();
+}
+
+document.getElementById('btnNewPaper').addEventListener('click', () => {
+  if (!canCompose) return App.toast('当前角色无组卷权限');
+  newPaper();
+});
+
+</script>
+</body>
+</html>

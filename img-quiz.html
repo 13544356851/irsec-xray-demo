@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>X 图图像题库 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  /* 列表缩略图：判图题的图是 items+seed 实时合成的，列表里直接画出来，
+     比原来只写一行「元素 刀具 + 枪支 · 正面视角」直观得多。
+     注意 XRay.build() 返回的是裸 <svg viewBox="0 0 360 260">（不带宽高），
+     放在 flex 居中容器里会被收缩成一小块，所以这里强制撑满。 */
+  .iq-thumb { width:124px; height:86px; background:#0b1220; border-radius:6px; overflow:hidden;
+    display:flex; align-items:center; justify-content:center; }
+  .iq-thumb svg, .iq-thumb .xray-shot, .iq-thumb img { width:100%; height:100%; display:block; object-fit:contain; }
+  /* 缩略图也是预览入口（点图比点按钮顺手），给个手型与悬停描边 */
+  .iq-shot { cursor:pointer; border-radius:6px; }
+  .iq-shot:hover { outline:2px solid var(--blue); }
+  /* 预览大图：容器用 inline-block 紧贴图片（宽度由图片自己撑出来），定位圈才能用百分比叠准 ——
+     容器写 width:100% 再用 object-fit:contain 会在两侧留黑边，圈就偏了。
+     竖着的真实照片（自采影像常见）按 max-height 收住，否则一张图能把弹窗拖到一千多像素高 */
+  .iq-pv-wrap { text-align:center; }
+  .iq-pv { position:relative; display:inline-block; max-width:100%; background:#0b1220; border-radius:8px; overflow:hidden; }
+  /* 合成图是 svg（只有 viewBox）：宽度撑到上限、高度按 viewBox 比例走 */
+  .iq-pv svg { display:block; width:100%; max-width:480px; height:auto; }
+  /* 真实影像是照片：按高度收，宽度自然按比例（收到 360 是为了让下面的题名与答案不用滚动就能看见） */
+  .iq-pv img, .iq-pv .xray-shot { display:block; max-height:360px; width:auto; max-width:100%; }
+  .iq-pv .xray-shot img { max-height:360px; width:auto; max-width:100%; }
+  /* 定位位置那一步的答案：出题时记的是归一化坐标，这里换回圆画在图上 */
+  .iq-pin { position:absolute; border:2px solid #ff4d4f; border-radius:50%; aspect-ratio:1;
+    transform:translate(-50%,-50%); pointer-events:none; }
+  .iq-pv-t { font-size:14px; font-weight:600; }
+  .iq-pv-step { padding:8px 10px; margin-bottom:6px; border:1px solid var(--line); border-radius:8px;
+    background:var(--surface-2); }
+  .iq-pv-step b { font-size:12px; margin-right:8px; }
+  .iq-pv-opts { display:flex; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .iq-pv-opt { padding:4px 10px; border:1px solid var(--line); border-radius:6px; font-size:12px;
+    background:var(--surface); }
+  .iq-pv-opt.on { border-color:var(--green); color:var(--green); font-weight:600; }
+  /* 六个筛选项：固定列数会排不满一行，这里按最小宽度自适应（与知识题库 / 知识试卷库同一写法） */
+  /* 九列在窄屏会被压成竖条（题目列曾只剩 48px），按宽度收掉次要列：
+     ≤1400 收难度，≤900 再收来源与题型，保证题名那一列始终读得出来 */
+  /* 列表列间距：table.tb 默认左右各 12px，九列挤在一行里读数容易串列 ——
+     统一放到 15px，首末列再各留 20px，别让 # 与操作按钮贴着边 */
+  #tbImage th, #tbImage td { padding-left: 15px; padding-right: 15px; }
+  #tbImage th:first-child, #tbImage td:first-child { padding-left: 20px; }
+  #tbImage th:last-child, #tbImage td:last-child { padding-right: 20px; }
+  .tb-scroll { overflow-x: auto; }
+  @media (max-width: 1400px) {
+    .tb-scroll .tb th:nth-child(6), .tb-scroll .tb td:nth-child(6) { display: none; }
+  }
+  @media (max-width: 900px) {
+    .tb-scroll .tb th:nth-child(4), .tb-scroll .tb td:nth-child(4),
+    .tb-scroll .tb th:nth-child(5), .tb-scroll .tb td:nth-child(5) { display: none; }
+  }
+  /* 选择器要带 .query 前缀：main.css 的 .query.q4 是两个类，单类 .qb-query 压不过它 */
+  .query.qb-query { grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); }
+  /* 固有类别三级占三格（两个下拉挤在两格里只有 95px，长类别名要被截断），
+     关键字输入框占两格，题型 / 来源 / 状态各一格 */
+  .qb-query .f.wide { grid-column: span 2; }
+  .qb-query .f.kn3 { grid-column: span 3; }
+  @media (max-width: 900px) {
+    .qb-query .f.kn3, .qb-query .f.wide { grid-column: span 2; }
+  }
+  /* .f 是 flex 行：三级那组用 flex:1 吃剩余宽度，写 width:100% 会把 label 那段也算进去、
+     整组溢出格子压到下一项；min-width:0 要带 .query.qb-query 才压得过 main.css 的 .query .f select */
+  .query.qb-query .qb-kn { display: flex; gap: 6px; flex: 1 1 auto; min-width: 0; }
+  .query.qb-query .qb-kn select { flex: 1 1 0; min-width: 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <!-- 筛选条件：跟着元素图像库与包裹图像库的口径走 —— 固有类别 / 图像类型 / 题目来源 -->
+      <div class="card mb16">
+        <div class="query q4 qb-query">
+          <div class="f"><label>题型</label><select id="qbFType">
+            <option value="">全部题型</option><option value="has">判断有无</option>
+            <option value="kind">识别类型</option><option value="zone">定位位置</option>
+            <option value="multi">复合题</option>
+          </select></div>
+          <div class="f kn3"><label>固有类别</label>
+            <div class="qb-kn">
+              <select id="qbFL1" title="图像大类"></select>
+              <select id="qbFCat" title="固有类别"></select>
+              <select id="qbFElem" title="物品"></select>
+            </div></div>
+          <div class="f"><label>题目来源</label><select id="qbFSrc">
+            <option value="">全部来源</option><option value="gallery">元素图像库</option>
+            <option value="pkg">包裹图像库</option><option value="self">单位自采影像</option>
+            <option value="old">出厂题库</option>
+          </select></div>
+          <div class="f"><label>审核状态</label><select id="qbFSt">
+            <option value="">全部状态</option><option>编制中</option><option>审核中</option>
+            <option>已发布</option><option>未通过</option></select></div>
+          <div class="f wide"><label>题名 / 素材</label><input id="qbFKey" placeholder="搜索题名 / 编号 / 单位 / 设备"></div>
+          <div class="acts"><button class="btn btn-sm btn-outline" id="qbFReset">重置</button></div>
+        </div>
+      </div>
+
+      <!-- 出题入口收进「元素图像库」页，本页只留查看与维护，卡片头也就没有按钮了 -->
+      <div class="card">
+        <div class="card-pad tb-scroll"><table class="tb" id="tbImage"></table></div>
+        <div class="pager" id="imgqPager"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- 必须和 contest.html 保持同样的依赖顺序：xray-cases 要在 xray.js 之前，
+     否则 XRay 拿不到真实素材，build() 会退回程序化 SVG —— 预览图和学员端看到的将不是同一张 -->
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<!-- lms.js 提供审核框架（LMS.reviewSubmit / reviewAll），判图题提交审核要用 -->
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<!-- xraylib.js 与元素 / 包裹图像库同序加载：它把单位自采影像注册进 XRay.cases，
+     本页的素材分组与缩略图才会和那两个库看到的是同一批图 -->
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'img-quiz', title: 'X 图图像题库' });
+
+/* 提交审核按图库管理权限（教员 / 管理员有，学员只读）；审批在 review.html，走 review.do */
+const canMng = App.can('lib.manage');
+
+function esc(t) { return String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+
+/* ---------- X 图图像题库 ----------
+   原先这块挂在「游戏管理 → 知识题库」里，和理论知识题库共用一套界面（靠 qbKind 切）。
+   理论知识题已并入知识题库统一管理，这里就只留判图题，并独立成一个页面放在
+   「图像管理」组下 —— 它产出的是图像题，归图像类更合适。 */
+/* 视角与处理模式的取值与 xray.js 完全一致，这里不再另起一套名字 ——
+   早期版本用的是「正面/顶部/侧面」且没有镜像，与学员端 viewer 对不上 */
+const QB_VIEWS = [['front', '正视'], ['mirror', '镜像过机'], ['side', '侧视'], ['top', '俯视']];
+const QB_MODES = [['color', '伪彩'], ['gray', '黑白'], ['enhance', '高亮增强'], ['organic-off', '有机物剔除']];
+function viewName(v) { const f = QB_VIEWS.filter(function (x) { return x[0] === v; })[0]; return f ? f[1] : v; }
+function modeName(m) { const f = QB_MODES.filter(function (x) { return x[0] === m; })[0]; return f ? f[1] : m; }
+
+function qbList() { return LMS.qbList(); }   /* 读法统一在 LMS：题 id 由那里补齐并落盘 */
+/* 题目来源：新出的题都写了 from（gallery 元素图库 / self 单位自采 / pkg 包裹库）；
+   出厂与早年的旧题没有这个字段，按有没有复合步骤兜成 old（单题型旧题） */
+/* 来源 = 这道題是打哪儿来的，不是它长什么样：
+   带 from 的按 from 走（两个图像库出题 / 单位自采），没带的就是出厂预置的那批。
+   旧版按 steps 有没有去猜「元素图像库」，把出厂题算成图库出的，与事实相反 */
+function qbFrom(q) { return LMS.qbFrom(q); }
+const QB_FROM_NAME = LMS.QB_FROM_NAME;
+/* 素材的分类口径由出题时从两个图像库带下来；没有的按「未分类」归拢，下拉里单独一档 */
+/* 固有类别在题目里存的是三级（图库归属 / 固有类别 / 物品）。筛选卡是三个联动下拉，
+   一级拿不到时按类别反推（LMS.cat1Of），列表里的分类标签仍显示完整路径 */
+function qbCat(q) { return LMS.qbCat(q); }
+function qbCat1(q) { return (typeof LMS !== 'undefined' && LMS.cat1Of) ? (LMS.cat1Of(q) || '') : (q.cat1 || ''); }
+function qbCat2(q) { return q.cat || ''; }
+function qbCat3(q) { return q.cat3 || ''; }
+/* 旧存档只存了 items+seed，取图时 XRay.build 会自动按 seed 兜底；
+   但列表那列要显示素材编号，这里把 seed 换算成等价的编号 */
+function qbCaseId(q) {
+  if (q.caseId) return q.caseId;
+  if (typeof XRay !== 'undefined' && XRay.caseOf && q.seed != null) {
+    const c = XRay.caseOf(q.seed);
+    if (c) return c.id;
+  }
+  const cs = (typeof XRay !== 'undefined' && XRay.allCases) ? XRay.allCases() : [];
+  return (cs[0] || {}).id || '';
+}
+/* 题目现在有两种结构，读取时统一成一种：
+   新 —— 图库页就地出的复合题 { img:{caseId,src,view,mode}, steps:[{t:'has'|'kind'|'zone'}] }
+   旧 —— 本页早期出的单选判图题 { caseId, view, mode, opts, ans } */
+function qbImg(q) { return LMS.qbImg(q); }
+function qbSteps(q) { return LMS.qbSteps(q); }
+const QB_STEP_NAME = LMS.QB_STEP_NAME;
+/* 缩略图：
+   新题直接带真实文件路径 —— 自采影像不是 XRay 素材，caseById 找不到会退回按 seed 取，图就错了。
+   旧题没有 src，仍走 XRay 合成（与学员端 arPic 同一条路径）。 */
+/* 只画图本身，容器由调用方给 —— 预览要在图上叠定位圈，列表缩略图则只要一张图 */
+const qbShotHTML = LMS.qbShotHTML;
+function qbShot(q, cls) { return '<div class="' + cls + '">' + qbShotHTML(qbImg(q)) + '</div>'; }
+/* 答案摘要：复合题把每一步的答案依次拼出来 */
+function qbAnsText(q) { return LMS.qbAnsText(q); }
+
+/* 筛选：题型 / 来源 / 关键字。保留题目在原数组里的下标，删除时才不会串题 */
+function qbFiltered() {
+  const all = qbList();
+  const t = document.getElementById('qbFType').value;
+  const src = document.getElementById('qbFSrc').value;
+  const l1 = document.getElementById('qbFL1').value;
+  const cat = document.getElementById('qbFCat').value;
+  const elm = document.getElementById('qbFElem').value;
+  /* 变量名不能叫 st —— qbFiltered 里每一步取的题型列表也叫 st，会把这里遮掉 */
+  const qst = document.getElementById('qbFSt').value;
+  const key = (document.getElementById('qbFKey').value || '').trim().toLowerCase();
+  const idx = [];
+  all.forEach(function (q, i) {
+    const st = qbSteps(q);
+    if (t === 'multi') { if (st.length < 2) return; }
+    else if (t && !st.some(function (s) { return s.t === t; })) return;
+    if (src && qbFrom(q) !== src) return;
+    /* 三级逐层收窄：一级图库归属 → 二级类别 → 三级物品 */
+    if (l1 && qbCat1(q) !== l1) return;
+    if (cat && qbCat2(q) !== cat) return;
+    if (elm && qbCat3(q) !== elm) return;
+    /* 出厂题没有 status，按已发布算 */
+    if (qst && (q.status || '已发布') !== qst) return;
+    if (key) {
+      /* 列表里能看见的字段都要搜得到：题名 / 来源编号 / 三级类别 / 图像类型 / 单位 / 设备 /
+         难度 / 来源 / 创建人 / 创建时间 */
+      const hay = [q.nm, q.src, qbCaseId(q), q.cat1, q.cat, q.cat3, q.itype, q.org, q.dev,
+        q.level, q.by, q.created, QB_FROM_NAME[qbFrom(q)]].filter(Boolean).join(' ').toLowerCase();
+      if (hay.indexOf(key) < 0) return;
+    }
+    idx.push(i);
+  });
+  return { all: all, idx: idx };
+}
+
+const QB_STATUS = ['编制中', '审核中', '已发布', '未通过'];
+function qbStCls(st) {
+  return st === '已发布' ? 'tag-green' : st === '审核中' ? 'tag-amber' : st === '未通过' ? 'tag-red' : 'tag-gray';
+}
+/* 出厂题没有 status，一律按已发布 —— 它们是已经在用的那批题，不需要回头补一道审核 */
+function qbStatus(q) { return LMS.qbStatus(q); }
+function qbStatusTag(q) {
+  const st = qbStatus(q);
+  return '<span class="tag ' + qbStCls(st) + '">' + st + '</span>'
+    + (st === '未通过' && q.reason ? '<div class="small" style="color:#f87171;margin-top:4px">驳回：' + esc(q.reason) + '</div>' : '')
+    + (q.by ? '<div class="small muted mt4">' + esc(q.by) + '</div>' : '');
+}
+function qbSubBtn(q, i) {
+  if (!canMng) return '';
+  const st = qbStatus(q);
+  if (st !== '编制中' && st !== '未通过') return '';
+  return '<button class="btn btn-outline btn-sm" data-qbsub="' + i + '">提交审核</button> ';
+}
+function qbSubmit(i) {
+  const list = qbList(), q = list[i];
+  if (!q) return;
+  /* 出厂题没有 id，提交前先补一个 —— 审核框架按 id 找题 */
+  if (!q.id) { q.id = 'QZ' + Date.now(); QBank.save('image', list); }
+  App.confirmBox({
+    title: '提交审核', ok: '提交',
+    text: '确认把「' + q.nm + '」提交给单位管理员审核？通过后才下发到答题端。',
+    onOk: function (c) {
+      LMS.reviewSubmit('判图题', q.id);
+      App.toast('已提交审核：' + q.id + '（单位管理员在「我的审核」处理）');
+      qbRender(); c();
+    }
+  });
+}
+
+/* 固有类别三级的选项 = 图像库那棵树（口径一致，没出过题也能选）+ 题库里实际出现过的值，
+   后一种兜住树里没有的类别（自采影像、老数据）。下一级受上一级约束 —— 选了违禁品图库，
+   类别里就不会出现日常库才有的那几项。每次渲染刷一遍，并把已选中但不在选项里的值落回「全部」 */
+function fillQSel() {
+  const all = qbList();
+  const l1 = document.getElementById('qbFL1');
+  const cat = document.getElementById('qbFCat');
+  const elm = document.getElementById('qbFElem');
+  const tree = (typeof LMS !== 'undefined') && LMS.catKinds && LMS.catSubs && LMS.catElems;
+  /* 题库里出现过的值：where 用来限定上一级的选中 */
+  const seen = function (getter, where) {
+    const out = [];
+    all.forEach(function (q) {
+      if (where && !where(q)) return;
+      const v = getter(q);
+      if (v && out.indexOf(v) < 0) out.push(v);
+    });
+    return out;
+  };
+  const mk = function (sel, vals, label) {
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">' + label + '</option>'
+      + vals.map(function (v) { return '<option value="' + esc(v) + '">' + esc(v) + '</option>'; }).join('');
+    sel.value = vals.indexOf(cur) >= 0 ? cur : '';
+  };
+  const merge = function (a, b) {
+    const out = a.slice();
+    b.forEach(function (v) { if (out.indexOf(v) < 0) out.push(v); });
+    return out;
+  };
+  /* 一级：两个图库大类 */
+  const kinds = tree ? LMS.catKinds() : [];
+  mk(l1, merge(kinds.map(function (k) { return k.n; }), seen(qbCat1)), '全部大类');
+  const inL1 = function (q) { return !l1.value || qbCat1(q) === l1.value; };
+  /* 二级：一级选中时只列该大类的类别，没选就列全部 19 项 */
+  const k = kinds.filter(function (o) { return o.n === l1.value; })[0];
+  const subs = !tree ? [] : l1.value ? (k ? LMS.catSubs(k.k) : []) : LMS.imgCats();
+  mk(cat, merge(subs, seen(qbCat2, inL1)), '全部类别');
+  /* 三级：二级选中时列该类别的物品，没选就列全部物品（与元素图像库同一个口径）。
+     物品名取首段（「匕首 / 管制刀具」→「匕首」），否则选项值跟记录里的 cat3 对不上 */
+  const inCat = function (q) { return inL1(q) && (!cat.value || qbCat2(q) === cat.value); };
+  const elemName = function (e) { return String(LMS.elemName(e) || '').split(' / ')[0]; };
+  const elems = !tree ? [] : cat.value
+    ? LMS.catElems(cat.value).map(elemName)
+    : (function () {
+      const out = [];
+      LMS.imgCats().forEach(function (c) {
+        LMS.catElems(c).forEach(function (e) {
+          const n = elemName(e);
+          if (n && out.indexOf(n) < 0) out.push(n);
+        });
+      });
+      return out;
+    })();
+  mk(elm, merge(elems, seen(qbCat3, inCat)), '全部物品');
+}
+
+const imgqPage = { page: 1, size: 10 };
+
+function qbRender() {
+  const f = qbFiltered(), all = f.all;
+  const idx = App.pageSlice(f.idx, imgqPage);
+  const rows = idx.map(function (i) {
+    const q = all[i];
+    const im = qbImg(q), st = qbSteps(q);
+    /* 题型单列一列一行，不再堆在题名下面当标签 */
+    const tags = st.map(function (s) {
+      return '<div>' + esc(QB_STEP_NAME[s.t] || s.t) + '</div>';
+    }).join('');
+    /* 素材编号：出题时记的来源编号（XW-1001 / XRC-… / xrc-01）。早年这里是拿 seed 反推的
+       内置包裹编号 —— 元素图库的题压根没有 caseId，反推出的编号既不是素材编号也不是图上那张，
+       按题搜 XW- 编号还搜不到，这里改回素材自带的编号 */
+    const src = esc(q.src || qbCaseId(q));
+    const onlyKind = st.length === 1 && st[0].t === 'kind';
+    /* 图像类型沿用元素图像库卡片的红 / 绿库标：违禁库红、安全库绿 */
+    const head = q.itype ? '<span class="tag ' + (q.lib === 'ban' ? 'tag-red' : 'tag-green') + '">' + esc(q.itype) + '</span>' : '';
+    /* 素材自带的分类口径：来源单位 / 采集设备 / 重要度 / 职业技能鉴定。难度单列，这里不再重复 */
+    const meta1 = [q.org, q.dev, q.imp ? '重要度 ' + q.imp : '', q.skill ? '职业技能鉴定' : ''].filter(Boolean).join(' · ');
+    const meta2 = [src + ' · ' + viewName(im.view) + ' · ' + modeName(im.mode || 'color'), q.created].filter(Boolean).join(' · ');
+    return '<tr><td style="width:36px;color:var(--ink-500)">' + (i + 1) + '</td>'
+      + '<td style="width:136px">' + (canMng
+          ? '<div class="iq-shot" data-qbpv="' + i + '">' + qbShot(q, 'iq-thumb') + '</div>'
+          : qbShot(q, 'iq-thumb')) + '</td>'
+      /* 题号也印在题目列 —— 图像试卷按题号（IQ-xxx）引用题目，
+         题库这边不显示号，两张页面上就对不上 */
+      + '<td><div class="strong">' + esc(q.nm)
+      + '<span class="small muted" style="font-weight:400;margin-left:8px">' + esc(q.id || '') + '</span></div>'
+      + '<div class="row wrap mt4" style="gap:4px">' + head
+      + (qbCat(q) === '未分类' ? '' : '<span class="tag tag-gray">' + esc(qbCat(q)) + '</span>') + '</div>'
+      + '<span class="small muted">' + meta2 + '</span>'
+      + (meta1 ? '<div class="small muted">' + esc(meta1) + '</div>' : '') + '</td>'
+      + '<td style="width:100px">' + esc(QB_FROM_NAME[qbFrom(q)] || '—') + '</td>'
+      + '<td style="width:104px">' + (tags || '—') + '</td>'
+      + '<td style="width:60px">' + (q.level ? esc(q.level) : '—') + '</td>'
+      + '<td style="width:144px"><span class="tag tag-green">' + esc(qbAnsText(q)) + '</span>'
+      + (onlyKind ? '<div class="small muted mt4">' + esc((st[0].opts || []).join(' / ')) + '</div>' : '')
+      + '</td>'
+      + '<td style="width:96px">' + qbStatusTag(q) + '</td>'
+      + '<td style="width:168px;text-align:right;white-space:nowrap">'
+      + qbSubBtn(q, i)
+      + (canMng ? '<button class="btn btn-outline btn-sm" data-qbpv="' + i + '">预览</button> ' : '')
+      + (canMng ? '<button class="btn btn-outline btn-sm" data-qbdel="' + i + '">删除</button>' : '')
+      + '</td></tr>';
+  }).join('');
+  fillQSel();
+  const tb = document.getElementById('tbImage');
+  tb.innerHTML = '<thead><tr><th style="width:40px">#</th><th style="width:136px">图像</th><th>题目</th>'
+    + '<th style="width:100px">来源</th><th style="width:104px">题型</th><th style="width:60px">难度</th>'
+    + '<th style="width:144px">正确答案</th><th style="width:96px">审核状态</th>'
+    + '<th style="width:168px;text-align:right">操作</th></tr></thead>'
+    + '<tbody>' + (rows || '<tr><td colspan="9" class="muted">'
+      + (all.length ? '当前筛选条件下没有题目。' : '题库暂无题目，请到「元素图像库」或「包裹图像库」页出题') + '</td></tr>') + '</tbody>';
+  tb.querySelectorAll('[data-qbpv]').forEach(function (b) {
+    b.addEventListener('click', function () { qbPreview(+b.getAttribute('data-qbpv')); });
+  });
+  tb.querySelectorAll('[data-qbsub]').forEach(function (b) {
+    b.addEventListener('click', function () { qbSubmit(+b.getAttribute('data-qbsub')); });
+  });
+  tb.querySelectorAll('[data-qbdel]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      const i = +b.getAttribute('data-qbdel'), q = qbList()[i];
+      if (!q) return;
+      App.confirmBox({
+        title: '删除判图题', danger: true, ok: '确认删除',
+        text: '确认删除「' + q.nm + '」？已出到试卷或训练里的引用不会自动解除。',
+        onOk: function (close) {
+          const ls = qbList().slice();
+          ls.splice(i, 1); QBank.save('image', ls);
+          App.toast('已删除：' + q.nm);
+          close(); qbRender();
+        }
+      });
+    });
+  });
+  App.pageBar('imgqPager', imgqPage, f.idx.length, qbRender);
+}
+
+/* ---------- 预览 ----------
+   编辑入口去掉后，题目只能看不能改，这里给一个把整道题看清的入口：
+   大图（合成图可切视角与处理模式；真实影像只有入库时那一张，切不了）+ 每一步的题型与正确答案 +
+   元信息，就是学员端答题时看到的那张图与那几问。定位位置那一步把标出的圈按归一化坐标画回图上。 */
+function qbPvPins(steps) {
+  const zs = [];
+  steps.forEach(function (s) {
+    if (s.t === 'zone') (s.zones || []).forEach(function (z) { zs.push(z); });
+  });
+  /* 坐标是归一化的（x / y ∈ 0~1，r 是半径占比），直接换算成百分比定位 */
+  return zs.map(function (z) {
+    return '<span class="iq-pin" style="left:' + (z.x * 100) + '%;top:' + (z.y * 100)
+      + '%;width:' + ((z.r || 0.12) * 200) + '%"></span>';
+  }).join('');
+}
+function qbPvSteps(steps) {
+  return steps.map(function (s) {
+    if (s.t === 'has') {
+      return '<div class="iq-pv-step"><b>判断有无</b><span class="tag ' + (s.ans ? 'tag-red' : 'tag-green')
+        + '">' + (s.ans ? '有危险物品' : '无危险物品') + '</span></div>';
+    }
+    if (s.t === 'zone') {
+      return '<div class="iq-pv-step"><b>定位位置</b><span class="tag tag-gray">标出 '
+        + ((s.zones || []).length) + ' 处（图上红圈）</span></div>';
+    }
+    /* 识别类型：四个选项照学员端的样子陈列，正确项标绿 */
+    return '<div class="iq-pv-step"><b>识别类型</b><div class="iq-pv-opts">'
+      + [0, 1, 2, 3].map(function (k) {
+          return '<div class="iq-pv-opt' + (s.ans === k ? ' on' : '') + '">' + esc((s.opts || [])[k] || '') + '</div>';
+        }).join('') + '</div></div>';
+  }).join('');
+}
+function qbPreview(idx) {
+  const q = qbList()[idx];
+  if (!q) return;
+  const im = qbImg(q), steps = qbSteps(q);
+  const real = !!im.src;   /* 真实影像没有其它视角与处理版本可切 */
+  const meta = [['来源', QB_FROM_NAME[qbFrom(q)]], ['固有类别', qbCat(q) === '未分类' ? '' : qbCat(q)],
+    ['图像类型', q.itype], ['采集设备', q.dev], ['来源单位', q.org],
+    ['难度', q.level ? String(q.level) : ''], ['重要度', q.imp ? String(q.imp) : ''],
+    ['组题人', q.by], ['创建时间', q.created]]
+    .filter(function (x) { return x[1]; })
+    .map(function (x) { return x[0] + '：' + esc(x[1]); }).join(' · ');
+  const html = '<div class="iq-pv-wrap"><div class="iq-pv" id="pv_img">' + qbShotHTML(im) + qbPvPins(steps) + '</div></div>'
+    + (real ? '<div class="small muted mt8">真实影像，只有入库时那一张，没有其它视角与处理版本可切</div>'
+        : '<div class="form-grid mt8">'
+          + '<div class="f"><label>视角</label><select id="pv_view">'
+          + QB_VIEWS.map(function (v) {
+              return '<option value="' + v[0] + '"' + ((im.view || 'front') === v[0] ? ' selected' : '') + '>' + v[1] + '</option>';
+            }).join('') + '</select></div>'
+          + '<div class="f"><label>处理模式</label><select id="pv_mode">'
+          + QB_MODES.map(function (m) {
+              return '<option value="' + m[0] + '"' + ((im.mode || 'color') === m[0] ? ' selected' : '') + '>' + m[1] + '</option>';
+            }).join('') + '</select></div></div>')
+    + '<div class="iq-pv-t mt12">' + esc(q.nm) + '</div>'
+    + (meta ? '<div class="small muted mt4">' + meta + '</div>' : '')
+    + '<div class="small muted mt12">学员端看到的就是这张图与下面这几问：</div>'
+    + '<div class="mt8">' + qbPvSteps(steps) + '</div>';
+
+  App.sheet({
+    title: '题目预览 · ' + q.nm, tag: qbStatus(q), width: 720,
+    sections: [{ t: 'html', html: '<div id="pvBox">' + html + '</div>' }],
+    actions: [{ text: '关闭', cls: 'btn-primary', on: function (a) { a.close(); } }]
+  });
+
+  if (real) return;
+  const box = document.getElementById('pvBox');
+  const repaint = function () {
+    const el = box.querySelector('#pv_img');
+    if (!el) return;
+    /* 圈跟着重画：坐标是归一化的，换视角 / 模式后位置不变 */
+    el.innerHTML = qbShotHTML({ caseId: im.caseId, seed: im.seed, items: im.items, src: im.src,
+      view: box.querySelector('#pv_view').value, mode: box.querySelector('#pv_mode').value }) + qbPvPins(steps);
+  };
+  box.querySelector('#pv_view').addEventListener('change', repaint);
+  box.querySelector('#pv_mode').addEventListener('change', repaint);
+}
+
+/* 出题入口在「元素图像库」页，恢复默认题库、新增题目与编辑这三个入口连同绑定一起删，
+   本页只留查看题单、预览、提交审核与删除 —— 题目有问题就删了回图库重新出，
+   改一半的题（图不动、分类与答案动过）反而更难判断它到底考什么 */
+/* 筛选：题型 / 固有类别三级 / 题目来源 / 审核状态 / 关键字，与元素图像库同一套 .query 卡片。
+   三级里换上一级要把下一级清掉再重刷选项，否则会在「违禁品图库」下留着日常库的类别 */
+document.getElementById('qbFL1').addEventListener('change', function () {
+  document.getElementById('qbFCat').value = '';
+  document.getElementById('qbFElem').value = '';
+  qbRender();
+});
+document.getElementById('qbFCat').addEventListener('change', function () {
+  document.getElementById('qbFElem').value = '';
+  qbRender();
+});
+['qbFType', 'qbFSrc', 'qbFSt', 'qbFElem'].forEach(function (id) {
+  document.getElementById(id).addEventListener('change', qbRender);
+});
+document.getElementById('qbFKey').addEventListener('input', qbRender);
+document.getElementById('qbFReset').addEventListener('click', function () {
+  document.getElementById('qbFType').value = '';
+  document.getElementById('qbFSrc').value = '';
+  document.getElementById('qbFL1').value = '';
+  document.getElementById('qbFCat').value = '';
+  document.getElementById('qbFElem').value = '';
+  document.getElementById('qbFSt').value = '';
+  document.getElementById('qbFKey').value = '';
+  qbRender();
+});
+qbRender();
+</script>
+</body>
+</html>

@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>智慧航安 IRSEC · 智能安检与人脸识别解决方案服务商</title>
+  <meta name="description" content="智慧航安（北京）科技有限公司是国家高新技术企业，专注计算机视觉与人工智能，提供人证比对、动态人脸复核、人脸识别门禁、全流程旅客识别与安检人员培训考核系统，已服务民航、邮政、法院、公共安全等行业客户。">
+  <meta name="keywords" content="智慧航安,IRSEC,智能安检,人证比对,动态人脸复核,人脸识别门禁,全流程旅客识别,安检人员培训考核系统,X光图像判读训练,安检培训">
+  <meta name="author" content="智慧航安（北京）科技有限公司">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://www.smartirsecurity.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="智慧航安 IRSEC">
+  <meta property="og:title" content="智慧航安 IRSEC · 智能安检与人脸识别解决方案服务商">
+  <meta property="og:description" content="以计算机视觉为核心的智慧安检产品矩阵：人证比对、动态人脸复核、人脸识别门禁、全流程旅客识别，以及覆盖教、学、练、考、评、证的安检人员培训考核系统。">
+  <meta property="og:image" content="assets/img/og-home.jpg">
+  <meta property="og:url" content="https://www.smartirsecurity.com/">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="智慧航安 IRSEC · 智能安检与人脸识别解决方案服务商">
+  <meta name="twitter:description" content="人证比对、动态人脸复核、人脸识别门禁、全流程旅客识别与安检人员培训考核系统，服务民航、邮政、法院与公共安全。">
+  <meta name="twitter:image" content="assets/img/og-home.jpg">
+  <link rel="icon" type="image/png" href="assets/img/favicon.png">
+  <link rel="stylesheet" href="assets/css/site.css?v=20261014.476">
+  <style>
+    /* 品牌 logo：官方 logo 图（深色底用反白版，浅色底用标准版） */
+    .brand-logo img { height: 26px; width: auto; display: block; }
+    .brand-logo .brand-logo-dark { display: none; }
+    .site-header.scrolled .brand-logo .brand-logo-light { display: none; }
+    .site-header.scrolled .brand-logo .brand-logo-dark { display: block; }
+  </style>
+
+</head>
+<body>
+
+  <!-- ==================== 顶部导航 ==================== -->
+  <header class="site-header" id="siteHeader">
+    <div class="container nav-wrap">
+      <a href="index.html" class="brand">
+        <span class="brand-logo">
+          <img class="brand-logo-light" src="assets/img/brand-logo.png" alt="智慧航安">
+          <img class="brand-logo-dark" src="assets/img/brand-logo-w.png" alt="">
+        </span>
+        <span class="brand-text" data-no-translate>
+          <strong>智慧航安</strong>
+          <small>IRSEC · SMART SECURITY</small>
+        </span>
+      </a>
+
+            <nav class="main-nav" id="mainNav">
+        <a href="#home" class="active">首页</a>
+        <a href="about.html">关于我们</a>
+        <div class="nav-drop">
+          <a href="#products" class="nav-drop-t">核心产品<i class="nav-caret"></i></a>
+          <div class="nav-drop-panel">
+            <a href="product-idverify.html">安检人证比对系统</a>
+            <a href="product-facecheck.html">安检动态人脸复核</a>
+            <a href="product-access.html">人脸识别门禁系统</a>
+            <a href="product-passenger.html">全流程旅客识别系统</a>
+            <a href="product-training.html">安检人员培训考核系统</a>
+            <a href="product-platform.html">智能安检管理平台</a>
+          </div>
+        </div>
+        <div class="nav-drop">
+          <a href="#solutions" class="nav-drop-t">解决方案<i class="nav-caret"></i></a>
+          <div class="nav-drop-panel">
+            <a href="solution-aviation.html">民航安检解决方案</a>
+            <a href="solution-post.html">邮政快递解决方案</a>
+            <a href="solution-court.html">法院安防解决方案</a>
+            <a href="solution-event.html">公共安全与大型活动</a>
+          </div>
+        </div>
+        <a href="#cases">客户案例</a>
+        <a href="#news">新闻资讯</a>
+        <a href="#contact">联系我们</a>
+      </nav>
+
+      <div class="nav-actions">
+        <!-- 语言切换器 -->
+        <div class="lang-switch" id="langSwitch" data-no-translate>
+          <button type="button" class="lang-btn" id="langBtn" aria-haspopup="true" aria-expanded="false" aria-label="切换语言 / Select language">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 12h17M12 3a14.5 14.5 0 010 18M12 3a14.5 14.5 0 000 18" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+            <span id="langCurrent">中文</span>
+            <svg viewBox="0 0 24 24" width="12" height="12" class="chev" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <ul class="lang-menu" id="langMenu" role="menu" aria-label="Languages">
+            <li><button type="button" role="menuitem" data-lang="zh-CN" class="active">中文</button></li>
+            <li><button type="button" role="menuitem" data-lang="en">English</button></li>
+            <li><button type="button" role="menuitem" data-lang="es">Español</button></li>
+            <li><button type="button" role="menuitem" data-lang="fr">Français</button></li>
+            <li><button type="button" role="menuitem" data-lang="de">Deutsch</button></li>
+            <li><button type="button" role="menuitem" data-lang="ru">Русский</button></li>
+            <li><button type="button" role="menuitem" data-lang="ar">العربية</button></li>
+            <li><button type="button" role="menuitem" data-lang="pt">Português</button></li>
+            <li><button type="button" role="menuitem" data-lang="ja">日本語</button></li>
+            <li><button type="button" role="menuitem" data-lang="ko">한국어</button></li>
+          </ul>
+        </div>
+        <a href="login.html" class="btn btn-primary btn-sm">安检登录</a>
+        <a href="tel:01082790877" class="btn btn-ghost btn-sm nav-tel">010-8279 0877</a>
+        <button class="nav-toggle" id="navToggle" aria-label="打开菜单">
+          <span></span><span></span><span></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== Hero ==================== -->
+  <section class="hero" id="home">
+    <div class="hero-bg">
+      <img src="assets/img/hero-security.jpg" alt="智慧安检场景">
+      <div class="hero-overlay"></div>
+    </div>
+    <div class="container hero-content">
+      <p class="hero-eyebrow">IRSEC · 计算机视觉驱动智慧安检</p>
+      <h1>以智能科技，守护<br>每一次<span class="grad">安全出行</span></h1>
+      <p class="hero-sub">智慧航安（北京）科技有限公司——国家高新技术企业，专注以计算机视觉与人工智能技术，构建面向民航、邮政、法院与公共安全的<b>全流程智能安检解决方案</b>。</p>
+      <div class="hero-cta">
+        <a href="#products" class="btn btn-primary">探索产品方案</a>
+        <a href="#contact" class="btn btn-outline">联系我们</a>
+        <a href="login.html" class="btn btn-outline">进入培训考核平台</a>
+      </div>
+      <div class="hero-badges">
+        <span><i class="dot"></i>国家高新技术企业</span>
+        <span><i class="dot"></i>科技型中小企业</span>
+        <span><i class="dot"></i>安检行业深耕多年</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 数据条 ==================== -->
+  <section class="stats">
+    <div class="container stats-grid">
+      <div class="stat-item"><strong class="counter" data-target="8">0</strong><span class="suffix">+</span><p>年行业深耕</p></div>
+      <div class="stat-item"><strong class="counter" data-target="50">0</strong><span class="suffix">+</span><p>行业客户</p></div>
+      <div class="stat-item"><strong class="counter" data-target="20">0</strong><span class="suffix">+</span><p>安检项目落地</p></div>
+      <div class="stat-item"><strong class="counter" data-target="30">0</strong><span class="suffix">+</span><p>软件著作权与专利</p></div>
+    </div>
+  </section>
+
+  <!-- ==================== 信任墙：客户类型 + 资质 ==================== -->
+  <section class="trust-strip">
+    <div class="container">
+      <p class="trust-label">已服务行业与客户类型</p>
+      <div class="logo-wall">
+        <div class="logo-item">民航枢纽机场</div>
+        <div class="logo-item">区域支线机场</div>
+        <div class="logo-item">省级邮政公司</div>
+        <div class="logo-item">快递物流园区</div>
+        <div class="logo-item">中级人民法院</div>
+        <div class="logo-item">城市公共安全</div>
+        <div class="logo-item">轨道交通集团</div>
+        <div class="logo-item">大型活动安保</div>
+        <div class="logo-item">职业院校</div>
+        <div class="logo-item">安检培训机构</div>
+      </div>
+
+      <div class="cert-grid">
+        <div class="cert-card">
+          <span class="cc-no">CERTIFICATE · 01</span>
+          <strong>国家高新技术企业</strong>
+          <p>由北京市认定管理机构认定，创新能力与研发投入通过评审。</p>
+        </div>
+        <div class="cert-card">
+          <span class="cc-no">CERTIFICATE · 02</span>
+          <strong>科技型中小企业</strong>
+          <p>通过全国科技型中小企业信息库评价入库。</p>
+        </div>
+        <div class="cert-card">
+          <span class="cc-no">CERTIFICATE · 03</span>
+          <strong>ISO 9001 质量管理体系</strong>
+          <p>产品研发、交付与售后全流程按体系文件执行并年度复审。</p>
+        </div>
+        <div class="cert-card">
+          <span class="cc-no">CERTIFICATE · 04</span>
+          <strong>软件著作权 30+ 项</strong>
+          <p>覆盖人脸识别引擎、培训考核平台、图像判题库等核心产品。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 关于我们 ==================== -->
+  <section class="section" id="about">
+    <div class="container">
+      <div class="section-head">
+        <span class="section-tag">ABOUT IRSEC</span>
+        <h2>关于智慧航安</h2>
+        <p>以视觉智能连接技术与安全，让人与物同行更安心</p>
+      </div>
+
+      <div class="about-grid">
+        <div class="about-text">
+          <h3>基于智慧、安全出行场景的计算机视觉专家</h3>
+          <p>智慧航安（北京）科技有限公司成立于 2016 年，坐落于北京市海淀区，是一家以计算机视觉为核心的国家高新技术企业。公司围绕智慧、安全出行场景，自主研发<b>安检人证比对、动态人脸复核、人脸识别门禁、安检人员培训考核</b>等系列产品，提供从旅客身份识别到安检岗位能力建设的全流程解决方案。</p>
+          <p>公司坚持以算法研发为根基、以行业场景为导向，将 AI 视觉能力深度融入民航、邮政、法院、公共安全等行业的日常安检工作流，助力客户实现"更智能、更高效、更安全"的运营目标。</p>
+          <ul class="about-points">
+            <li>以计算机视觉为核心的自研算法引擎</li>
+            <li>覆盖"人-证-物"全要素的安检产品矩阵</li>
+            <li>面向岗位能力提升的培训考核闭环体系</li>
+          </ul>
+          <div class="about-qualifications">
+            <span class="qual">国家高新技术企业</span>
+            <span class="qual">科技型中小企业</span>
+            <span class="qual">通过 ISO 质量管理体系</span>
+          </div>
+        </div>
+
+        <div class="about-media">
+          <img src="assets/img/hero-face.jpg" alt="人工智能视觉识别">
+          <div class="about-media-card">
+            <strong>计算机视觉引擎</strong>
+            <p>人脸识别 · 人证比对 · 动态复核</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- 发展历程 -->
+      <div class="timeline">
+        <div class="timeline-item"><span class="tl-year">2016</span><div class="tl-card"><strong>公司成立</strong><p>公司于北京海淀注册成立，聚焦智能安检领域。</p></div></div>
+        <div class="timeline-item"><span class="tl-year">2018</span><div class="tl-card"><strong>产品起航</strong><p>人证比对、人脸复核系列产品完成研发并落地行业客户。</p></div></div>
+        <div class="timeline-item"><span class="tl-year">2021</span><div class="tl-card"><strong>全流程方案</strong><p>构建"全流程旅客识别系统"，覆盖多行业安检场景。</p></div></div>
+        <div class="timeline-item"><span class="tl-year">2024</span><div class="tl-card"><strong>高企认定</strong><p>获评国家高新技术企业，创新能力获权威认可。</p></div></div>
+        <div class="timeline-item"><span class="tl-year">2026</span><div class="tl-card"><strong>持续深耕</strong><p>安检培训考核系统全面升级，助力行业人才队伍建设。</p></div></div>
+      </div>
+
+      <a href="about.html" class="more-link">了解智慧航安的更多信息 →</a>
+    </div>
+  </section>
+
+  <!-- ==================== 核心产品 ==================== -->
+  <section class="section section-alt" id="products">
+    <div class="container">
+      <div class="section-head">
+        <span class="section-tag">PRODUCTS</span>
+        <h2>核心产品</h2>
+        <p>AI 视觉赋能 · 覆盖安检全环节的产品矩阵</p>
+      </div>
+
+      <div class="product-grid">
+        <article class="product-card">
+          <div class="pc-icon"><svg viewBox="0 0 48 48" width="44" height="44"><path d="M12 10h24a4 4 0 014 4v16a4 4 0 01-4 4H24l-6 6v-6h-6a4 4 0 01-4-4V14a4 4 0 014-4z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><circle cx="24" cy="22" r="6" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="22" r="1.6" fill="currentColor"/></svg></div>
+          <h3>安检人证比对系统</h3>
+          <p>基于高精度人脸识别算法，实现旅客"人证合一"秒级核验，支持证件类型全面适配，有效防范人证不符风险。</p>
+          <ul class="pc-feats"><li>1:1 人证比对 · 活体检测</li><li>支持民航订座信息联动</li><li>核验过程全程留痕可溯</li></ul>
+<a class="pc-link" href="product-idverify.html" aria-label="查看产品详情"></a>
+        </article>
+
+        <article class="product-card">
+          <div class="pc-icon"><svg viewBox="0 0 48 48" width="44" height="44"><rect x="8" y="8" width="32" height="32" rx="6" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="22" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="22" r="2.4" fill="currentColor"/><path d="M20 34h8M22 30h4" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div>
+          <h3>安检动态人脸复核</h3>
+          <p>对安检通道内旅客进行动态人脸识别与比对复核，实时发现、预警尾随进入与身份异常等安全风险。</p>
+          <ul class="pc-feats"><li>动态人脸实时抓拍识别</li><li>黑名单布控与实时预警</li><li>多目标跟踪与轨迹还原</li></ul>
+<a class="pc-link" href="product-facecheck.html" aria-label="查看产品详情"></a>
+        </article>
+
+        <article class="product-card">
+          <div class="pc-icon"><svg viewBox="0 0 48 48" width="44" height="44"><path d="M14 20V12a10 10 0 0120 0v8" fill="none" stroke="currentColor" stroke-width="2.5"/><rect x="10" y="20" width="28" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="30" r="3.5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="30" r="1.2" fill="currentColor"/></svg></div>
+          <h3>人脸识别门禁系统</h3>
+          <p>面向安检区域、要害部位与办公场所的人脸识别门禁通行管理，实现授权人员无感通行与出入管控。</p>
+          <ul class="pc-feats"><li>秒级识别人脸通行</li><li>多级权限精细化管理</li><li>通行记录与审计报表</li></ul>
+<a class="pc-link" href="product-access.html" aria-label="查看产品详情"></a>
+        </article>
+
+        <article class="product-card">
+          <div class="pc-icon"><svg viewBox="0 0 48 48" width="44" height="44"><path d="M8 34V18a4 4 0 014-4h8l4 4h12a4 4 0 014 4v12a4 4 0 01-4 4H12a4 4 0 01-4-4z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><circle cx="20" cy="24" r="5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="31" cy="20" r="2.5" fill="currentColor"/><circle cx="32" cy="28" r="2.5" fill="currentColor"/></svg></div>
+          <h3>全流程旅客识别系统</h3>
+          <p>覆盖旅客从进站、值机、安检到登机全流程的人脸识别应用，构建以"人"为中心的智慧出行身份体系。</p>
+          <ul class="pc-feats"><li>全流程"一张脸"通行</li><li>多业务系统数据贯通</li><li>高并发识别架构支撑</li></ul>
+<a class="pc-link" href="product-passenger.html" aria-label="查看产品详情"></a>
+        </article>
+
+        <article class="product-card">
+          <div class="pc-icon"><svg viewBox="0 0 48 48" width="44" height="44"><path d="M24 6l16 8v10c0 9.5-6.8 15.6-16 18-9.2-2.4-16-8.5-16-18V14z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M16 24l6 6 10-11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+          <h3>安检人员培训考核系统</h3>
+          <p>面向安检岗位的数字化培训考核平台，支持课程管理、在线学习、模拟训练与技能考核的一体化管理。</p>
+          <ul class="pc-feats"><li>岗位课程体系化管理</li><li>图像判读模拟训练</li><li>考核数据可视化分析</li></ul>
+          <p class="pc-over" style="margin-top:14px"><a href="login.html" class="btn btn-primary btn-sm">进入系统</a></p>
+        <a class="pc-link" href="product-training.html" aria-label="查看产品详情"></a>
+        </article>
+
+        <article class="product-card">
+          <div class="pc-icon"><svg viewBox="0 0 48 48" width="44" height="44"><rect x="6" y="6" width="36" height="36" rx="5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M14 30l6-7 5 5 7-9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="16" r="3" fill="none" stroke="currentColor" stroke-width="2.5"/></svg></div>
+          <h3>智能安检管理平台</h3>
+          <p>统一汇聚安检设备与人脸识别数据，提供实时态势、告警管理与运营报表，支撑安检管理数字化决策。</p>
+          <ul class="pc-feats"><li>多设备数据统一接入</li><li>实时态势大屏展示</li><li>告警事件闭环管理</li></ul>
+<a class="pc-link" href="product-platform.html" aria-label="查看产品详情"></a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 解决方案 ==================== -->
+  <section class="section" id="solutions">
+    <div class="container">
+      <div class="section-head">
+        <span class="section-tag">SOLUTIONS</span>
+        <h2>行业解决方案</h2>
+        <p>深耕行业场景 · 让智能安检在各领域落地生根</p>
+      </div>
+
+      <div class="solution-grid">
+        <article class="solution-card">
+          <div class="sc-icon"><svg viewBox="0 0 48 48" width="40" height="40"><path d="M8 34V18a4 4 0 014-4h8l4 4h12a4 4 0 014 4v12a4 4 0 01-4 4H12a4 4 0 01-4-4z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M8 24h32" stroke="currentColor" stroke-width="2.5"/></svg></div>
+          <h3>民航安检</h3>
+          <p>覆盖旅客身份核验、安检通道人脸复核、登机口身份确认等场景，助力民航安检提质增效。</p>
+          <span class="sc-link">旅客全流程识别 · 通道智能复核</span>
+          <a class="pc-link" href="solution-aviation.html" aria-label="查看民航安检解决方案"></a>
+        </article>
+        <article class="solution-card">
+          <div class="sc-icon"><svg viewBox="0 0 48 48" width="40" height="40"><rect x="8" y="12" width="32" height="24" rx="4" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M8 20h32M16 12v-4a2 2 0 012-2h12a2 2 0 012 2v4" stroke="currentColor" stroke-width="2.5"/></svg></div>
+          <h3>邮政快递</h3>
+          <p>面向快递分拣、物流园区的实名寄递与人证核验场景，支撑寄递安全监管要求落地。</p>
+          <span class="sc-link">实名寄递核验 · 重点区域布控</span>
+          <a class="pc-link" href="solution-post.html" aria-label="查看邮政快递解决方案"></a>
+        </article>
+        <article class="solution-card">
+          <div class="sc-icon"><svg viewBox="0 0 48 48" width="40" height="40"><path d="M12 6h24v14l-6 6-6-6-6 6-6-6z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M10 32h28M14 32v10M34 32v10M18 42h12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg></div>
+          <h3>法院安防</h3>
+          <p>面向法院诉讼服务中心与审判区域的访客登记、人证核验与门禁管控，构建安全有序的司法场所环境。</p>
+          <span class="sc-link">访客人证登记 · 要害区域门禁</span>
+          <a class="pc-link" href="solution-court.html" aria-label="查看法院安防解决方案"></a>
+        </article>
+        <article class="solution-card">
+          <div class="sc-icon"><svg viewBox="0 0 48 48" width="40" height="40"><circle cx="24" cy="24" r="17" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="24" r="8" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="24" r="2.6" fill="currentColor"/></svg></div>
+          <h3>公共安全</h3>
+          <p>面向车站、场馆、大型活动等公共场所的安检与人脸识别应用，护航公共安全治理数字化。</p>
+          <span class="sc-link">重点区域识别 · 大型活动保障</span>
+          <a class="pc-link" href="solution-event.html" aria-label="查看公共安全与大型活动解决方案"></a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 客户案例 ==================== -->
+  <section class="section section-alt" id="cases">
+    <div class="container">
+      <div class="section-head">
+        <span class="section-tag">CASES</span>
+        <h2>客户案例</h2>
+        <p>从业务痛点到落地成效，看产品如何在真实场景里产生价值（以下为演示数据）</p>
+      </div>
+
+      <div class="case-grid">
+        <article class="case-card">
+          <div class="case-body">
+            <span class="case-tag">民航安检</span>
+            <h3>千万级吞吐枢纽机场 · 安检岗位能力建设</h3>
+            <p>该机场安检站长期依靠"师带徒"训练，缺少统一课件与判图样本，复训台账以表格为主，证书与放权状态不同步。</p>
+            <div class="case-sub">主要痛点</div>
+            <ul class="case-list">
+              <li>新员工判图技能提升慢，上岗周期长</li>
+              <li>复训集中组织，排班冲突大、耗时长</li>
+              <li>证书到期与岗位放权缺乏联动预警</li>
+            </ul>
+            <div class="case-metrics">
+              <div><strong>-35%</strong><span>新员工上岗周期</span></div>
+              <div><strong>2天→4h</strong><span>月度复训组织工时</span></div>
+              <div><strong>100%</strong><span>证书到期预警覆盖</span></div>
+            </div>
+            <div class="case-prods">
+              <span>培训考核系统</span><span>X 光图像题库</span><span>证书中心</span><span>开岗放权</span>
+            </div>
+            <a class="case-more" href="case-detail.html?id=aviation">查看详情 →</a>
+          </div>
+        </article>
+
+        <article class="case-card">
+          <div class="case-body">
+            <span class="case-tag">邮政快递</span>
+            <h3>省级邮政网点 · 寄递安全与实名核验一体化</h3>
+            <p>网点分散、人员流动性大，收寄验视标准执行不一致，培训难触达一线，缺少可量化的上岗考核依据。</p>
+            <div class="case-sub">主要痛点</div>
+            <ul class="case-list">
+              <li>网点分散，集中培训到课率低</li>
+              <li>实名收寄核验执行口径不统一</li>
+              <li>缺少统一考核与能力留档</li>
+            </ul>
+            <div class="case-metrics">
+              <div><strong>100%</strong><span>网点培训覆盖</span></div>
+              <div><strong>+28%</strong><span>验视规范执行率</span></div>
+              <div><strong>15 分钟</strong><span>单网点核验耗时</span></div>
+            </div>
+            <div class="case-prods">
+              <span>人证比对系统</span><span>动态人脸复核</span><span>培训考核系统</span>
+            </div>
+            <a class="case-more" href="case-detail.html?id=post">查看详情 →</a>
+          </div>
+        </article>
+
+        <article class="case-card">
+          <div class="case-body">
+            <span class="case-tag">法院安防</span>
+            <h3>中级人民法院 · 诉讼服务场所安全升级</h3>
+            <p>访客登记以手工台账为主，要害区域门禁权限较粗放，安检岗位缺少资质与培训档案。</p>
+            <div class="case-sub">主要痛点</div>
+            <ul class="case-list">
+              <li>来访登记耗时长、字迹难留存</li>
+              <li>审判区与办公区权限未精细划分</li>
+              <li>安检人员培训记录碎片化</li>
+            </ul>
+            <div class="case-metrics">
+              <div><strong>90s→15s</strong><span>访客登记耗时</span></div>
+              <div><strong>4 级</strong><span>门禁权限分级</span></div>
+              <div><strong>一屏可查</strong><span>培训与资质档案</span></div>
+            </div>
+            <div class="case-prods">
+              <span>人证核验</span><span>人脸识别门禁</span><span>培训考核系统</span>
+            </div>
+            <a class="case-more" href="case-detail.html?id=court">查看详情 →</a>
+          </div>
+        </article>
+
+        <article class="case-card">
+          <div class="case-body">
+            <span class="case-tag">公共安全</span>
+            <h3>大型活动安保 · 临时安检员岗前速成训练</h3>
+            <p>活动安保筹备窗口期短，临勤人员来源多、水平参差，需要在数天内完成培训、考核与上岗认定。</p>
+            <div class="case-sub">主要痛点</div>
+            <ul class="case-list">
+              <li>培训窗口仅有数天</li>
+              <li>临勤人员技能水平参差不齐</li>
+              <li>缺少上岗前的统一认定标准</li>
+            </ul>
+            <div class="case-metrics">
+              <div><strong>3 天</strong><span>完成 800 人培训考核</span></div>
+              <div><strong>92%</strong><span>首轮考核通过率</span></div>
+              <div><strong>移动端</strong><span>随手练、随时考</span></div>
+            </div>
+            <div class="case-prods">
+              <span>培训考核系统</span><span>小程序移动端</span><span>极速判图训练</span>
+            </div>
+            <a class="case-more" href="case-detail.html?id=event">查看详情 →</a>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 新闻资讯 ==================== -->
+  <section class="section" id="news">
+    <div class="container">
+      <div class="section-head">
+        <span class="section-tag">NEWS</span>
+        <h2>新闻资讯</h2>
+        <p>关注智慧航安最新动态与行业前沿</p>
+      </div>
+
+      <div class="news-grid">
+        <article class="news-card">
+          <div class="news-date"><strong>2020</strong><span>03</span></div>
+          <h3>智慧航安《安检工作人员培训考核系统》获上海市公安局高度评价</h3>
+          <p>中国技能大赛上海市保安服务行业职业技能竞赛在上海世博展览馆举办，智慧航安的安检工作人员培训考核系统参与竞赛展示，获上海市公安局等单位相关领导高度赞许。</p>
+          <a href="news-detail.html?id=1" class="news-more">了解更多 →</a>
+        </article>
+        <article class="news-card">
+          <div class="news-date"><strong>2020</strong><span>03</span></div>
+          <h3>智慧航安助力青海机场公司落实"大安检"模式</h3>
+          <p>智慧航安应邀参加青海机场有限公司"大安检"工作启动大会，与西宁机场安检护卫部及各支线机场就 X-TraSys 如何配合"大安检"干拖支模式展开深入探讨。</p>
+          <a href="news-detail.html?id=2" class="news-more">了解更多 →</a>
+        </article>
+        <article class="news-card">
+          <div class="news-date"><strong>2020</strong><span>03</span></div>
+          <h3>合作前行丨智慧航安获国际型枢纽机场认可，助力打造安检智能自助通道</h3>
+          <p>广州白云国际机场率先启用的"安检自助智能通道"引发热议，智慧航安的人脸识别技术成功应用于该通道。</p>
+          <a href="news-detail.html?id=3" class="news-more">了解更多 →</a>
+        </article>
+      </div>
+      <a href="news.html" class="more-link">查看全部新闻资讯 →</a>
+    </div>
+  </section>
+
+  <!-- ==================== 联系我们 ==================== -->
+  <section class="section section-alt" id="contact">
+    <div class="container">
+      <div class="section-head">
+        <span class="section-tag">CONTACT</span>
+        <h2>联系我们</h2>
+        <p>期待与您携手，共创智慧安检新未来</p>
+      </div>
+
+      <div class="contact-grid">
+        <div class="contact-info">
+          <div class="ci-item"><span class="ci-icon"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 21s-7-5.3-7-11a7 7 0 1114 0c0 5.7-7 11-7 11z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="10" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/></svg></span><div><strong>公司地址</strong><p>北京市海淀区清河永泰园甲 1 号综合楼二层 201</p></div></div>
+          <div class="ci-item"><span class="ci-icon"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 4h4l2 5-2.5 1.5a12 12 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><div><strong>联系电话</strong><p>010-8279 0877（工作日 9:00-18:00）</p></div></div>
+          <div class="ci-item"><span class="ci-icon"><svg viewBox="0 0 24 24" width="22" height="22"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3 7l9 6 9-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span><div><strong>商务合作</strong><p>合作邮箱：contact@smartirsecurity.com</p></div></div>
+          <div class="ci-item"><span class="ci-icon"><svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7v5l3.5 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><div><strong>服务支持</strong><p>提供产品咨询、方案定制与售后技术支持</p></div></div>
+        </div>
+
+        <form class="contact-form" id="contactForm">
+          <div class="form-row">
+            <div class="form-group"><label for="name">您的姓名</label><input type="text" id="name" name="name" placeholder="请输入姓名" required></div>
+            <div class="form-group"><label for="phone">联系电话</label><input type="tel" id="phone" name="phone" placeholder="请输入联系电话" required></div>
+          </div>
+          <div class="form-group"><label for="company">单位名称</label><input type="text" id="company" name="company" placeholder="请输入单位名称"></div>
+          <div class="form-group"><label for="need">咨询内容</label>
+            <select id="need" name="need">
+              <option value="">请选择咨询方向</option>
+              <option>人证比对 / 人脸复核产品</option>
+              <option>安检人员培训考核系统</option>
+              <option>行业解决方案定制</option>
+              <option>其他合作咨询</option>
+            </select>
+          </div>
+          <div class="form-group"><label for="message">需求描述</label><textarea id="message" name="message" rows="4" placeholder="请简要描述您的需求..."></textarea></div>
+          <button type="submit" class="btn btn-primary btn-block">提交咨询</button>
+          <p class="form-tip" id="formTip"></p>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 页脚 ==================== -->
+  <footer class="site-footer">
+    <div class="container footer-wrap">
+      <div class="footer-brand">
+        <a href="index.html" class="brand">
+          <span class="brand-logo">
+            <img class="brand-logo-light" src="assets/img/brand-logo.png" alt="智慧航安">
+            <img class="brand-logo-dark" src="assets/img/brand-logo-w.png" alt="">
+          </span>
+          <span class="brand-text"><strong>智慧航安</strong><small>IRSEC · SMART SECURITY</small></span>
+        </a>
+        <p>以计算机视觉守护安全出行，做行业信赖的智能安检解决方案服务商。</p>
+      </div>
+      <div class="footer-links">
+        <div class="fl-col">
+          <h4>快速导航</h4>
+          <a href="about.html">关于我们</a><a href="#products">核心产品</a>
+          <a href="#solutions">解决方案</a><a href="product-training.html">培训系统</a>
+        </div>
+        <div class="fl-col">
+          <h4>产品中心</h4>
+          <a href="product-idverify.html">人证比对系统</a><a href="product-facecheck.html">动态人脸复核</a>
+          <a href="product-access.html">人脸识别门禁</a><a href="product-training.html">培训考核系统</a>
+        </div>
+        <div class="fl-col">
+          <h4>服务与支持</h4>
+          
+          <a href="news.html">新闻资讯</a><a href="privacy.html">隐私政策</a>
+        </div>
+        <div class="fl-col">
+          <h4>联系我们</h4>
+          <p>北京市海淀区清河永泰园甲 1 号<br>综合楼二层 201</p>
+          <p>010-8279 0877</p>
+          <p>contact@smartirsecurity.com</p>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom" data-no-translate>
+      <div class="container">
+        <p>© 2026 智慧航安（北京）科技有限公司 · IRSEC 版权所有</p>
+        <p class="beian">
+          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">京ICP备17051541号-1</a>
+          <span>京公网安备 11010802033271号</span>
+        </p>
+      </div>
+    </div>
+  </footer>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    "name": "智慧航安（北京）科技有限公司",
+    "alternateName": "IRSEC",
+    "url": "https://www.smartirsecurity.com/",
+    "logo": "https://www.smartirsecurity.com/assets/img/brand-logo.png",
+    "foundingDate": "2016",
+    "description": "以计算机视觉为核心的智慧安检产品与安检人员培训考核系统服务商。",
+    "address": {
+      "@type": "PostalAddress",
+      "streetAddress": "北京市海淀区清河永泰园甲 1 号综合楼二层 201",
+      "addressLocality": "北京市海淀区",
+      "addressCountry": "CN"
+    },
+    "contactPoint": [{
+      "@type": "ContactPoint",
+      "telephone": "+86-10-8279-0877",
+      "contactType": "customer service",
+      "availableLanguage": ["zh-CN", "en"]
+    }],
+    "knowsAbout": ["人证比对", "动态人脸复核", "人脸识别门禁", "安检人员培训考核系统"]
+  }
+  </script>
+  <script src="assets/js/site.js?v=20261014.476"></script>
+  <script src="assets/js/i18n.js?v=20261014.476"></script>
+  <script>
+    /* 本地存储被禁用或写满时不阻断跳转 */
+    function safeSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
+
+    /* 官网直达业务页：同步演示角色，避免与页面权限冲突 */
+    var ROLE_OF_PAGE = {
+      'workbench.html': 'student', 'study.html': 'student', 'exam.html': 'student',
+      'cert.html': 'student', 'contest.html': 'student', 'wrong.html': 'student',
+      'question.html': 'teacher', 'paper.html': 'teacher', 'teacher-home.html': 'teacher',
+      'material.html': 'teacher', 'course.html': 'teacher', 'class-manage.html': 'teacher',
+      'org.html': 'org', 'clock.html': 'org', 'plan.html': 'org',
+      'sched.html': 'org', 'notice.html': 'org', 'audit.html': 'org', 'dict.html': 'org',
+      'admin.html': 'admin', 'tenant.html': 'admin'
+    };
+    document.querySelectorAll('a[href$=".html"]').forEach(function (a) {
+      var f = a.getAttribute('href');
+      if (!ROLE_OF_PAGE[f]) return;
+      /* 只在尚未选定演示角色时同步：已登录 / 已切换过角色后，身份以登录角色为准，不被官网链接改写 */
+      a.addEventListener('click', function () {
+        try { if (!localStorage.getItem('demo_role')) localStorage.setItem('demo_role', ROLE_OF_PAGE[f]); } catch (e) { }
+      });
+    });
+  </script>
+</body>
+</html>

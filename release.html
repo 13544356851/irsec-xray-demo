@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>开岗放权管理 · 培训结果汇总</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  .rl-scroll { overflow-x: auto; }
+  .rl-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .rl-bar .f { display: flex; flex-direction: column; gap: 4px; }
+  .rl-bar .f > label { font-size: 12px; color: var(--ink-500); }
+  .rl-bar select, .rl-bar .inp { height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--card); color: var(--ink-900); font-size: 13px; min-width: 128px; }
+  /* 详情里的岗位小标签 */
+  .rl-posts { display: flex; gap: 6px; flex-wrap: wrap; }
+  .rl-post { padding: 3px 10px; border-radius: 14px; font-size: 12px; background: var(--bg); color: var(--ink-700); border: 1px solid var(--line); }
+  .rl-post.off { background: var(--red-bg, rgba(239, 68, 68, .18)); color: var(--red); border-color: #fecaca; }
+  .rl-warn { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 10px;
+    background: rgba(245, 158, 11, .16); border: 1px solid #fde68a; color: #92400e; font-size: 13px; }
+  .rl-empty { padding: 30px 16px; text-align: center; color: var(--ink-300); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title"></div>
+
+      <div class="card card-pad">
+        <div class="rl-bar" id="queryBar"></div>
+      </div>
+
+      <div class="card mt16">
+        <div class="card-head" style="justify-content:flex-end">
+          <div class="row" style="gap:8px" id="headOps"></div></div>
+        <div class="rl-scroll"><table class="tb" id="tbRel"></table></div>
+        <div class="pager" id="relPager"></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'release', title: '开岗放权管理' });
+
+/* 文档：放权由业务部门 / 业务科队登记，这里落到 train.manage（学员只能看自己的放权情况） */
+const canEdit = App.can('train.manage');
+const meName = (DB.me || {}).name || '李慕辰';
+const allStaff = LMS.staffAll();
+const list = canEdit ? allStaff : allStaff.filter(s => s.name === meName);
+const POSTS = ['开机', '开包', '验证', '手检', '引导'];
+const Q = { post: '全部', state: '全部', dept: '全部', key: '' };
+
+const esc = App.esc || (s => String(s == null ? '' : s)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+const dash = v => (v === '' || v == null ? '—' : esc(v));
+const today = () => new Date().toISOString().slice(0, 10);
+
+/* 取某人某岗位当前是否在停岗期内 */
+function stoppedNow(rec, post) {
+  /* 与 lms.js 的 relStatus 同一口径：停岗结束当天视为已恢复 */
+  return (rec && rec.stops || []).filter(s => s.post === post && (!s.to || String(s.to) > today())).length > 0;
+}
+function firstTime(rec) {
+  const ps = (rec && rec.posts) || [];
+  return ps.length ? ps.map(p => p.time).sort()[0] : '';
+}
+function notEmpty(v) { return v !== '' && v != null; }
+
+/* ---------- 查询栏 ---------- */
+function sel(id, opts, cur, label) {
+  return `<div class="f"><label>${label}</label><select id="${id}">${
+    opts.map(o => `<option${o === cur ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></div>`;
+}
+function renderQuery() {
+  const depts = ['全部'].concat(allStaff.map(s => s.dept).filter((v, i, a) => a.indexOf(v) === i));
+  document.getElementById('queryBar').innerHTML =
+    sel('qPost', ['全部'].concat(POSTS), Q.post, '放权岗位') +
+    sel('qState', ['全部', '放权', '停岗', '待放权'], Q.state, '放权状态') +
+    sel('qDept', depts, Q.dept, '部门') +
+    `<div class="f"><label>关键字</label><input id="qKey" class="inp" placeholder="姓名 / 职务" value="${esc(Q.key)}"></div>` +
+    `<button class="btn btn-sm btn-outline" id="btnReset">重置</button>`;
+  const bind = (id, key) => {
+    const el = document.getElementById(id);
+    el.addEventListener('change', () => { Q[key] = el.value; renderTable(); });
+  };
+  bind('qPost', 'post'); bind('qState', 'state'); bind('qDept', 'dept');
+  document.getElementById('qKey').addEventListener('input', e => { Q.key = e.target.value.trim(); renderTable(); });
+  document.getElementById('btnReset').addEventListener('click', () => {
+    Object.assign(Q, { post: '全部', state: '全部', dept: '全部', key: '' }); renderQuery(); renderTable();
+  });
+}
+
+/* ---------- 放权明细 ---------- */
+function rowsFiltered() {
+  return list.map(s => ({ s: s, rec: LMS.relOf(s.id) })).filter(r => {
+    const st = LMS.relStatus(r.rec).t;
+    if (Q.state !== '全部' && st !== Q.state) return false;
+    if (Q.dept !== '全部' && r.s.dept !== Q.dept) return false;
+    if (Q.post !== '全部' && !((r.rec && r.rec.posts) || []).some(p => p.post === Q.post)) return false;
+    if (Q.key && r.s.name.indexOf(Q.key) < 0 && String(r.s.title || '').indexOf(Q.key) < 0) return false;
+    return true;
+  });
+}
+const relPage = { page: 1, size: 10 };
+
+function renderTable() {
+  const src = rowsFiltered(), rows = App.pageSlice(src, relPage);
+  const tb = document.getElementById('tbRel');
+  if (!rows.length) {
+    tb.innerHTML = `<tbody><tr><td class="rl-empty">没有符合条件的记录</td></tr></tbody>`;
+    App.pageBar('relPager', relPage, src.length, renderTable);
+    return;
+  }
+  tb.innerHTML = `<thead><tr>
+      <th>姓名</th><th>职务</th><th>部门 / 班组</th><th>职鉴等级</th><th>已放权岗位</th>
+      <th>最早放权时间</th><th>停岗</th><th>放权状态</th><th>证书联动</th>${canEdit ? '<th>操作</th>' : ''}
+    </tr></thead><tbody>${
+    rows.map(r => {
+      const rec = r.rec || { posts: [], stops: [] };
+      const st = LMS.relStatus(rec);
+      const cv = LMS.certValid(r.s.id);
+      const posts = rec.posts.map(p =>
+        `<span class="rl-post${stoppedNow(rec, p.post) ? ' off' : ''}">${esc(p.post)} ${esc(p.time)}</span>`).join('') || '<span class="small muted">未放权</span>';
+      return `<tr>
+        <td class="strong">${esc(r.s.name)}</td><td>${esc(r.s.title)}</td>
+        <td class="small">${esc(r.s.dept)} / ${esc(r.s.group)}</td>
+        <td>${esc(LMS.topLevel(r.s.id))}</td>
+        <td><div class="rl-posts">${posts}</div></td>
+        <td class="small">${dash(firstTime(rec))}</td>
+        <td>${rec.stops.length ? '<span class="tag tag-amber">' + rec.stops.length + ' 次</span>' : '<span class="small muted">无</span>'}</td>
+        <td><span class="tag ${st.c}">${st.t}</span></td>
+        <td>${cv.ok ? '<span class="tag tag-green">证书有效</span>' : '<span class="tag tag-red">' + esc(cv.msg) + '</span>'}</td>
+        ${canEdit ? `<td><div class="row" style="gap:6px">
+          <button class="btn btn-sm btn-outline" data-detail="${esc(r.s.id)}">详情</button>
+          <button class="btn btn-sm btn-primary" data-grant="${esc(r.s.id)}">放权</button>
+          <button class="btn btn-sm btn-outline" data-stop="${esc(r.s.id)}">停岗</button>
+          ${rec.stops.some(s => !notEmpty(s.to) || String(s.to) > today())
+            ? `<button class="btn btn-sm btn-outline" data-restore="${esc(r.s.id)}">复权</button>` : ''}
+        </div></td>` : ''}
+      </tr>`;
+    }).join('')}</tbody>`;
+
+  tb.querySelectorAll('[data-detail]').forEach(b => b.addEventListener('click', () => openDetail(b.dataset.detail)));
+  tb.querySelectorAll('[data-grant]').forEach(b => b.addEventListener('click', () => openGrant(b.dataset.grant)));
+  tb.querySelectorAll('[data-stop]').forEach(b => b.addEventListener('click', () => openStop(b.dataset.stop)));
+  tb.querySelectorAll('[data-restore]').forEach(b => b.addEventListener('click', () => openRestore(b.dataset.restore)));
+  App.pageBar('relPager', relPage, src.length, renderTable);
+}
+
+/* ---------- 详情：放权岗位 + 停岗记录 + 证书联动 ---------- */
+function openDetail(staffId) {
+  const s = LMS.findStaff(staffId) || {};
+  const rec = LMS.relOf(staffId) || { posts: [], stops: [] };
+  const st = LMS.relStatus(rec);
+  const cv = LMS.certValid(staffId);
+  const certs = LMS.certsOf(staffId);
+  const postRows = rec.posts.length
+    ? `<table class="tb"><thead><tr><th>岗位</th><th>最早放权时间</th><th>当前状态</th></tr></thead><tbody>${
+        rec.posts.map(p => `<tr><td>${esc(p.post)}</td><td>${esc(p.time)}</td>
+          <td>${stoppedNow(rec, p.post) ? '<span class="tag tag-amber">停岗中</span>' : '<span class="tag tag-green">放权</span>'}</td></tr>`).join('')
+      }</tbody></table>`
+    : '<div class="rl-empty">尚未开岗放权（待放权）</div>';
+  const stopRows = rec.stops.length
+    ? `<table class="tb"><thead><tr><th>停岗时间</th><th>停岗岗位</th><th>停岗原因</th></tr></thead><tbody>${
+        rec.stops.map(x => `<tr><td>${esc(x.from)} — ${dash(x.to)}</td><td>${esc(x.post)}</td><td>${esc(x.reason)}</td></tr>`).join('')
+      }</tbody></table>`
+    : '<div class="rl-empty">无停岗记录</div>';
+  const certRows = certs.length
+    ? `<table class="tb"><thead><tr><th>证书</th><th>等级 / 类别</th><th>证书编号</th><th>复审时间</th><th>状态</th></tr></thead><tbody>${
+        certs.map(c => { const cs = LMS.certStateOf(c); return `<tr><td>${esc(c.kind)}</td><td>${esc(c.level)}</td>
+          <td class="small muted">${esc(c.no)}</td><td class="small">${dash(c.review)}</td>
+          <td><span class="tag ${cs.c}">${cs.t}</span></td></tr>`; }).join('')
+      }</tbody></table>`
+    : '<div class="rl-empty">无证书记录</div>';
+
+  App.sheet({
+    title: '放权详情', tag: st.t, tagCls: st.c, width: 720,
+    sections: [
+      { t: 'html', html: `<div class="card-pad">
+        <div class="row between" style="margin-bottom:10px">
+          <span class="small muted">职务 ${esc(s.title || '—')} · 职鉴等级 ${esc(LMS.topLevel(staffId))} · 安检工龄 ${LMS.seniorityOf(s)} 年</span>
+          <span class="small muted">放权状态：${LMS.relSummary(rec)}</span>
+        </div>
+        ${cv.ok ? '' : `<div class="rl-warn"><span>⚠</span><span>证书联动校验未通过：${esc(cv.msg)}。证书失效期间不得新开放权。</span></div>`}
+        <h3 class="mt8">放权岗位</h3>${postRows}
+        <h3 class="mt8">停岗记录</h3>${stopRows}
+        <h3 class="mt8">证书联动（取自证书管理模块）</h3>${certRows}
+      </div>` }
+    ],
+    actions: [{ text: '关闭', cls: 'btn-outline', on: a => a.close() }]
+  });
+}
+
+/* ---------- 新增放权：前置校验未通过则不允许放权 ---------- */
+function openGrant(staffId) {
+  const opts = list.map(s => s.id + ' · ' + s.name);
+  App.sheet({
+    title: '登记开岗放权', width: 520,
+    sections: [{ t: 'form', title: '放权信息', submit: '确认放权', fields: [
+      { k: 'owner', label: '放权人员', type: 'select', options: opts, value: staffId ? (staffId + ' · ' + (LMS.findStaff(staffId) || {}).name) : opts[0] },
+      { k: 'post', label: '放权岗位', type: 'select', options: POSTS, value: '开机' },
+      { k: 'time', label: '放权时间', type: 'date', value: today() },
+      { k: 'note', label: '放权依据', type: 'textarea', ph: '如：完成 X 光图像判图培训并考核合格' }
+    ], onSubmit: (v, api) => {
+      const sid = String(v.owner).split(' ·')[0];
+      const s = LMS.findStaff(sid) || {};
+      const cv = LMS.certValid(sid);
+      if (!cv.ok) { App.toast(`${s.name}：${cv.msg}，不可放权`); return; }
+      let rec = LMS.relOf(sid);
+      if (!rec) { rec = LMS.addRelease({ id: 'RL' + Date.now().toString(36), staffId: sid, staff: s.name, posts: [], stops: [] }); }
+      if (rec.posts.some(p => p.post === v.post)) { App.toast(`${s.name} 已具有「${v.post}」放权权限`); return; }
+      const posts = rec.posts.concat([{ post: v.post, time: v.time || today() }]);
+      LMS.patchRelease(rec.id, { posts: posts });
+      api.close(); App.toast(`已为 ${s.name} 开放「${v.post}」权限（${v.time}）`);
+      renderTable();
+    } }],
+    actions: [{ text: '取消', cls: 'btn-outline', on: a => a.close() }]
+  });
+}
+
+/* ---------- 登记停岗 ---------- */
+function openStop(staffId) {
+  const s = LMS.findStaff(staffId) || {};
+  const rec = LMS.relOf(staffId);
+  const posts = ((rec && rec.posts) || []).map(p => p.post);
+  if (!posts.length) { App.toast(`${s.name} 尚未放权，无需登记停岗`); return; }
+  App.sheet({
+    title: '登记停岗', width: 520,
+    sections: [{ t: 'form', title: '停岗信息', submit: '确认停岗', fields: [
+      { k: 'post', label: '停岗岗位', type: 'select', options: posts, value: posts[0] },
+      { k: 'from', label: '停岗起始时间', type: 'date', value: today() },
+      { k: 'reason', label: '停岗原因', type: 'select', options: ['病假休养', '孕产假', '脱产培训', '岗位调整', '违纪待查', '其他'], value: '病假休养' },
+      { k: 'note', label: '补充说明', type: 'textarea', ph: '选填' }
+    ], onSubmit: (v, api) => {
+      const stops = (rec.stops || []).concat([{ from: v.from || today(), to: '', post: v.post, reason: v.reason }]);
+      LMS.patchRelease(rec.id, { stops: stops });
+      api.close(); App.toast(`已登记 ${s.name} 的「${v.post}」停岗（${v.from} 起）`);
+      renderTable();
+    } }],
+    actions: [{ text: '取消', cls: 'btn-outline', on: a => a.close() }]
+  });
+}
+
+/* ---------- 复权：给未结束的停岗记录补上结束时间 ---------- */
+function openRestore(staffId) {
+  const s = LMS.findStaff(staffId) || {};
+  const rec = LMS.relOf(staffId);
+  const open = (rec.stops || []).filter(x => !notEmpty(x.to) || String(x.to) >= today());
+  if (!open.length) { App.toast(`${s.name} 当前无进行中的停岗记录`); return; }
+  const opts = open.map(x => x.from + ' · ' + x.post);
+  App.sheet({
+    title: '恢复放权', width: 520,
+    sections: [{ t: 'form', title: '复权信息', submit: '确认复权', fields: [
+      { k: 'stop', label: '停岗记录', type: 'select', options: opts, value: opts[0] },
+      { k: 'to', label: '停岗结束时间', type: 'date', value: today() },
+      { k: 'note', label: '复权说明', type: 'textarea', ph: '如：休假结束，岗位技能已通过考核复核' }
+    ], onSubmit: (v, api) => {
+      /* 按选项文本回定位到那条停岗记录；回定位不到时取第一条进行中的兜底——
+         避免「下拉没把值带出来」时点了复权却什么都没改。日期同样兜底为当天 */
+      const hit = open.filter(x => x.from + ' · ' + x.post === String(v.stop))[0] || open[0];
+      const stops = rec.stops.map(x => (x === hit ? Object.assign({}, x, { to: v.to || today() }) : x));
+      LMS.patchRelease(rec.id, { stops: stops });
+      api.close(); App.toast(`已恢复 ${s.name} 的「${hit.post}」权限（${v.to || today()} 起）`);
+      renderTable();
+    } }],
+    actions: [{ text: '取消', cls: 'btn-outline', on: a => a.close() }]
+  });
+}
+
+/* ---------- 导出 ---------- */
+document.getElementById('headOps').innerHTML = canEdit
+  ? `<button class="btn btn-sm btn-outline" id="btnGrant">登记放权</button>
+     <button class="btn btn-sm btn-outline" id="btnExpRel">导出</button>`
+  : `<span class="small muted">本人放权情况（只读）</span>`;
+const bG = document.getElementById('btnGrant');
+if (bG) bG.addEventListener('click', () => openGrant(null));
+const bE = document.getElementById('btnExpRel');
+if (bE) bE.addEventListener('click', () => {
+  const head = ['姓名', '职务', '部门 / 班组', '职鉴等级', '放权岗位', '最早放权时间', '停岗次数', '放权状态', '证书校验'];
+  const rows = rowsFiltered().map(r => {
+    const rec = r.rec || { posts: [], stops: [] };
+    return [r.s.name, r.s.title, r.s.dept + ' / ' + r.s.group, LMS.topLevel(r.s.id),
+      rec.posts.map(p => p.post + '(' + p.time + ')').join('、') || '未放权',
+      firstTime(rec) || '—', rec.stops.length, LMS.relStatus(rec).t, LMS.certValid(r.s.id).ok ? '有效' : LMS.certValid(r.s.id).msg];
+  });
+  App.download('开岗放权明细.csv', [head].concat(rows));
+});
+
+renderQuery();
+renderTable();
+</script>
+</body>
+</html>

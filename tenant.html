@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>租户管理 · 平台运营</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  /* 模块多选：收起只占一行，展开后列表内部滚动。
+     开关铺开在 11 个模块时已经占 6 行，将来授权粒度细到二级菜单（30+ 项）就没法看了 */
+  .msel { border:1px solid var(--line); border-radius:8px; background:rgba(255,255,255,.03); }
+  .msel-hd { width:100%; display:flex; align-items:center; gap:9px; padding:10px 12px; background:none; border:0; cursor:pointer; color:inherit; font:inherit; text-align:left; }
+  .msel-t { font-size:13px; font-weight:600; flex:none; }
+  .msel-tip { flex:1; min-width:0; font-size:12px; color:var(--ink-500); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .msel-ar { flex:none; font-size:11px; color:var(--ink-500); transition:.2s; }
+  .msel.open .msel-ar { transform:rotate(180deg); }
+  .msel-bd { display:none; border-top:1px dashed var(--line); }
+  .msel.open .msel-bd { display:block; }
+  .msel-act { display:flex; gap:16px; padding:8px 12px; font-size:12px; border-bottom:1px dashed var(--line); }
+  .msel-act a { color:#38bdf8; cursor:pointer; }
+  .msel-list { max-height:320px; overflow:auto; padding:2px 12px 6px; }
+  .msel-row { display:flex; align-items:center; gap:9px; padding:7px 0; font-size:13px; cursor:pointer; border-bottom:1px dashed rgba(255,255,255,.06); }
+  .msel-row:last-child { border-bottom:0; }
+  .msel-cb { width:16px; height:16px; border-radius:4px; border:1px solid rgba(255,255,255,.3); flex:none; position:relative; }
+  .msel-row.on .msel-cb { background:linear-gradient(135deg,#38bdf8,#1552c9); border-color:transparent; }
+  .msel-row.on .msel-cb:after { content:''; position:absolute; left:5px; top:2px; width:4px; height:8px; border:1.5px solid #fff; border-top:0; border-left:0; transform:rotate(40deg); }
+  .msel-n { font-weight:600; }
+  .msel-h { margin-left:auto; font-size:11px; color:var(--ink-500); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; }
+  /* 组与组之间只用一条细线区隔，不印「学习与考核 · 学员」这类说明行 */
+  .msel-grp + .msel-grp { margin-top:6px; padding-top:6px; border-top:1px solid rgba(255,255,255,.09); }
+  /* 一级模块（带二级的父项）：可整块勾选，名字高亮一格以区别于下面的子项 */
+  .msel-row.par { padding-bottom:2px; border-bottom:0; }
+  .msel-row.par .msel-n { color:#7dd3fc; }
+  /* 部分子项勾选时父项显示半选：实心框 + 一道横杠 */
+  .msel-row.half .msel-cb { background:linear-gradient(135deg,#38bdf8,#1552c9); border-color:transparent; opacity:.5; }
+  .msel-row.half .msel-cb:after { content:''; position:absolute; left:3px; top:7px; width:8px; height:0; border-top:1.5px solid #fff; }
+  .msel-row.sub { padding-left:30px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title">
+        <div class="row" style="gap:8px">
+          <button class="btn btn-primary btn-sm" data-newtenant>开通新租户</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h3>租户列表</h3></div>
+        <table class="tb"><thead><tr><th>单位名称</th><th>行业</th><th>用户数</th><th>已开通模块</th><th>状态</th><th>操作</th></tr></thead><tbody id="tenantTbody"></tbody></table>
+        <div class="pager" id="tenantPager"></div>
+      </div>
+    </main>
+</div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'tenant', title: '租户管理', });
+
+/* 租户开通与管理属于平台运营动作（tenant.manage） */
+const CAN_TENANT = App.can('tenant.manage');
+const INDUSTRIES = ['民航', '邮政', '法院', '公共安全', '教育', '轨交', '高校'];
+/* 平台按项目买断交付，租户没有授权到期一说，状态由运营方手动维护 */
+const STATES = ['正常', '试用', '已停用'];
+
+/* ---------- 列表 ---------- */
+const tnPage = { page: 1, size: 10 };
+
+function renderTenants() {
+  const tb = document.getElementById('tenantTbody');
+  const src = LMS.tenants();
+  tb.innerHTML = App.pageSlice(src, tnPage).map(t => `
+    <tr><td class="strong">${t.n}</td><td>${t.i}</td><td>${t.u} 人</td><td class="small">${LMS.modsText(LMS.tenantMods(t))}</td>
+    <td><span class="tag ${LMS.tenantTag(t.s)}">${t.s}</span></td>
+    <td class="row" style="gap:6px">${CAN_TENANT
+      ? `<button class="btn btn-sm btn-outline" data-mg="${t.id}">管理</button>`
+      : `<span class="tag tag-gray">只读</span>`}</td></tr>`).join('');
+
+  tb.querySelectorAll('[data-mg]').forEach(b => b.addEventListener('click', () => {
+    const t = LMS.tenantById(b.dataset.mg); if (t) openManage(t);
+  }));
+  App.pageBar('tenantPager', tnPage, src.length, renderTenants);
+}
+renderTenants();
+
+/* ---------- 模块勾选器（管理抽屉与开通抽屉共用） ---------- */
+/* 下拉里照搬菜单层级：一级项平铺；带二级的父项（教学管理 / 图像管理）本身也是一个可勾选的一级模块，
+   勾它等于整块开通，子项挂在下面缩进一格可单独勾。分组之间只用一条细线隔开。 */
+function rowHTML(m, checked, indent, tip, ttl) {
+  return `<div class="msel-row${indent ? ' sub' : ''} ${checked.indexOf(m.k) >= 0 ? 'on' : ''}" data-mod="${m.k}" title="${ttl || m.h}">
+    <i class="msel-cb"></i><span class="msel-n">${m.n}</span><span class="msel-h">${tip}</span></div>`;
+}
+function parHTML(it, checked) {
+  const kids = it.subs.map(s => s.k);
+  const n = kids.filter(k => checked.indexOf(k) >= 0).length;
+  const cls = n === kids.length ? ' on' : (n ? ' half' : '');
+  return `<div class="msel-row par${cls}" data-mod="${it.k}" data-kids="${kids.join(',')}"`
+    + ` title="一级模块 · 整块勾选包含：${it.subs.map(s => s.n).join('、')}（也可在下面单独勾选）">`
+    + `<i class="msel-cb"></i><span class="msel-n">${it.n}</span>`
+    + `<span class="msel-h">${kids.length} 项功能</span></div>`;
+}
+function modPickerHTML(checked) {
+  const sel = LMS.expandMods(checked);   // 存的是父 key 时展开成子项，勾选态才对得上
+  const rows = DB.admin.modules.filter(g => !g.plat).map(g => {
+    const body = (g.items || []).map(it => it.subs
+      ? parHTML(it, sel) + it.subs.map(s => rowHTML(s, sel, true, s.h)).join('')
+      : rowHTML(it, sel, false, it.h)).join('');
+    return `<div class="msel-grp">${body}</div>`;
+  }).join('');
+  return `<div class="msel">
+    <button type="button" class="msel-hd"><span class="msel-t"></span><span class="msel-tip"></span><span class="msel-ar">▾</span></button>
+    <div class="msel-bd">
+      <div class="msel-act"><a data-all>全选</a><a data-dft>仅默认</a><a data-none>清空</a></div>
+      <div class="msel-list">${rows}</div>
+    </div></div>`;
+}
+/* 父项的状态由子项推导：全勾→选中，部分→半选，全不勾→未选 */
+function syncParents(box) {
+  box.querySelectorAll('.msel-row.par').forEach(p => {
+    const kids = p.dataset.kids.split(',');
+    let n = 0;
+    kids.forEach(k => {
+      const r = box.querySelector('.msel-row[data-mod="' + k + '"]');
+      if (r && r.classList.contains('on')) n++;
+    });
+    p.classList.toggle('on', n === kids.length);
+    p.classList.toggle('half', n > 0 && n < kids.length);
+  });
+}
+function mselRefresh(box) {
+  /* 计数与文案走 normalize，父项整块开通时算一个模块而不是三个页面 */
+  const keys = LMS.normalizeMods(pickedRows(box));
+  box.querySelector('.msel-t').textContent = '已选 ' + keys.length + ' 个模块';
+  box.querySelector('.msel-tip').textContent = keys.length ? LMS.modsText(keys) : '未选择任何模块';
+}
+function pickedRows(box) {
+  return Array.prototype.slice.call(box.querySelectorAll('.msel-row.on')).map(r => r.dataset.mod);
+}
+function bindMsel(api) {
+  const dft = LMS.expandMods(LMS.PACKS.base);
+  api.el.querySelectorAll('.msel').forEach(box => {
+    /* 展开后整块（含面板）可能超出抽屉可视区，滚一下让面板露出来，不然被底部按钮bar挡住 */
+    box.querySelector('.msel-hd').addEventListener('click', () => {
+      box.classList.toggle('open');
+      if (box.classList.contains('open')) setTimeout(() => box.scrollIntoView({ block: 'start', behavior: 'smooth' }), 30);
+    });
+    box.querySelectorAll('.msel-row.par').forEach(p => {
+      p.addEventListener('click', () => {
+        const on = !p.classList.contains('on');   // 当前是全勾就整块取消，否则整块勾上
+        p.dataset.kids.split(',').forEach(k => {
+          const r = box.querySelector('.msel-row[data-mod="' + k + '"]');
+          if (r) r.classList.toggle('on', on);
+        });
+        syncParents(box); mselRefresh(box);
+      });
+    });
+    box.querySelectorAll('.msel-row:not(.par)').forEach(r => {
+      r.addEventListener('click', () => { r.classList.toggle('on'); syncParents(box); mselRefresh(box); });
+    });
+    const setOn = fn => {
+      box.querySelectorAll('.msel-row').forEach(r => r.classList.toggle('on', fn(r.dataset.mod)));
+      syncParents(box); mselRefresh(box);
+    };
+    box.querySelector('[data-all]').addEventListener('click', () => setOn(() => true));
+    box.querySelector('[data-none]').addEventListener('click', () => setOn(() => false));
+    box.querySelector('[data-dft]').addEventListener('click', () => setOn(k => dft.indexOf(k) >= 0));
+    syncParents(box); mselRefresh(box);
+  });
+}
+function pickedMods(api) {
+  return LMS.normalizeMods(pickedRows(api.el));
+}
+/* html 段自己不带标题，h4 要写进 html 里（见 app.js 的 secHTML） */
+function modSection(title, checked) {
+  return { t: 'html', html: '<h4>' + title + '</h4>' + modPickerHTML(checked) };
+}
+
+/* ---------- 管理：改基本信息 + 调整已开通模块 ---------- */
+function openManage(t) {
+  const api = App.sheet({
+    title: '租户管理', tag: t.n, width: 640,
+    sections: [
+      { t: 'kv', title: '租户概况', items: [
+        ['租户编号', t.id],
+        ['租户来源', t.id.charAt(0) === 'N' ? '平台开通' : '系统内置'],
+        ['当前开通', LMS.modsText(LMS.tenantMods(t))]
+      ] },
+      { t: 'form', layout: 'grid', title: '基本信息', submit: false, fields: [
+        { k: 'n', label: '单位名称', req: true, value: t.n, wide: true },
+        { k: 'i', label: '所属行业', type: 'select', options: INDUSTRIES, value: t.i },
+        { k: 'u', label: '人员规模', type: 'number', value: String(t.u || 0) },
+        { k: 's', label: '租户状态', type: 'select', options: STATES, value: t.s }
+      ], onSubmit: (v, api) => {
+        if (!v.n || !v.n.trim()) return App.toast('请填写单位名称');
+        const keys = pickedMods(api);
+        if (!keys.length) return App.toast('请至少开通一个功能模块');
+        /* m 不再单独存：表格列的文案由实际勾选实时生成，免得文案和勾选对不上 */
+        LMS.patchTenant(t.id, {
+          n: v.n.trim(), i: v.i, u: parseInt(v.u, 10) || 0,
+          s: v.s, c: LMS.tenantTag(v.s)
+        });
+        LMS.setTenantMods(t.id, keys);
+        api.close();
+        renderTenants();
+        App.toast('已保存租户「' + v.n.trim() + '」：' + keys.length + ' 个模块');
+      } },
+      modSection('已开通模块', LMS.tenantMods(t))
+    ],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存', cls: 'btn-primary', submit: true }
+    ]
+  });
+  bindMsel(api);
+}
+
+/* ---------- 开通新租户 ---------- */
+/* 开通模块与「管理」用同一个勾选器：勾什么就开什么，不再分套餐 */
+(function () {
+  const btn = document.querySelector('[data-newtenant]');
+  if (!btn) return;
+  if (!CAN_TENANT) { btn.classList.add('hide'); return; }
+  btn.addEventListener('click', () => {
+    const api = App.sheet({
+      title: '开通新租户', width: 640,
+      sections: [
+        { t: 'form', layout: 'grid', title: '租户信息', submit: false, fields: [
+          { k: 'name', label: '单位名称', ph: '例如：某机场航空安保有限公司', req: true, wide: true },
+          { k: 'ind', label: '所属行业', type: 'select', options: INDUSTRIES, value: '民航' },
+          { k: 'size', label: '人员规模', type: 'number', value: '200' }
+        ], onSubmit: (v, api) => {
+          if (!v.name || !v.name.trim()) return App.toast('请填写单位名称');
+          const keys = pickedMods(api);
+          if (!keys.length) return App.toast('请至少开通一个功能模块');
+          LMS.addTenant({
+            id: 'N' + Date.now(), n: v.name.trim(), i: v.ind,
+            u: parseInt(v.size, 10) || 0, s: '试用', c: 'tag-blue'
+          }, keys);
+          api.close();
+          renderTenants();
+          App.toast('已开通租户：' + v.name.trim() + '（' + keys.length + ' 项功能）');
+        } },
+        modSection('开通模块', LMS.PACKS.base.slice())
+      ],
+      actions: [
+        { text: '取消', cls: 'btn-outline', on: a => a.close() },
+        { text: '确认开通', cls: 'btn-primary', submit: true }
+      ]
+    });
+    bindMsel(api);
+  });
+})();
+</script>
+</body>
+</html>

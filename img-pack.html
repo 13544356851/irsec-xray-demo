@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>图像包管理 · 安检培训考核系统</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  .pk-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:10px; max-height:320px; overflow:auto; padding:4px; }
+  .pk-pick { border:1px solid var(--line); border-radius:10px; padding:6px; background:var(--surface); cursor:pointer; text-align:center; }
+  .pk-pick.on { border-color:#0ea5e9; background:rgba(34,211,238,.16); box-shadow:0 0 0 2px rgba(14,165,233,.15); }
+  .pk-pick .th { height:72px; background:#0b1220; border-radius:6px; overflow:hidden; display:flex; align-items:center; justify-content:center; margin-bottom:4px; }
+  .pk-pick .th .xray-shot, .pk-pick .th img { max-width:100%; max-height:100%; }
+  .pk-pick .n { font-size:12px; font-weight:700; }
+  .pk-pick .s { font-size:11px; color:var(--muted); }
+  .pk-tb td:nth-child(2) { min-width:130px; }
+  .pk-tb th, .pk-tb td.nw { white-space:nowrap; }
+  .pk-tabs { display:flex; gap:8px; }
+  .pk-tab { height:32px; padding:0 18px; border-radius:999px; border:1px solid var(--line);
+    background:var(--surface); color:var(--ink-900); font-size:13px; font-family:inherit; cursor:pointer; }
+  .pk-tab.on { background:rgba(34,211,238,.18); border-color:#22d3ee; color:#67e8f9; font-weight:700; }
+  .pk-sel { height:32px; padding:0 8px; border:1px solid var(--line); border-radius:8px;
+    background:var(--surface); color:var(--ink-900); font-size:13px; font-family:inherit; }
+  .pk-ipt { height:32px; width:180px; padding:0 10px; border:1px solid var(--line); border-radius:8px;
+    background:var(--surface); color:var(--ink-900); font-size:13px; font-family:inherit; }
+  .pk-num { width:82px; height:34px; padding:0 8px; border:1px solid var(--line); border-radius:8px;
+    background:var(--surface); color:var(--ink-900); font-size:13px; font-family:inherit; }
+  .form-grid > .f > input.pk-num { flex:none; width:82px; }
+  .form-grid > .f > input[readonly] { color:var(--ink-700); }
+  .pk-selbox { display:flex; flex-wrap:wrap; gap:10px; }
+  .pk-selk { position:relative; width:100px; padding:5px; border:1px solid var(--line); border-radius:10px;
+    background:var(--surface); text-align:center; }
+  .pk-selk .th { height:62px; display:flex; align-items:center; justify-content:center;
+    background:#0b1220; border-radius:6px; overflow:hidden; }
+  .pk-selk .th img, .pk-selk .th .xray-shot { max-width:100%; max-height:100%; }
+  .pk-selk .s { margin-top:3px; font-size:11px; color:var(--ink-700); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .pk-selk .x { position:absolute; right:-6px; top:-6px; width:18px; height:18px; padding:0; border:0;
+    border-radius:50%; background:#ef4444; color:#fff; font-size:12px; line-height:18px; cursor:pointer; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <!-- 筛选条件：与元素图像库同一套 .query 卡片，放在最上边。
+           图像包图库不再做筛选项（包的类型一眼可见，列表里那列仍在），换成采集设备 -->
+      <div class="card mb16">
+        <div class="query q3">
+          <div class="f"><label>采集设备</label><select id="pkFDev"></select></div>
+          <div class="f"><label>状态</label><select id="pkFSt">
+            <option value="">全部状态</option><option>编制中</option><option>审核中</option><option>已发布</option><option>未通过</option>
+          </select></div>
+          <div class="f"><label>包编号 / 名称</label><input id="pkFKey" placeholder="搜索包编号 / 名称"></div>
+          <div class="acts"><button class="btn btn-sm btn-outline" id="pkFReset">重置</button></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <!-- 卡片头右侧放操作按钮：不再重复标题，与元素图像库同一套排布 -->
+        <div class="card-head" style="justify-content:flex-end">
+          <span class="row" style="gap:8px">
+            <button class="btn btn-sm btn-primary" id="btnNewPack">+ 新建图像包</button>
+          </span>
+        </div>
+        <div class="card-pad" id="pkList" style="overflow-x:auto"></div>
+        <div class="pager" id="pkPager"></div>
+</div>
+    </main>
+</div>
+</div>
+
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/imgview.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'teach-pack', title: '图像包管理' });
+
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+const canMake = App.can('lib.manage');
+const PACK_STATUS = ['编制中', '审核中', '已发布', '未通过'];
+function stCls(s) { return s === '已发布' ? 'tag-green' : s === '审核中' ? 'tag-amber' : s === '未通过' ? 'tag-red' : 'tag-gray'; }
+const pkPage = { page: 1, size: 10 };
+
+function filtered() {
+  const dev = document.getElementById('pkFDev').value;
+  const st = document.getElementById('pkFSt').value;
+  const key = (document.getElementById('pkFKey').value || '').trim().toLowerCase();
+  return LMS.imgPacks().filter(p => {
+    /* 设备没填的包（历史数据）按「—」处理，选了设备就筛不到它们 */
+    if (dev && (p.dev || '') !== dev) return false;
+    if (st && p.status !== st) return false;
+    if (key && ((p.no || '') + ' ' + (p.t || '')).toLowerCase().indexOf(key) < 0) return false;
+    return true;
+  });
+}
+
+function renderList() {
+  const arr = filtered();
+  const rows = App.pageSlice(arr, pkPage);
+  document.getElementById('pkList').innerHTML = rows.length ? `
+    <table class="mini-tb pk-tb">
+      <thead><tr>
+        <th style="width:102px">编号</th><th>名称</th><th style="width:60px">状态</th>
+        <th style="width:136px">采集设备</th><th style="width:82px">图像包类型</th>
+        <th style="width:66px">图像数量</th><th style="width:68px">难度等级</th>
+        <th style="width:62px">组图人</th><th style="width:130px">创建时间</th>
+        <th style="width:200px;text-align:right">操作</th>
+      </tr></thead>
+      <tbody>${rows.map(p => `<tr>
+        <td class="fp nw">${esc(p.no)}</td>
+        <td><div class="strong">${esc(p.t)}</div>
+          ${p.note ? '<div class="small muted">' + esc(p.note) + '</div>' : ''}</td>
+        <td><span class="tag ${stCls(p.status)}">${esc(p.status)}</span></td>
+        <td class="small nw">${esc(p.dev || '—')}</td>
+        <td class="small nw">${esc(pkTypeName(p.lib))}</td>
+        <td class="small nw"><b>${(p.ids || []).length}</b> 张</td>
+        <td class="small nw">${p.lvl || 0}</td>
+        <td class="small muted">${esc(p.by || '—')}</td>
+        <td class="small muted nw">${esc(p.created || '—')}</td>
+        <td style="text-align:right;white-space:nowrap">
+          <button class="btn btn-sm btn-outline" data-pv="${p.id}">预览</button>
+          ${canMake ? '<button class="btn btn-sm btn-primary" data-ed="' + p.id + '">编辑</button>' : ''}
+          ${canMake && (p.status === '编制中' || p.status === '未通过') ? '<button class="btn btn-sm btn-outline" data-sub="' + p.id + '">提交审核</button>' : ''}
+          ${canMake ? '<button class="btn btn-sm btn-outline" data-rm="' + p.id + '">删除</button>' : ''}
+        </td>
+      </tr>`).join('')}</tbody>
+    </table>` : '<div class="small muted">没有符合条件的图像包。</div>';
+  document.querySelectorAll('[data-pv]').forEach(b => b.addEventListener('click', () => previewPack(b.dataset.pv)));
+  document.querySelectorAll('[data-ed]').forEach(b => b.addEventListener('click', () => packForm(LMS.findPack(b.dataset.ed))));
+  document.querySelectorAll('[data-sub]').forEach(b => b.addEventListener('click', () => submitPack(b.dataset.sub)));
+  document.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => delPack(b.dataset.rm)));
+  App.pageBar('pkPager', pkPage, arr.length, renderList);
+}
+
+/* 预览：包内逐张看图（页码 / 四视角 / 处理预设 / 缩放 / 目录） */
+function previewPack(id) {
+  const p = LMS.findPack(id);
+  if (!p) return App.toast('图像包不存在');
+  const list = LMS.packImgs(p);
+  if (!list.length) return App.toast('该图像包还没有图像');
+  ImgView.sheet(list[0], list, 0, {
+    title: '图像包预览 · ' + p.no, tag: list.length + ' 张'
+  });
+}
+
+function submitPack(id) {
+  const p = LMS.findPack(id);
+  if (!p) return;
+  if (!(p.ids || []).length) return App.toast('请先为图像包选择图像');
+  LMS.reviewSubmit('图像包', id);
+  App.toast('已提交审核：' + p.no + '（可在「我的审核」处理）');
+  render();
+}
+function delPack(id) {
+  const p = LMS.findPack(id);
+  if (!p) return;
+  App.confirmBox({
+    title: '删除图像包', danger: true, ok: '确认删除',
+    text: '确认删除图像包 ' + p.no + '（' + p.t + '）？包内 ' + (p.ids || []).length + ' 张图像的打包关系将一并移除（图库图像本身不受影响）。',
+    onOk: close => { LMS.removePack(id); App.toast('已删除：' + p.no); close(); fillDevOptions(); render(); }
+  });
+}
+
+/* 采集设备两级下拉：与元素图像库同一份品牌 / 型号口径 */
+const PK_DEV = {
+  '公安一所': ['CMEX-8380', 'CMEX-6550', 'CMEX-7555'],
+  '同方威视': ['CX6040BI', 'CX10080TI', 'CX5030TI'],
+  '中盾': ['ZD-6550', 'ZD-8065'],
+  '华力兴': ['HLX-6550']
+};
+/* 识别率：条目没有这个字段，按编号派生一个 0-10 的稳定值，同一张图每次算出来一样 */
+function pkRate(x) {
+  let h = 0; const s = 'rate:' + x.id;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 99991;
+  return h % 11;
+}
+const pkUniq = arr => arr.filter((v, i) => v && arr.indexOf(v) === i);
+
+/* 可打包的图像：元素图像库条目 + 包裹图像库条目，统一成 {id,name,kind,lv,carry,cat,raw} */
+function pkPool() {
+  const out = [];
+  LMS.imgItems().forEach(function (x) {
+    const p = String(x.type || '').split(' / ');
+    out.push({ id: x.id, name: x.name, kind: 'elem', lv: p[0] || '', carry: p[1] || '', cat: x.cat || '', raw: x });
+  });
+  const cs = (typeof XRay !== 'undefined' && XRay.cases) ? XRay.cases : [];
+  cs.forEach(function (c) {
+    if (c.src === 'upload' && c.lib !== 'pkg') return;
+    const p = String(c.cls || '').split(' / ');
+    const noThreat = c.threat === false;
+    out.push({ id: c.id, name: c.name || (noThreat ? '无违禁品' : '含违禁品'), kind: 'pkg',
+      lv: p[0] || '', carry: p[1] || '', cat: p[2] || (noThreat ? '无违禁品' : ''), raw: c });
+  });
+  return out;
+}
+function pkThumb(it) {
+  if (it.kind === 'pkg') {
+    const f = (it.raw.files && it.raw.files.color) || '';
+    return '<img src="' + f + '" alt="' + esc(it.name) + '" draggable="false">';
+  }
+  return LMS.imgHtml(it.raw, 'front', 'color');
+}
+function pkTypeName(k) {
+  if (k === 'pkg') return '包裹';
+  if (k === 'mix') return '混合';
+  if (k === 'daily') return '日常用品';
+  return '违禁品';
+}
+function pkLibName(k) {
+  if (k === 'pkg') return '包裹图像库';
+  if (k === 'mix') return '元素 + 包裹';
+  return LMS.imgLibName(k);
+}
+
+/* 新建 / 编辑图像包：基本信息照旧系统那条表单，图像用「随机添加 / 手动添加」两种方式 */
+function packForm(p) {
+  const isNew = !p;
+  const cur = p || { t: '', ids: [], note: '', dur: 30, lvl: 0, lib: 'ban', cat: '', dev: LMS.IMG_DEVICES[0] };
+  const dp = String(cur.dev || LMS.IMG_DEVICES[0]).split(' ');
+  const brand0 = PK_DEV[dp[0]] ? dp[0] : Object.keys(PK_DEV)[0];
+  const model0 = dp.slice(1).join(' ') || PK_DEV[brand0][0];
+  const by = cur.by || (DB.me && DB.me.name) || '';
+  const api = App.sheet({
+    title: isNew ? '新建图像包' : '编辑图像包 · ' + p.no, width: 880,
+    sections: [{ t: 'html', html: `
+      <div class="form-grid">
+        <div class="f"><label>图像包名称 *</label><input id="pfT" value="${esc(cur.t)}" placeholder="如：火种与易燃物判读包"></div>
+        <div class="f"><label>采集设备 *</label>
+          <select id="pfBrand">${Object.keys(PK_DEV).map(b => `<option ${b === brand0 ? 'selected' : ''}>${b}</option>`).join('')}</select>
+          <select id="pfModel">${PK_DEV[brand0].map(m => `<option ${m === model0 ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
+        <div class="f"><label>推荐时长 *</label>
+          <input id="pfDur" type="number" min="1" max="600" value="${cur.dur || 30}" class="pk-num">
+          <span class="small muted">分钟</span></div>
+        <div class="f"><label>组图人</label><input id="pfBy" value="${esc(by)}" readonly></div>
+        <div class="f"><label>难度</label><input id="pfLvl" type="number" min="0" max="5" value="${cur.lvl || 0}" class="pk-num"></div>
+        <div class="f span2"><label>图像包说明</label><textarea id="pfNote" class="np-ta" rows="3">${esc(cur.note || '')}</textarea></div>
+</div>
+
+      <div class="pk-tabs mt16">
+        <button class="pk-tab on" data-tab="rand">随机添加</button>
+        <button class="pk-tab" data-tab="pick">手动添加</button>
+</div>
+
+      <div class="pk-panel mt8" id="pfRand">
+        <div class="row wrap center" style="gap:8px">
+          <span class="small muted">图像类型</span>
+          <select id="pfK" class="pk-sel"></select>
+          <select id="pfT1" class="pk-sel"></select>
+          <select id="pfT2" class="pk-sel"></select>
+          <select id="pfC" class="pk-sel"></select>
+</div>
+        <div class="row wrap center mt8" style="gap:8px">
+          <span class="small muted">识别率</span>
+          <input id="pfR1" type="number" min="0" max="10" value="0" class="pk-num">
+          <span class="small muted">至</span>
+          <input id="pfR2" type="number" min="0" max="10" value="6" class="pk-num">
+          <input id="pfN" type="number" min="1" max="500" value="1" class="pk-num" title="一次抽取数量">
+          <button class="btn btn-sm btn-primary" id="pfDraw">抽取</button>
+          <button class="btn btn-sm btn-outline" id="pfCancelSel">取消</button>
+</div>
+</div>
+
+      <div class="pk-panel hide mt8" id="pfPick">
+        <div class="row wrap center" style="gap:6px">
+          <select id="pfMK" class="pk-sel"></select>
+          <select id="pfFCat" class="pk-sel"></select>
+          <input id="pfFKey" placeholder="搜索编号 / 名称" class="pk-ipt">
+          <button class="btn btn-sm btn-outline" id="pfAll">全选当前</button>
+          <button class="btn btn-sm btn-outline" id="pfNone">清空</button>
+</div>
+        <div class="pk-grid mt8" id="pfGrid"></div>
+</div>
+
+      <div class="mt12"><span class="small">已选 <b id="pfSel">${(cur.ids || []).length}</b> 张</span></div>
+      <div class="pk-selbox mt8" id="pfSelBox"></div>` }],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存', cls: 'btn-primary', on: a => {
+        const q = id => a.el.querySelector('#' + id);
+        const t = q('pfT').value.trim();
+        if (!t) return App.toast('请填写图像包名称');
+        if (!sel.size) return App.toast('请至少添加 1 张图像');
+        const all = pkPool();
+        const ids = Array.from(sel);
+        const picked = ids.map(id => all.filter(x => x.id === id)[0]).filter(Boolean);
+        const kinds = pkUniq(picked.map(x => x.kind));
+        const cats = pkUniq(picked.map(x => x.cat));
+        const sameCat = cats.length === 1 && picked.every(x => x.cat);
+        const firstElem = picked.filter(x => x.kind === 'elem')[0];
+        const v = {
+          t: t, dev: q('pfBrand').value + ' ' + q('pfModel').value,
+          dur: Math.max(1, parseInt(q('pfDur').value, 10) || 30),
+          lvl: Math.max(0, parseInt(q('pfLvl').value, 10) || 0),
+          note: q('pfNote').value.trim(), by: q('pfBy').value.trim(),
+          lib: kinds.length > 1 ? 'mix' : (kinds[0] === 'pkg' ? 'pkg' : (firstElem ? firstElem.raw.lib : (cur.lib || 'ban'))),
+          cat: sameCat ? cats[0] : (picked.length ? '混合' : (cur.cat || '')),
+          ids: ids
+        };
+        if (isNew) { const n = LMS.addPack(v); App.toast('已创建图像包：' + n.no); }
+        else { LMS.patchPack(p.id, v); App.toast('已保存：' + p.no); }
+        a.close(); fillDevOptions(); render();
+      } }
+    ]
+  });
+
+  const q = id => api.el.querySelector('#' + id);
+  const sel = new Set(cur.ids || []);
+  const grid = q('pfGrid'), selBox = q('pfSelBox'), selTip = q('pfSel');
+  const bBrand = q('pfBrand'), bModel = q('pfModel');
+  const sk = q('pfK'), t1 = q('pfT1'), t2 = q('pfT2'), tc = q('pfC');
+  const mk = q('pfMK'), fCat = q('pfFCat'), fKey = q('pfFKey');
+
+  bBrand.addEventListener('change', () => {
+    bModel.innerHTML = (PK_DEV[bBrand.value] || []).map(m => `<option>${m}</option>`).join('');
+  });
+
+  const opts = (list, blank) => '<option value="">' + blank + '</option>' +
+    pkUniq(list).map(v => `<option>${esc(v)}</option>`).join('');
+
+  /* 已选：缩略图 + 名称，点右上角叉去掉 */
+  const drawSel = () => {
+    selTip.textContent = sel.size;
+    const items = pkPool().filter(x => sel.has(x.id));
+    selBox.innerHTML = items.length ? items.map(x => `
+      <div class="pk-selk">
+        <div class="th">${pkThumb(x)}</div>
+        <div class="s">${esc(x.name)}</div>
+        <button class="x" data-x="${x.id}" title="移除">×</button>
+</div>`).join('') : '<div class="small muted">还没有添加图像。</div>';
+    selBox.querySelectorAll('[data-x]').forEach(b => b.addEventListener('click', () => {
+      sel.delete(b.dataset.x); drawSel();
+      if (!q('pfPick').classList.contains('hide')) drawGrid();
+    }));
+  };
+
+  /* 手动添加：从两个图库里勾选 */
+  const drawGrid = () => {
+    const key = (fKey.value || '').trim().toLowerCase();
+    const list = pkPool().filter(x => {
+      if (mk.value && x.kind !== mk.value) return false;
+      if (fCat.value && x.cat !== fCat.value) return false;
+      if (key && (x.id + ' ' + x.name).toLowerCase().indexOf(key) < 0) return false;
+      return true;
+    });
+    grid.innerHTML = list.length ? list.map(x => `
+      <div class="pk-pick ${sel.has(x.id) ? 'on' : ''}" data-id="${x.id}">
+        <div class="th">${pkThumb(x)}</div>
+        <div class="n">${esc(x.name)}</div>
+        <div class="s">${esc(x.id)} · ${esc(x.cat)}</div>
+</div>`).join('') : '<div class="small muted">没有符合条件的图像。</div>';
+    grid.querySelectorAll('[data-id]').forEach(b => b.addEventListener('click', () => {
+      const id = b.dataset.id;
+      if (sel.has(id)) sel.delete(id); else sel.add(id);
+      b.classList.toggle('on', sel.has(id));
+      drawSel();
+    }));
+  };
+
+  /* 随机添加：图像类型（元素 / 包裹）+ 等级 + 携带规定 + 大类，四级联动 */
+  const fillKinds = () => {
+    sk.innerHTML = '<option value="">不限</option><option value="elem">元素</option><option value="pkg">包裹</option>';
+    mk.innerHTML = '<option value="">全部类型</option><option value="elem">元素</option><option value="pkg">包裹</option>';
+  };
+  const fillChain = () => {
+    const base = pkPool().filter(x => !sk.value || x.kind === sk.value);
+    const keep1 = t1.value, keep2 = t2.value, keep3 = tc.value;
+    t1.innerHTML = opts(base.map(x => x.lv), '不限');
+    if (keep1) t1.value = keep1;
+    const a1 = base.filter(x => !t1.value || x.lv === t1.value);
+    t2.innerHTML = opts(a1.map(x => x.carry), '不限');
+    if (keep2) t2.value = keep2;
+    const a2 = a1.filter(x => !t2.value || x.carry === t2.value);
+    tc.innerHTML = opts(a2.map(x => x.cat), '不限');
+    if (keep3) tc.value = keep3;
+  };
+  const fillCats = () => {
+    fCat.innerHTML = opts(pkPool().map(x => x.cat), '全部大类');
+  };
+
+  sk.addEventListener('change', fillChain);
+  t1.addEventListener('change', fillChain);
+  t2.addEventListener('change', fillChain);
+  q('pfDraw').addEventListener('click', () => {
+    const r1 = parseInt(q('pfR1').value, 10) || 0;
+    const r2 = parseInt(q('pfR2').value, 10) || 0;
+    const lo = Math.min(r1, r2), hi = Math.max(r1, r2);
+    const pool = pkPool().filter(x => {
+      if (sel.has(x.id)) return false;
+      if (sk.value && x.kind !== sk.value) return false;
+      if (t1.value && x.lv !== t1.value) return false;
+      if (t2.value && x.carry !== t2.value) return false;
+      if (tc.value && x.cat !== tc.value) return false;
+      const r = pkRate(x.raw);
+      return r >= lo && r <= hi;
+    });
+    if (!pool.length) return App.toast('没有符合条件的图像，放宽条件再试');
+    const want = Math.max(1, parseInt(q('pfN').value, 10) || 1);
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = pool[i]; pool[i] = pool[j]; pool[j] = t;
+    }
+    const got = pool.slice(0, Math.min(want, pool.length));
+    got.forEach(x => sel.add(x.id));
+    drawSel();
+    if (got.length < want) App.toast('符合条件的图像只有 ' + pool.length + ' 张，已全部抽入');
+  });
+  q('pfCancelSel').addEventListener('click', () => { sel.clear(); drawSel(); });
+
+  api.el.querySelectorAll('.pk-tab').forEach(b => b.addEventListener('click', () => {
+    api.el.querySelectorAll('.pk-tab').forEach(x => x.classList.toggle('on', x === b));
+    q('pfRand').classList.toggle('hide', b.dataset.tab !== 'rand');
+    q('pfPick').classList.toggle('hide', b.dataset.tab !== 'pick');
+    if (b.dataset.tab === 'pick') drawGrid();
+  }));
+
+  q('pfAll').addEventListener('click', () => {
+    grid.querySelectorAll('[data-id]').forEach(b => sel.add(b.dataset.id));
+    drawGrid(); drawSel();
+  });
+  q('pfNone').addEventListener('click', () => { sel.clear(); drawGrid(); drawSel(); });
+  mk.addEventListener('change', drawGrid);
+  fCat.addEventListener('change', drawGrid);
+  fKey.addEventListener('input', drawGrid);
+
+  fillKinds(); fillChain(); fillCats(); drawSel();
+}
+
+function render() { renderList(); }
+
+/* 设备选项只列库里实际出现过的：图像包不像单张影像那样成千上万，全站也就几个包，
+   把 PK_DEV 那 8 种预置设备全列进去，多半选了是空列表（出厂两个包用的是 LMS.IMG_DEVICES
+   的「公安一所 6550 / 同方威视 6040」）。用 PK_DEV 口径新建包后，保存时这里会跟着多一项 */
+function fillDevOptions() {
+  const sel = document.getElementById('pkFDev');
+  const keep = sel.value;
+  const devs = [];
+  LMS.imgPacks().forEach(p => { if (p.dev && devs.indexOf(p.dev) < 0) devs.push(p.dev); });
+  sel.innerHTML = '<option value="">全部设备</option>'
+    + devs.map(d => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+  sel.value = devs.indexOf(keep) >= 0 ? keep : '';
+}
+
+(function init() {
+  const dev = document.getElementById('pkFDev');
+  fillDevOptions();
+  [dev, document.getElementById('pkFSt')].forEach(el => el.addEventListener('change', () => { pkPage.page = 1; renderList(); }));
+  document.getElementById('pkFKey').addEventListener('input', () => { pkPage.page = 1; renderList(); });
+  document.getElementById('pkFReset').addEventListener('click', () => {
+    dev.value = ''; document.getElementById('pkFSt').value = ''; document.getElementById('pkFKey').value = '';
+    pkPage.page = 1; renderList();
+  });
+  if (!canMake) document.getElementById('btnNewPack').classList.add('hide');
+  document.getElementById('btnNewPack').addEventListener('click', () => packForm(null));
+})();
+
+App.boot(function () { render(); });
+</script>
+</body>
+</html>

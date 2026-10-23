@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>培训计划 · 单位管理舱</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  /* 四个筛选条件：main.css 默认固定 3 列，这里按其余页面的做法放宽 */
+  .query { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title"></div>
+
+      <div class="card">
+        <div class="query">
+          <div class="f"><label>年度</label><select id="fYear"></select></div>
+          <div class="f"><label>计划类型</label><select id="fKind"></select></div>
+          <div class="f"><label>状态</label><select id="fStatus"></select></div>
+          <div class="f"><label>关键词</label><input id="fKey" placeholder="计划名称 / 负责人"></div>
+          <div class="acts">
+            <button class="btn btn-sm btn-outline" id="btnReset">重置</button>
+            <button class="btn btn-sm btn-outline" id="btnExp">导出</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card mt16">
+        <div class="card-head">
+          <div class="row" style="gap:8px;margin-left:auto">
+            <button class="btn btn-sm btn-primary" id="btnNew">新建计划</button>
+          </div>
+        </div>
+        <div class="st-scroll" style="padding-bottom:6px">
+          <!-- table-layout:fixed：七列都给定宽度，宽度按比例分摊到各列；
+               否则 auto 布局会把剩余空间全塞进「计划名称」，名字右边空出一大片 -->
+          <table class="tb" style="min-width:1150px;table-layout:fixed">
+            <thead><tr>
+              <th style="width:240px">计划名称</th>
+              <th style="width:80px">年度</th>
+              <th style="width:210px;white-space:nowrap">计划时间</th>
+              <th style="width:100px">状态</th>
+              <th style="width:100px">负责人</th>
+              <th style="width:120px;white-space:nowrap">创建时间</th>
+              <th style="width:300px;text-align:center">操作</th>
+            </tr></thead>
+            <tbody id="body"></tbody>
+          </table>
+          <div class="pager" id="planPager"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'plan', title: '培训计划', });
+
+/* 编制 / 审批 / 调整只有有 org.manage 的角色能做，其他人只读 */
+const CAN = App.can('org.manage');
+
+const esc = App.esc || (s => String(s == null ? '' : s)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+
+const ST_TAG = { '草稿': 'tag-gray', '待审批': 'tag-amber', '已下发': 'tag-blue', '进行中': 'tag-blue', '已完成': 'tag-green' };
+const curYear = new Date().getFullYear();
+
+/* ---------- 筛选 ---------- */
+const F = { year: String(curYear), kind: '', status: '', key: '' };
+
+function years() {
+  const ys = LMS.statYears().map(String);
+  const set = [];
+  LMS.plans().forEach(p => { const v = String(p.year); if (set.indexOf(v) < 0) set.push(v); });
+  [String(curYear)].forEach(v => { if (set.indexOf(v) < 0) set.push(v); });
+  ys.forEach(v => { if (set.indexOf(v) < 0) set.push(v); });
+  return set.sort().reverse();
+}
+function fillSelects() {
+  const ys = years();
+  F.year = ys.indexOf(F.year) >= 0 ? F.year : ys[0];
+  const opt = arr => arr.map(o => `<option${o === F.year ? ' selected' : ''}>${esc(o)}</option>`).join('');
+  document.getElementById('fYear').innerHTML =
+    `<option value="">全部年度</option>` + ys.map(y => `<option${y === F.year ? ' selected' : ''}>${esc(y)}</option>`).join('');
+  document.getElementById('fKind').innerHTML =
+    `<option value="">全部类型</option>` + LMS.PLAN_KINDS.map(k =>
+      `<option${k === F.kind ? ' selected' : ''}>${esc(k)}</option>`).join('');
+  document.getElementById('fStatus').innerHTML =
+    `<option value="">全部状态</option>` + LMS.PLAN_STATUS.map(s =>
+      `<option${s === F.status ? ' selected' : ''}>${esc(s)}</option>`).join('');
+  if (!F.year) F.year = ys[0];
+}
+
+const planPage = { page: 1, size: 10 };
+
+function renderTable() {
+  const q = F.key.trim();
+  const src = LMS.plans().filter(p =>
+    (!F.year || String(p.year) === F.year)
+    && (!F.kind || p.kind === F.kind)
+    && (!F.status || p.status === F.status)
+    && (!q || p.name.indexOf(q) >= 0 || String(p.owner || '').indexOf(q) >= 0));
+  const list = App.pageSlice(src, planPage);
+
+  document.getElementById('body').innerHTML = list.map(p => {
+    const g = LMS.planProgress(p);
+    /* 状态流转属于写操作，只读角色不给按钮 */
+    const acts = CAN ? (LMS.PLAN_NEXT[p.status] || []).map(n =>
+      `<button class="btn btn-sm ${n.t === '驳回' ? 'btn-outline' : 'btn-primary'}" data-next="${esc(p.gid)}" data-to="${esc(n.s)}">${esc(n.t)}</button>`).join('') : '';
+    /* 操作列：状态流转 + 关联班次 + 编辑 + 删除（编辑单独给按钮，不藏在计划名称里） */
+    const manage = CAN ? `
+        <button class="btn btn-sm btn-outline" data-link="${esc(p.gid)}">关联班次</button>
+        <button class="btn btn-sm btn-outline" data-edit="${esc(p.gid)}">编辑</button>
+        <button class="btn btn-sm btn-outline" data-del="${esc(p.gid)}">删除</button>` : '';
+    const d10 = v => String(v || '').slice(0, 10);
+    const span = (p.start || p.end) ? (d10(p.start) || '—') + ' ~ ' + (d10(p.end) || '—') : '—';
+    return `<tr>
+      <td><div class="strong">${esc(p.name)}</div></td>
+      <td class="small">${esc(p.year)}</td>
+      <td class="small" style="white-space:nowrap">${esc(span)}</td>
+      <td><span class="tag ${ST_TAG[p.status] || 'tag-gray'}">${esc(p.status)}</span></td>
+      <td class="small">${esc(p.owner)}</td>
+      <td class="small muted" style="white-space:nowrap">${esc(d10(p.createdAt) || '—')}</td>
+      <td style="text-align:center;white-space:nowrap"><div class="row" style="gap:4px;justify-content:center;flex-wrap:nowrap">${acts}${manage}</div></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="7"><div class="small muted" style="padding:24px 0;text-align:center">没有符合条件的培训计划</div></td></tr>';
+
+  document.querySelectorAll('[data-next]').forEach(b => b.addEventListener('click', () => {
+    LMS.patchPlan(b.dataset.next, { status: b.dataset.to });
+    const p = LMS.findPlan(b.dataset.next);
+    App.toast(`${p ? p.name : '计划'} 已${b.dataset.to === '草稿' ? '驳回' : '流转至 ' + b.dataset.to}`);
+    renderAll();
+  }));
+  document.querySelectorAll('[data-link]').forEach(b => b.addEventListener('click', () => openLink(b.dataset.link)));
+  document.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => openForm(b.dataset.edit)));
+  document.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
+    const p = LMS.findPlan(b.dataset.del);
+    if (!p) return;
+    /* App 的 data-act="confirm" 只做「标记已处理」，没有回调，
+       这里自己开一个确认抽屉，确认后才真的删 */
+    App.sheet({
+      title: '删除培训计划', center: true, width: 480, tag: '不可撤销', tagCls: 'tag-red',
+      sections: [{ t: 'html', html: `<div class="small">确定删除「${esc(p.name)}」？<br><br>
+        挂在它下面的培训班会<b>解除关联</b>（班次本身不会被删除），计划里的目标数据将不再参与年度完成率统计。</div>` }],
+      actions: [
+        { text: '取消', cls: 'btn-outline', on: a => a.close() },
+        { text: '确认删除', cls: 'btn-primary', on: a => {
+          LMS.removePlan(p.gid);
+          a.close(); renderAll();
+          App.toast('已删除 ' + p.name);
+        } }
+      ]
+    });
+  }));
+  App.pageBar('planPager', planPage, src.length, renderTable);
+}
+
+/* ---------- 新建 / 编辑 ---------- */
+function openForm(gid) {
+  const p = gid ? LMS.findPlan(gid) : null;
+  const scopes = ['全单位'].concat(LMS.orgValues('section')).concat(LMS.orgValues('group'));
+  const fields = [
+    { k: 'name', label: '计划名称', wide: true, value: p ? p.name : '', ph: '如：2026 年度安检员复训计划' },
+    { k: 'year', label: '年度', type: 'select', options: years(), value: String(p ? p.year : (F.year || curYear)) },
+    { k: 'kind', label: '计划类型', type: 'select', options: LMS.PLAN_KINDS, value: p ? p.kind : LMS.PLAN_KINDS[0] },
+    { k: 'scope', label: '适用对象', type: 'select', options: scopes, value: p ? p.scope : '全单位' },
+    { k: 'owner', label: '负责人', value: p ? p.owner : '', ph: '如：吴明' },
+    { k: 'start', label: '开始日期', value: p ? String(p.start || '') : '', ph: 'YYYY-MM-DD' },
+    { k: 'end', label: '结束日期', value: p ? String(p.end || '') : '', ph: 'YYYY-MM-DD' },
+    { k: 'planCls', label: '计划开班数', value: p ? String(p.planCls) : '', ph: '如：3' },
+    { k: 'planHour', label: '计划学时', value: p ? String(p.planHour) : '', ph: '如：40' },
+    { k: 'note', label: '计划说明', wide: true, value: p ? p.note : '', ph: '培训依据、覆盖范围等' }
+  ];
+  App.sheet({
+    title: (p ? '编辑计划 · ' + p.name : '新建培训计划'), center: true, width: 720,
+    sections: [{ t: 'form', title: '计划内容', layout: 'grid', submit: false, fields: fields }],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '保存', cls: 'btn-primary', on: a => {
+        const get = k => { const el = a.el.querySelector('[name="' + k + '"]'); return el ? String(el.value || '').trim() : ''; };
+        const name = get('name');
+        if (!name) { App.toast('请填写计划名称'); return; }
+        const o = {
+          name: name, year: get('year'), kind: get('kind'), scope: get('scope'), owner: get('owner'),
+          start: get('start'), end: get('end'),
+          planCls: +get('planCls') || 0, planHour: +get('planHour') || 0,
+          note: get('note')
+        };
+        if (p) LMS.patchPlan(p.gid, o); else LMS.addPlan(o);
+        a.close(); renderAll();
+        App.toast(p ? '计划已更新' : '计划已创建');
+      } }
+    ]
+  });
+}
+
+/* ---------- 关联班次：把已经开的班挂到计划下，才有「实际」可对比 ---------- */
+function openLink(gid) {
+  const p = LMS.findPlan(gid);
+  if (!p) return;
+  const linked = LMS.planCls(gid);
+  const free = LMS.classes().filter(c => !c.planId || c.planId === gid);
+  const rows = linked.length ? linked.map(c => `
+      <div class="row between" style="padding:6px 0;border-bottom:1px solid var(--line)">
+        <div><div class="small strong">${esc(c.name)}</div>
+          <div class="small muted">${esc(c.status)} · ${(c.students || []).length} 人 · ${esc(String(c.start || '').slice(0, 10))}</div></div>
+        <button class="btn btn-sm btn-outline" data-unlink="${esc(c.gid)}">移除</button>
+      </div>`).join('')
+    : '<div class="small muted">还没关联培训班，下面的实际完成数据为空。</div>';
+
+  const api = App.sheet({
+    title: '关联班次 · ' + p.name, center: true, width: 620,
+    sections: [
+      { t: 'html', html: `<div class="sheet-sec"><h4>已关联班次（${linked.length}）</h4>${rows}</div>` },
+      { t: 'form', title: '添加班次', layout: 'grid', submit: false, fields: [
+        { k: 'cgid', label: '选择培训班', wide: true, type: 'select',
+          options: free.map(c => c.gid + ' · ' + c.name + '（' + c.status + '）'), value: '' }
+      ] }
+    ],
+    actions: [
+      { text: '关闭', cls: 'btn-outline', on: a => { a.close(); renderAll(); } },
+      { text: '关联所选班次', cls: 'btn-primary', on: a => {
+        const el = a.el.querySelector('[name="cgid"]');
+        const gid2 = el ? String(el.value || '').split(' · ')[0] : '';
+        if (!gid2) { App.toast('请先选择一个培训班'); return; }
+        LMS.patchCls(gid2, { planId: gid });
+        a.close(); openLink(gid); App.toast('班次已关联到本计划');
+      } }
+    ]
+  });
+  /* App.sheet 返回 { el, mask, close, update }，用它给「移除」按钮挂事件 */
+  api.el.querySelectorAll('[data-unlink]').forEach(b => b.addEventListener('click', () => {
+    LMS.patchCls(b.dataset.unlink, { planId: '' });
+    api.close(); openLink(gid); App.toast('已取消关联');
+  }));
+}
+
+/* ---------- 导出 ---------- */
+function expCsv() {
+  const yLabel = F.year ? F.year + ' 年' : '全部年度';
+  const rows = [[`培训计划 · ${yLabel}`], []];
+  const d = LMS.planYear(F.year || curYear);
+  rows.push(['计划开班数', d.planCls, '已开班', d.cls, '已结业', d.doneCls, '开班完成率', d.clsRate + '%']);
+  rows.push(['计划学时', d.planHour, '完成学时', d.doneHour, '学时完成率', d.hourRate + '%']);
+  rows.push([]);
+  rows.push(['计划名称', '类型', '年度', '计划开始', '计划结束', '状态', '负责人',
+    '适用对象', '计划班次', '计划学时', '创建时间']);
+  const d10 = v => String(v || '').slice(0, 10);
+  LMS.plans().filter(p => !F.year || String(p.year) === String(F.year)).forEach(p => {
+    const g = LMS.planProgress(p);
+    rows.push([p.name, p.kind, p.year, d10(p.start), d10(p.end), p.status, p.owner,
+      p.scope, p.planCls, p.planHour, d10(p.createdAt)]);
+  });
+  App.download(`培训计划_${F.year || '全部年度'}.csv`, rows);
+}
+
+/* ---------- 初始化 ---------- */
+function renderAll() { fillSelects(); renderTable(); }
+
+document.getElementById('fYear').addEventListener('change', e => { F.year = e.target.value; renderAll(); });
+document.getElementById('fKind').addEventListener('change', e => { F.kind = e.target.value; renderTable(); });
+document.getElementById('fStatus').addEventListener('change', e => { F.status = e.target.value; renderTable(); });
+document.getElementById('fKey').addEventListener('input', e => { F.key = e.target.value; renderTable(); });
+document.getElementById('btnReset').addEventListener('click', () => {
+  F.kind = ''; F.status = ''; F.key = '';
+  document.getElementById('fKey').value = '';
+  fillSelects(); renderTable();
+});
+document.getElementById('btnNew').addEventListener('click', () => openForm(null));
+document.getElementById('btnExp').addEventListener('click', expCsv);
+
+/* 只读角色看不到写操作按钮 */
+if (!CAN) {
+  ['btnNew', 'btnExp'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hide');
+  });
+}
+
+renderAll();
+</script>
+</body>
+</html>

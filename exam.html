@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>考核中心 · 在线考试与成绩分析</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  .exam-banner { background: linear-gradient(120deg,#0b2a6b,#1250a8); color:#fff; border-radius:14px; padding:18px 22px; display:flex; align-items:center; justify-content:space-between; }
+  .exam-banner .clock { font-size: 30px; font-weight: 800; letter-spacing: 2px; }
+  .q-img { background:#04101f; border:1px solid rgba(34,211,238,.2); border-radius:10px; padding:8px; }
+  .q-imgcol .q-img { max-width:420px; }
+  .score-big { font-size: 52px; font-weight: 900; letter-spacing: 1px; }
+  /* 题目卡：题干区与上方标题行拉开距离；图像在下—题干在上（窄）→ 图像在左、题干与选项在右（宽屏 / 全屏） */
+  .q-body { margin-top:18px; }
+  .q-imgcol, .q-qcol { min-width:0; }
+  /* 宽屏 / 全屏答题：隐藏侧边栏与顶栏，答题区独占整幅屏幕，图像按可用高度尽量放大 */
+  body.exam-wide .sidebar, body.exam-wide #topbar, body.exam-wide .page-title { display:none; }
+  body.exam-wide .main { padding:0; }
+  body.exam-wide .exam-banner { border-radius:0; padding:10px 18px; }
+  body.exam-wide .exam-banner .clock { font-size:22px; }
+  body.exam-wide .exam-sheet { grid-template-columns:minmax(0,1fr) 220px; gap:14px; margin:0; padding:14px; }
+  body.exam-wide .exam-sheet .card { border-radius:10px; }
+  /* 屏幕够宽时才横向并排：图像在左铺满可用空间，题干与选项在右；窄屏继续上下堆叠 */
+  @media (min-width:1200px){
+    body.exam-wide .q-body.has-img { display:grid; grid-template-columns:minmax(0,1fr) minmax(320px,420px); gap:20px; align-items:start; }
+    body.exam-wide .q-imgcol .q-img { max-width:none; }
+    body.exam-wide .q-imgcol img.xray-photo { max-height:min(760px,80vh); }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="page-title">
+        <div class="row" style="gap:8px" id="examOps"></div>
+      </div>
+
+      <!-- 考核中心只保留「考试安排」：在线答题从列表「进入」；
+           场景化专项训练（集中判图 / 考试场景）属于训练域，独立为「专项训练」菜单 -->
+
+      <!-- 列表 -->
+      <div data-pane="exam" data-key="list">
+        <div class="card">
+          <div class="card-head"><h3 id="listTitle">我的考试</h3><span class="small muted" id="listSub">共 4 场 · 2 场待参加</span></div>
+          <table class="tb"><thead><tr><th>考试名称</th><th>开始时间</th><th>时长</th><th>参考人数</th><th>状态</th><th>操作</th></tr></thead>
+            <tbody id="examTbody"></tbody></table>
+            <div class="pager" id="examPager"></div>
+        </div>
+        <div class="card mt16">
+          <div class="card-head"><h3 id="histTitle">历史成绩</h3></div>
+          <table class="tb"><thead><tr><th>日期</th><th>考试名称</th><th>图像判读</th><th>理论</th><th>实操</th><th>结论</th></tr></thead>
+            <tbody id="histTbody"></tbody></table>
+            <div class="pager" id="examHistPager"></div>
+        </div>
+      </div>
+
+      <!-- 在线考试 -->
+      <div data-pane="exam" data-key="ing" class="hide">
+        <div class="exam-banner mb16">
+          <div>
+            <div class="strong" style="font-size:16px" id="examTitle">2026 年度在岗复训考核（模拟）</div>
+            <div class="small" style="opacity:.85">共 6 题 · 限时 10 分钟 · 交卷后由系统自动评分</div>
+          </div>
+          <div class="right row center" style="gap:14px">
+            <button class="btn btn-sm" id="btnBackList" style="background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.4)">← 返回列表</button>
+            <button class="btn btn-sm" id="btnFs" style="background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.4)">⛶ 全屏</button>
+            <div><div class="small" style="opacity:.85">剩余时间</div><div class="clock" id="countdown">10:00</div></div>
+          </div>
+        </div>
+
+        <div class="exam-sheet">
+          <div class="col">
+            <div class="card card-pad" id="qBox"></div>
+            <div class="row between mt16">
+              <button class="btn btn-outline" id="prevQ">← 上一题</button>
+              <div class="small muted" id="qInfo">第 1 / 6 题</div>
+              <button class="btn btn-primary" id="nextQ">下一题 →</button>
+            </div>
+          </div>
+          <div class="col">
+            <div class="card card-pad">
+              <h3 class="mb8">答题卡</h3>
+              <div class="q-nav" id="qNav"></div>
+              <div class="bar mt16"><i id="ansBar" style="width:0%"></i></div>
+              <div class="small muted mt8" id="ansTxt">已作答 0 / 6</div>
+              <button class="btn btn-primary btn-block mt16" id="subExam">交 卷</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 成绩与分析已独立成页：交卷后跳转「考核成绩」；错题集中在侧边栏「错题集」（练习 / 考核各一页） -->
+    </main>
+  </div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/exam-paper.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script>
+/* 从「考核成绩」页点「再考一次」回来时会带上 tab=ing；App.mount 里的 restoreTab 会消费掉它，
+   这里先读一次——在线答题页签已下线，改为直接落到答题页 */
+let examDirect = false;
+try { examDirect = sessionStorage.getItem('demo_tab_exam.html') === 'ing'; } catch (e) { }
+const ROLE = App.mount({ active: 'exam', title: '考核中心', });
+const takeExam = App.can('exam.take');     // 仅学员可在线答题
+
+/* 面板切换：考核中心不再有页签条，直接按 key 切（列表 / 答题） */
+function goExamPane(key) {
+  const bar = document.querySelector('[data-tabs=exam]');
+  if (bar) bar.querySelectorAll('button').forEach(x => x.classList.toggle('active', x.dataset.key === key));
+  document.querySelectorAll('[data-pane=exam]').forEach(p => p.classList.toggle('hide', p.dataset.key !== key));
+  if (window.App && App.bindActions) App.bindActions();
+  setTimeout(() => { App.alignCols && App.alignCols(); App.clampTables && App.clampTables(); }, 30);
+}
+
+/* 管理视角（教员 / 单位 / 平台）：移除在线答题入口 */
+if (!takeExam) {
+  const ingPane = document.querySelector('[data-pane=exam][data-key="ing"]');
+  // 隐藏而非删除：在线答题的脚本节点仍需存在，避免引用报错
+  if (ingPane) ingPane.style.display = 'none';
+  document.getElementById('listTitle').textContent = '考核场次安排';
+  document.getElementById('listSub').textContent = '共 4 场';
+  document.getElementById('histTitle').textContent = '学员成绩汇总';
+}
+
+/* 顶部操作区：按权限渲染 */
+document.getElementById('examOps').innerHTML = takeExam ? `
+  <button class="btn btn-primary btn-sm" onclick="startExam()">进入模拟考试</button>` : `
+  <a class="btn btn-outline btn-sm ${App.canPage('question.html') ? '' : 'hide'}" href="question.html">知识题库</a>
+  <a class="btn btn-outline btn-sm ${App.canPage('paper.html') ? '' : 'hide'}" href="paper.html">知识试卷库</a>`;
+
+/* 列表数据：学员看到「进入/查看成绩」，管理视角看到「参考名单」 */
+const exPage = { page: 1, size: 10 }, exHisPage = { page: 1, size: 10 };
+
+/* 分页后列表序号仍取全局索引：翻页再点「进入 / 参考名单」取到的数据不能错位 */
+function renderExamList() {
+  const base = (exPage.page - 1) * exPage.size;
+  document.getElementById('examTbody').innerHTML = App.pageSlice(DB.examList, exPage).map((e, j) => `
+  <tr><td class="strong">${e.t}</td><td>${e.s}</td><td>${e.dur}</td><td>${e.n} 人</td>
+  <td><span class="tag ${e.c}">${e.st}</span></td>
+  <td>${takeExam
+    ? `<button class="btn btn-sm ${e.st === '已结束' ? 'btn-outline' : 'btn-primary'}" data-exam-go="${base + j}">${e.st === '已结束' ? '查看成绩' : '进入'}</button>`
+    : `<div class="row" style="gap:6px">
+        <button class="btn btn-sm btn-outline" data-roster="${base + j}">参考名单</button>
+      </div>`}</td></tr>`).join('');
+/* 成绩页地址：优先带最近一次提交生成的 key；本机没有交卷记录时带上场次名称，
+   由成绩页按同一套题源现算一份该场次的示例成绩，保证「查看成绩」总有数据可看 */
+function examResultURL(title) {
+  let last = '';
+  try { last = localStorage.getItem('demo_exam_last') || ''; } catch (e) { last = ''; }
+  const qs = [];
+  if (last) qs.push('key=' + encodeURIComponent(last));
+  if (title) qs.push('t=' + encodeURIComponent(title));
+  return 'exam-result.html' + (qs.length ? '?' + qs.join('&') : '');
+}
+document.querySelectorAll('[data-exam-go]').forEach(b => b.addEventListener('click', () => {
+  const e = DB.examList[+b.dataset.examGo];
+  if (e.st === '已结束') {
+    App.go(examResultURL(e.t));   /* 查看成绩 = 提交考核之后生成的那份成绩展示页 */
+    return;
+  }
+  startExam();
+}));
+document.querySelectorAll('[data-roster]').forEach(b => b.addEventListener('click', () => rosterSheet(+b.dataset.roster)));
+  App.pageBar('examPager', exPage, DB.examList.length, renderExamList);
+}
+renderExamList();
+
+function renderExamHist() {
+  const base = (exHisPage.page - 1) * exHisPage.size;
+  document.getElementById('histTbody').innerHTML = App.pageSlice(DB.examHistory, exHisPage).map((h, j) => `
+  <tr data-hist="${base + j}" style="cursor:pointer"><td>${h.d}</td><td>${h.n}</td><td>${h.img}</td><td>${h.th}</td><td>${h.op}</td>
+  <td><span class="tag ${h.res === '通过' ? 'tag-green' : 'tag-amber'}">${h.res}</span></td></tr>`).join('');
+document.querySelectorAll('[data-hist]').forEach(tr => tr.addEventListener('click', () => histSheet(+tr.dataset.hist)));
+  App.pageBar('examHistPager', exHisPage, DB.examHistory.length, renderExamHist);
+}
+renderExamHist();
+
+/* 历史成绩详情 */
+function histSheet(i) {
+  const h = DB.examHistory[i];
+  App.sheet({
+    title: h.n, tag: h.res, tagCls: h.res === '通过' ? 'tag-green' : 'tag-amber', width: 560,
+    sections: [
+      { t: 'progress', title: '分项得分', items: [
+        { label: '图像判读', value: parseInt(h.img) || 88, text: h.img },
+        { label: '理论知识', value: parseInt(h.th) || 85, text: h.th },
+        { label: '实操技能', value: parseInt(h.op) || 90, text: h.op }] },
+      { t: 'table', title: '与部门对比', head: ['维度', '本人', '部门平均', '差值'],
+        rows: [[ '图像判读', h.img, '86.4', '+2.1' ], [ '理论知识', h.th, '88.1', '-1.6' ], [ '实操技能', h.op, '85.7', '+4.3' ]] },
+      { t: 'kv', title: '成绩信息', items: [['考试名称', h.n], ['考试日期', h.d], ['结论', h.res], ['成绩归档', '已写入个人培训档案']] },
+      { t: 'html', html: `<div class="small muted">如需复核评分，可在成绩公布后 3 个工作日内提交复核申请。</div>` }
+    ],
+    actions: [
+      /* 成绩与分析统一落在独立成绩页：弹窗只负责跳转，不再提供导出 */
+      { text: '查看成绩页', cls: 'btn-primary', on: a => { a.close(); App.go(examResultURL()); } }
+    ]
+  });
+}
+
+/* 参考名单（管理视角） */
+function rosterSheet(i) {
+  const e = DB.examList[i];
+  const rows = Array.from({ length: Math.min(e.n, 8) }, (_, k) => [
+    '学员' + String(k + 1).padStart(2, '0'), k % 5 === 0 ? '考试中' : '已就绪', (72 + (k * 7) % 26) + ' 分']);
+  App.sheet({
+    title: e.t, tag: e.st, tagCls: e.c, width: 600,
+    sections: [
+      { t: 'kv', title: '场次信息', items: [['考试时间', e.s], ['考试时长', e.dur], ['参考人数', e.n + ' 人']] },
+      { t: 'table', title: '参考名单（前 8 位）', head: ['姓名', '状态', '上次成绩'], rows }
+    ],
+    actions: [
+      { text: '导出名单', cls: 'btn-outline', on: () => App.download(`参考名单-${e.t}.csv`,
+        [['姓名', '状态', '上次成绩']].concat(rows)) }
+    ]
+  });
+}
+
+
+/* ============ 在线考试 ============
+   图像判读题的题干与正确答案全部由真实素材的真实判读结论生成（XRay.truth），
+   素材来自旧系统图像练习 / 仿真训练试卷回查记录，保证「图所见」＝「题所答」 */
+/* 试卷与判分口径在 assets/js/exam-paper.js，与小程序的答题页共用同一份 */
+const QUESTIONS = ExamPaper.build();
+
+let qi = 0, answers = new Array(QUESTIONS.length).fill(-1), submitExam = false, cdId = null, autoT = null;
+/* 机考计时：本场限时 10 分钟，用 elapsed 计算用时（交卷 / 到时自动交卷都走同一条 finish） */
+const EXAM_SEC = 10 * 60;
+let examLeft = EXAM_SEC, examT0 = 0, examDone = false;
+
+function paintQuestion() {
+  const q = QUESTIONS[qi];
+  /* 首次出现试题即开始计时：从列表「进入」走 startExam，直接点「在线考试」页签也能量到用时 */
+  if (!examT0) examT0 = Date.now();
+  clearTimeout(autoT);   /* 手动翻题时取消上一次的自动进入下一题 */
+  const box = document.getElementById('qBox');
+  /* 题干区结构：图像一栏、题干与选项一栏（宽屏 / 全屏时横向并排，见 <style> 里的 .q-body.has-img） */
+  box.innerHTML = `
+    <div class="row between center wrap">
+      <div class="row center" style="gap:8px">
+        <h3 style="margin:0">第 ${qi + 1} 题 · ${q.type === 'img' ? '图像判读题' : '理论题'}</h3>
+        <span class="tag tag-gray">${q.type === 'img' ? '10 分' : '5 分'}</span>
+      </div>
+    </div>
+    <div class="q-body${q.type === 'img' ? ' has-img' : ''}">
+      ${q.type === 'img' ? '<div class="q-imgcol"><div class="q-img"><div id="qImg"></div></div></div>' : ''}
+      <div class="q-qcol">
+        <div class="strong">${q.q}</div>
+        <div class="mt16">${q.opts.map((o, i) => `<div class="option ${answers[qi] === i ? 'sel' : ''}" data-o="${i}"><span class="k">${'ABCD'[i]}</span><span>${o}</span></div>`).join('')}</div>
+      </div>
+    </div>`;
+  /* 机考图像题沿用公共查看组件：处理预设 / 双视角 / 同屏缩放在考试场景同样可用；
+     默认单图（答题栏较窄，图更大更清晰），点「双视角」即展开对照；
+     secure:true 隐藏「同元素多角度」，避免同屏样本泄露本题答案 */
+  if (q.type === 'img') XRay.viewer(document.getElementById('qImg'), { seed: q.seed, caseId: q.caseId || "", dual: false, secure: true });
+  const last = qi === QUESTIONS.length - 1;
+  box.querySelectorAll('.option').forEach(el => el.addEventListener('click', () => {
+    clearTimeout(autoT);
+    answers[qi] = +el.dataset.o;
+    paintQuestion(); paintNav();
+    /* 与练习一致：选定答案即记录，稍作停顿后自动进入下一题；最后一题不自动结束，等学员点「交 卷」 */
+    if (last) { App.toast('本题是最后一题，确认后点「交 卷」'); return; }
+    autoT = setTimeout(() => { if (qi < QUESTIONS.length - 1) { qi++; paintQuestion(); paintNav(); } }, 480);
+  }));
+  document.getElementById('qInfo').textContent = `第 ${qi + 1} / ${QUESTIONS.length} 题`;
+  document.getElementById('prevQ').disabled = qi === 0;
+  const nx = document.getElementById('nextQ');
+  /* 最后一题由「交 卷」收口：下一题按钮直接变成交卷，避免两个入口重复 */
+  nx.textContent = last ? '交 卷 →' : '下一题 →';
+  if (box.getBoundingClientRect().top < 0) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/* ---------- 全屏 / 宽屏答题：与练习页同一套体验 ----------
+   原生全屏优先；浏览器拒绝授权时降级为「宽屏模式」（隐藏侧边栏与顶栏，答题区铺满视口） */
+function applyFsBtn() {
+  const fs = !!document.fullscreenElement;
+  const b = document.getElementById('btnFs');
+  if (b) b.textContent = fs ? '⤢ 退出全屏' : '⛶ 全屏';
+  document.body.classList.toggle('exam-wide', fs);
+}
+/* fsExiting：已点「返回列表 / 退出全屏」，此时全屏请求再异步回来也不该把页面拉回宽屏 */
+let fsExiting = false;
+function enterFs() {
+  const el = document.documentElement;
+  if (el.requestFullscreen) {
+    el.requestFullscreen().then(applyFsBtn).catch(() => {
+      if (fsExiting) return;
+      document.body.classList.add('exam-wide');
+      App.toast('已进入宽屏模式（浏览器未授权全屏，可手动按 F11 / 点右上按钮）');
+    });
+  } else { if (!fsExiting) document.body.classList.add('exam-wide'); }
+  /* 降级为宽屏时按钮语义同步为「退出」，避免显示「全屏」点下去却是退出 */
+  if (document.body.classList.contains('exam-wide')) {
+    const fb = document.getElementById('btnFs');
+    if (fb) fb.textContent = '⤢ 退出宽屏';
+  }
+}
+/* 退出全屏并回到考核中心列表页：顶部「返回列表」与「退出全屏」两个入口行为一致 */
+function exitFsAndBack() {
+  fsExiting = true;
+  if (document.fullscreenElement && document.exitFullscreen) { try { document.exitFullscreen(); } catch (e) { } }
+  document.body.classList.remove('exam-wide');
+  const fb = document.getElementById('btnFs');
+  if (fb) fb.textContent = '⛶ 全屏';
+  clearInterval(cdId);   /* 回到列表即停止本次作答倒计时，避免在列表页被自动交卷 */
+  goExamPane('list');
+}
+(function bindFs() {
+  const b = document.getElementById('btnFs');
+  if (b) b.addEventListener('click', () => {
+    /* 已全屏 / 已降级为宽屏：点它即退出全屏、退回考核中心列表 */
+    if (document.fullscreenElement || document.body.classList.contains('exam-wide')) { exitFsAndBack(); return; }
+    enterFs();
+  });
+  document.addEventListener('fullscreenchange', applyFsBtn);
+})();
+
+function paintNav() {
+  document.getElementById('qNav').innerHTML = QUESTIONS.map((_, i) =>
+    `<button class="${i === qi ? 'cur' : (answers[i] >= 0 ? 'done' : '')}" data-n="${i}">${i + 1}</button>`).join('');
+  document.querySelectorAll('#qNav button').forEach(b => b.addEventListener('click', () => { qi = +b.dataset.n; paintQuestion(); paintNav(); }));
+  const done = answers.filter(a => a >= 0).length;
+  document.getElementById('ansBar').style.width = Math.round(done / QUESTIONS.length * 100) + '%';
+  document.getElementById('ansTxt').textContent = `已作答 ${done} / ${QUESTIONS.length}`;
+}
+
+function startExam() {
+  fsExiting = false;   /* 重新进入作答，恢复全屏 / 宽屏进入 */
+  goExamPane('ing');
+  qi = 0; answers = new Array(QUESTIONS.length).fill(-1); submitExam = false;
+  examDone = false; examT0 = Date.now(); examLeft = EXAM_SEC;
+  clearTimeout(autoT);
+  paintQuestion(); paintNav();
+  /* 与练习一致：进入答卷即铺满屏幕（浏览器拒绝时降级为宽屏模式） */
+  setTimeout(enterFs, 120);
+  let left = EXAM_SEC;
+  clearInterval(cdId);
+  cdId = setInterval(() => {
+    left--; examLeft = left;
+    document.getElementById('countdown').textContent =
+      String(Math.floor(left / 60)).padStart(2, '0') + ':' + String(left % 60).padStart(2, '0');
+    if (left <= 0) { clearInterval(cdId); finish(); }
+  }, 1000);
+  App.toast('已进入机考');
+}
+window.startExam = startExam;
+
+document.getElementById('prevQ').addEventListener('click', () => { clearTimeout(autoT); if (qi > 0) { qi--; paintQuestion(); paintNav(); } });
+document.getElementById('nextQ').addEventListener('click', () => {
+  clearTimeout(autoT);
+  if (qi < QUESTIONS.length - 1) { qi++; paintQuestion(); paintNav(); return; }
+  finish();   /* 最后一题：按钮已切换为「交 卷 →」 */
+});
+document.getElementById('subExam').addEventListener('click', finish);
+
+/* 返回列表：在线答题没有页签，用答题页顶部按钮退回考试安排（同时退出全屏 / 宽屏） */
+document.getElementById('btnBackList').addEventListener('click', exitFsAndBack);
+
+/* 首次进入即渲染试卷首题：避免从其它入口落到答题页时试卷空白 */
+(function initPaper() {
+  const box = document.getElementById('qBox');
+  if (takeExam && examDirect) { startExam(); return; }
+  if (box && !box.innerHTML.trim()) { paintQuestion(); paintNav(); }
+})();
+
+/* 交卷结果序列化：独立成绩页「exam-result.html」按 key 读取，与提交那一刻的答案、用时完全一致 */
+function examResult() {
+  submitExam = true;
+  return ExamPaper.grade(QUESTIONS, answers, {
+    title: (document.getElementById('examTitle') || {}).textContent || '在线考核',
+    sec: examT0 ? Math.round((Date.now() - examT0) / 1000) : 0
+  });
+}
+function saveExamResult(res) {
+  try {
+    localStorage.setItem('demo_exam_result_' + res.key, JSON.stringify(res));
+    localStorage.setItem('demo_exam_last', res.key);
+    return res.key;
+  } catch (e) { return ''; }
+}
+
+function finish() {
+  clearInterval(cdId);
+  if (examDone) return;
+  examDone = true;
+  const r = examResult();
+  /* 记下本场考核 gid——成绩页要据此读取该试卷的补考规则（是否允许补考 / 补考时效） */
+  try {
+    const cid0 = new URLSearchParams(location.search).get('cls');
+    const ex0 = cid0 ? (LMS.clsExams(cid0)[0] || null)
+      : (LMS.myClasses().map(c => LMS.clsExams(c.gid)[0]).filter(Boolean)[0] || null);
+    if (ex0) r.gid = ex0.gid;
+  } catch (e) { }
+  const saved = saveExamResult(r);
+  /* 成绩同步进班级考核：URL 带 cls 时记到该班，否则记到本人所在班级的首场考核（教员端「考核完成情况」据此汇总） */
+  try {
+    if (window.LMS && LMS.saveExamLog) {
+      const cid = new URLSearchParams(location.search).get('cls');
+      const ex = cid ? (LMS.clsExams(cid)[0] || null)
+        : (LMS.myClasses().map(c => LMS.clsExams(c.gid)[0]).filter(Boolean)[0] || null);
+      if (ex) LMS.saveExamLog(ex.gid, r);
+    }
+  } catch (e) { }
+  App.toast('已交卷，系统正在自动评分');
+  if (document.fullscreenElement && document.exitFullscreen) { try { document.exitFullscreen(); } catch (e) { } }
+  document.body.classList.remove('exam-wide');
+  /* 与练习一致：交卷后进入独立成绩页（展示得分、用时与逐题解析）；
+     本地存储不可用时兜底为页内出成绩 */
+  if (saved) { location.href = 'exam-result.html?key=' + encodeURIComponent(saved); return; }
+  const score = r.score, full = r.full;
+  document.getElementById('qBox').innerHTML = `
+    <div class="center" style="text-align:center;padding:16px 0">
+      <div class="small muted">本次模拟考核成绩</div>
+      <div class="score-big" style="color:${score / full >= .8 ? '#4ade80' : '#f87171'}">${(score / full * 100).toFixed(1)}</div>
+      <div class="row" style="justify-content:center;gap:10px;margin:10px 0 16px">
+        <span class="tag ${score / full >= .8 ? 'tag-green' : 'tag-red'}">${score / full >= .8 ? '合格' : '不合格'}</span>
+        <span class="tag tag-gray">答对 ${answers.filter((a, i) => a === QUESTIONS[i].a).length} / ${QUESTIONS.length} 题</span>
+      </div>
+      <div class="small muted">不合格项可在 7 天后申请补考一次；已为你生成错题重练任务。</div>
+      <div class="row" style="justify-content:center;gap:10px;margin-top:16px">
+        <button class="btn btn-outline" onclick="location.href='wrong.html?tab=exam'">查看考核错题集</button>
+        <button class="btn btn-primary" onclick="startExam()">再考一次</button>
+      </div>
+    </div>
+    <div class="mt16" id="review"></div>`;
+  document.getElementById('review').innerHTML = QUESTIONS.map((q, i) => {
+    const ok = answers[i] === q.a;
+    return `<div class="mb8" style="padding:10px;border:1px solid ${ok ? '#bbf7d0' : '#fecaca'};border-radius:10px;background:${ok ? 'rgba(34,197,94,.05)' : 'rgba(239,68,68,.05)'}">
+      <div class="row between"><span class="small strong">第 ${i + 1} 题 ${ok ? '✔' : '✘'}</span><span class="small muted">你的答案：${answers[i] >= 0 ? 'ABCD'[answers[i]] : '未作答'} ｜ 正确答案：${'ABCD'[q.a]}</span></div>
+      <div class="small muted mt8">${q.tip}</div></div>`;
+  }).join('');
+}
+/* 场景化专项训练（集中判图 / 考试场景）属于训练域：独立为「专项训练」菜单（train.html），
+   由教员在该页创建并下发到培训班；此处不再挂载。 */
+</script>
+</body>
+</html>

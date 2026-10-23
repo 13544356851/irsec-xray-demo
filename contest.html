@@ -1,0 +1,2367 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>游戏中心</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  .big-screen { background: radial-gradient(800px 400px at 50% 0%, #123a7a, #040c1c); color:#fff; border-radius:16px; padding:24px; }
+  .big-screen .team-row { display:flex; align-items:center; gap:12px; padding:12px 14px; margin-bottom:8px; border-radius:10px; background: rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08); }
+  .big-screen .team-row:nth-child(1) { background: linear-gradient(90deg, rgba(251,191,36,.25), rgba(255,255,255,.04)); border-color:#f59e0b; }
+  .stage-score { font-size: 34px; font-weight: 900; letter-spacing: 2px; }
+  .game-stage { background:#04101f; border:1px solid rgba(34,211,238,.22); border-radius:12px; padding:10px; position:relative; }
+
+  /* ---------- 通用 ---------- */
+  /* 各游戏弹窗的居中容器（intro / 倒计时 / 结算页）都靠它，此前未定义导致文案不居中 */
+  .tc { text-align: center; }
+
+  /* 成长卡改用深色渐变，与整体一致（原暖色 #fff8ee 系在深底上过亮）
+     用 body 前缀提高特异性：原始 .grow-card 定义在本文件更后面，同优先级会被它覆盖 */
+  body .grow-card {
+    background: linear-gradient(120deg, rgba(20, 34, 68, .95) 0%, rgba(10, 22, 46, .85) 40%, rgba(8, 20, 44, .95) 100%);
+    border-color: rgba(0, 212, 255, .22);
+  }
+  /* --blue-deep 是深蓝，深底上几乎不可见；原始定义在本文件更后面，故加 body 前缀 */
+  body .grow-val b { color: var(--cyan); }
+  body .grow-next b { color: var(--amber); }
+  /* 标签在深底上提亮 */
+  .tag-blue { background: rgba(34, 211, 238, .16); color: #7dd3fc; }
+  .tag-green { background: rgba(52, 211, 153, .16); color: #6ee7b7; }
+  .tag-amber { background: rgba(245, 158, 11, .18); color: #fcd34d; }
+  .tag-red { background: rgba(239, 68, 68, .16); color: #fca5a5; }
+  /* 选项卡：选中态用青色发光 */
+  .tabs button { color: #8ea3c4; }
+  .tabs button.active {
+    color: #22d3ee;
+    background: rgba(0, 212, 255, .12);
+    box-shadow: 0 0 12px rgba(0, 212, 255, .22);
+  }
+  /* ===== 游戏内部浅色容器 → 深色半透明 =====
+     这些元素在 .sheet 里硬编码了 #fff / #f6f8fb / #f4f8ff 等浅色，
+     而页面上所有文字变量已是浅色，不覆盖会出现白底白字。 */
+  body .mx-cell,
+  body .ar-opt,
+  body .ar-side,
+  body .tm-col,
+  body .rk-man,
+  body .rk-chip {
+    background: rgba(255, 255, 255, .05);
+  }
+  body .mx-cell:hover { border-color: var(--cyan); background: rgba(0, 212, 255, .10); }
+  body .ar-opt:hover:not([disabled]) { background: rgba(0, 212, 255, .10); border-color: var(--cyan); }
+  body .ar-opt b { color: var(--cyan); }
+  body .ar-nm { color: #e8eefc; }
+  body .ar-cd { color: var(--cyan); }          /* 倒计时大数字，原为深蓝 --blue-deep */
+  body .tm-mem { background: rgba(255, 255, 255, .04); }
+  body .tm-mem.on { background: rgba(245, 158, 11, .16); }
+  body .rk-man:hover { border-color: rgba(0, 212, 255, .4); }
+  body .rk-man.on,
+  body .rk-chip.me {
+    background: rgba(0, 212, 255, .12);
+    border-color: rgba(0, 212, 255, .45);
+  }
+  body .rk-quest { background: rgba(255, 255, 255, .05); }
+  body .rk-chip { color: #aab9d4; }
+  body .rk-chip.me { color: #7dd3fc; }
+
+  /* ---------- 安检技能大闯关 · 成长卡 ---------- */
+  .grow-card { position:relative; background:linear-gradient(120deg,rgba(245, 158, 11, .16) 0%,var(--surface) 40%,rgba(56,189,248,.10) 100%); border-color:#fde68a; }
+  /* 「皮肤总览」固定在当前卡片右上角，不再挤在信息流里 */
+  .grow-skins { position:absolute; top:14px; right:16px; z-index:2; }
+  .grow-top { display:flex; align-items:center; gap:20px; flex-wrap:wrap; }
+  /* 只保留形象图片本身，不套边框与底色 */
+  .grow-phx { flex:0 0 128px; width:128px; height:128px; display:grid; place-items:center; }
+  .grow-phx svg, .grow-phx img { width:112px; height:112px; object-fit:contain; }
+  /* 皮肤总览：照旧系统皮肤墙——深色底 + 段位色描边，未解锁整体压暗 */
+  .skin-wall { background:radial-gradient(1200px 420px at 20% 0%,#16234a 0%,#0b1224 58%,#070c18 100%);
+    border-radius:16px; padding:18px; }
+  .skin-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:14px; }
+  @media (max-width:760px){ .skin-grid { grid-template-columns:repeat(3,1fr); } }
+  .skin-cell { position:relative; text-align:center; padding:16px 10px 14px; border-radius:14px;
+    background:rgba(10,22,46,.55); border:1px solid rgba(0,212,255,.10); opacity:.55;
+    transition:opacity .25s ease, box-shadow .25s ease; }
+  .skin-cell.on { opacity:1; }
+  .skin-cell.lock img { filter:grayscale(1) brightness(.7); }
+  .skin-pic { height:92px; display:grid; place-items:center; margin-bottom:10px; }
+  .skin-pic img { max-height:92px; max-width:100%; object-fit:contain; }
+  /* 「当前 / 最终」角标贴右上角，与旧系统一致 */
+  .skin-flag { position:absolute; top:8px; right:8px; font-size:10px; font-weight:700;
+    padding:2px 7px; border-radius:6px; background:var(--amber); color:#1a1a2e; }
+  .skin-nm { font-size:14px; font-weight:700; }
+  .skin-sk { font-size:11px; color:#8ea3c4; margin-top:3px; }
+  .skin-ds { font-size:11px; color:#aab9d4; margin-top:6px; line-height:1.45; min-height:32px; }
+  .skin-lk { font-size:10px; margin-top:9px; padding:3px 6px; border-radius:6px; }
+  .grow-info { flex:1 1 300px; min-width:0; }
+  .grow-val { margin-top:8px; font-size:12px; color:var(--ink-500); }
+  .grow-val b { font-size:20px; color:var(--blue-deep); margin:0 2px; }
+  .grow-bar { margin-top:8px; height:12px; border-radius:99px; background:rgba(255,255,255,.06); overflow:hidden; }
+  .grow-bar > i { display:block; height:100%; border-radius:99px;
+    background:linear-gradient(90deg,var(--blue),var(--amber)); transition:width .6s ease; }
+  .grow-next { margin-top:7px; font-size:12px; color:var(--ink-300); }
+  .grow-next b { color:var(--amber); }
+
+  /* ---------- 训练形式：消消乐 / 擂台赛 / 团队赛 ---------- */
+  .play-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; }
+  @media (max-width:1000px){ .play-grid { grid-template-columns:1fr; } }
+  /* 消消乐 */
+  .mx-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:7px; }
+  .mx-cell { position:relative; aspect-ratio:1/1; border:1px solid var(--line); border-radius:10px;
+    overflow:hidden; cursor:pointer; background:var(--surface); transition:transform .12s, box-shadow .12s; }
+  .mx-cell:hover { border-color:var(--blue); }
+  .mx-cell .pic { position:absolute; inset:0; display:grid; place-items:center; }
+  .mx-cell .cat { position:absolute; left:0; right:0; bottom:0; font-size:10px; line-height:16px;
+    text-align:center; background:rgba(10,28,63,.78); color:#fff; }
+  .mx-cell.sel { border-color:var(--amber); transform:translateY(-3px);
+    box-shadow:0 4px 12px rgba(245,158,11,.35); }
+  .mx-cell.sel .cat { background:var(--amber); }
+  .mx-cell.gone { opacity:.18; pointer-events:none; }
+  .mx-hint { min-height:20px; font-size:12px; }
+  /* ---- 准备页 ---- */
+  .mx-ready { text-align:center; padding:22px 10px 8px; }
+  .mx-ready h3 { font-size:21px; margin:0 0 6px; font-weight:800; }
+  .mx-ready .cats { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; margin:14px 0 20px; }
+  /* 提醒：--blue-deep(#0f2b5b) 是浅底时代的深蓝字，配深色底对比度仅 0.06，此处必须用浅蓝 */
+  .mx-ready .cats span { font-size:12px; padding:3px 10px; border-radius:20px;
+    background:rgba(56,189,248,.14); color:#7dd3fc; }
+  /* ---- 舞台：承载棋盘 + 浮动文本 + 提示 ---- */
+  .mx-stage { position:relative; }
+  .mx-float { position:absolute; left:0; right:0; top:34%; text-align:center; pointer-events:none; z-index:30; }
+  .mx-float i { display:inline-block; font-style:normal; font-size:32px; font-weight:900;
+    text-shadow:0 2px 12px rgba(0,0,0,.5); animation:mx-float-up .8s ease-out forwards; }
+  @keyframes mx-float-up {
+    0%{opacity:0;transform:translateY(12px) scale(.7)}
+    25%{opacity:1;transform:translateY(0) scale(1.18)}
+    100%{opacity:0;transform:translateY(-40px) scale(1)} }
+  .mx-pt { position:absolute; width:7px; height:7px; border-radius:50%; pointer-events:none; z-index:25;
+    animation:mx-pt-out .7s ease-out forwards; }
+  @keyframes mx-pt-out { 0%{opacity:1;transform:translate(0,0) scale(1)} 100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.3)} }
+  /* ---- 提示条（连消 / 无法消除）---- */
+  .mx-toast { position:absolute; left:0; right:0; bottom:10px; text-align:center; pointer-events:none; z-index:30; }
+  .mx-toast b { display:inline-block; padding:6px 16px; border-radius:20px; font-size:13px; font-weight:800;
+    background:rgba(10,28,63,.92); color:#fff; animation:mx-toast-in .28s ease; }
+  @keyframes mx-toast-in { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:none} }
+  /* ---- 结算页 ---- */
+  .mx-over { text-align:center; padding:8px 6px 2px; }
+  .mx-over .big { font-size:60px; line-height:1; animation:mx-bob 1.5s ease-in-out infinite; }
+  @keyframes mx-bob { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+  .mx-over h2 { font-size:21px; margin:6px 0 4px; font-weight:800; }
+  .mx-stars { display:flex; justify-content:center; gap:8px; margin:14px 0 4px; }
+  .mx-stars span { font-size:38px; filter:grayscale(100%); opacity:.25; transform:scale(.9); }
+  .mx-stars span.on { filter:none; opacity:1; transform:scale(1.1); animation:mx-star-pop .5s ease both; }
+  @keyframes mx-star-pop {
+    0%{transform:scale(0) rotate(-30deg);opacity:0}
+    60%{transform:scale(1.25) rotate(6deg)}
+    100%{transform:scale(1.1) rotate(0);opacity:1} }
+  .mx-stats { display:flex; justify-content:center; gap:34px; margin:16px 0 20px; }
+  .mx-stats div b { display:block; font-size:28px; font-weight:800; }
+  .mx-stats div span { font-size:12px; color:var(--muted); }
+  .mx-cell.fade { transform:scale(.15); opacity:0; transition:transform .28s ease, opacity .28s ease; }
+  .mx-cell.drop { animation:mxDrop .3s ease; }
+  @keyframes mxDrop { from{ transform:translateY(-16px); opacity:.35 } to{ transform:none; opacity:1 } }
+  .mx-cell .cat { pointer-events:none; }
+  /* 擂台 / 团队赛 */
+  .mt-row { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px dashed var(--line); }
+  .mt-row:last-child { border-bottom:0; }
+  .mt-main { flex:1; min-width:0; }
+  .mt-king { display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:10px;
+    background:linear-gradient(90deg,rgba(251,191,36,.22),rgba(255,255,255,.03)); border:1px solid #fcd34d; }
+  /* 擂台赛对战 */
+  .ar-vs { display:flex; align-items:center; justify-content:center; gap:14px; }
+  .ar-side { min-width:118px; text-align:center; padding:10px 12px; border-radius:12px;
+    border:1px solid var(--line); background:var(--surface); }
+  .ar-nm { font-size:20px; font-weight:800; color:var(--ink-900); }
+  .ar-mid { font-size:16px; font-weight:800; color:var(--amber); }
+  .ar-cd { font-size:64px; font-weight:900; color:var(--blue-deep);
+    animation:arPop .5s ease infinite alternate; }
+  @keyframes arPop { from{ transform:scale(.86); opacity:.6 } to{ transform:scale(1); opacity:1 } }
+  /* 倒计时遮罩：盖在答题页画面上，不再单独占一屏 */
+  .ar-cdmask { position:absolute; inset:0; z-index:20; display:grid; place-items:center;
+    background:rgba(6,16,36,.88); border-radius:12px; }
+  .ar-cdwrap { text-align:center; }
+  /* ===== 结算页：答题已全屏，结果页沿用全屏并垂直居中铺满 =====
+     kit-* 为四个游戏统一复用的结算容器（擂台赛/团队赛/排位赛/个人赛）；
+     用 vh 而非 100% 高度，这样全屏被浏览器拒绝时退回弹窗也仍能正常显示 */
+  /* flex:1 让它在全屏的 .sheet-body 里撑满、真正垂直居中；
+     非全屏时 body 不是 flex 容器，该属性无效，退回 min-height 保底 */
+  .kit-result { flex:1; min-height:56vh; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:20px; text-align:center; }
+  .kit-res-title { font-size:40px; font-weight:900; letter-spacing:2px; }
+  .kit-res-meta { font-size:15px; color:var(--ink-700); }
+  .kit-res-meta b { color:var(--cyan); font-size:19px; }
+  .kit-sb { font-size:13px; color:var(--ink-500); margin-top:5px; }
+  /* 擂台赛 VS 比分的大号布局 */
+  .ar-vs-lg { gap:34px; }
+  .ar-vs-lg .ar-side { min-width:168px; padding:18px 22px; border-radius:16px; }
+  .ar-vs-lg .ar-nm { font-size:52px; }
+  .ar-vs-lg .ar-mid { font-size:30px; }
+  /* 弹窗进入全屏后需解除常规尺寸约束，否则会被 max-height:88vh 卡住、内容只占中间一小块 */
+  .sheet:fullscreen, .sheet:fullscreen.show {
+    left:0; top:0; width:100vw; height:100vh; max-width:none; max-height:none;
+    border-radius:0; border:0; transform:none;
+  }
+  .sheet:fullscreen .sheet-body, .sheet:fullscreen.show .sheet-body {
+    display:flex; flex-direction:column; justify-content:center; padding:24px 32px;
+  }
+  /* 排位赛是纯理论题，内容只有题干 + 4 个选项；个人赛已改判图，内容更高但仍需限宽。
+     全屏后若放任其占满整宽，超宽屏会把文字拉成一行一千多像素、一眼扫不到尾，
+     这里限宽居中；字号放大只在宽屏生效，避免窄弹窗里文字挤成一团。 */
+  /* align-self 必须显式给：父级是 flex column，子项默认 stretch，
+     max-width 只会把它截窄并靠左，margin:auto 在交叉轴上不生效。 */
+  #soWrap, #rkWrap { width:100%; max-width:920px; margin:0 auto; align-self:center; }
+  /* 注意 #soWrap 外面还套了一层 .sheet-sec，真正参与 flex 布局的是那个包裹层，
+     所以把内容顶到标题下方的 auto margin 得加在它身上。理论题只有题干+四个选项，
+     垂直居中会在上半屏留出大片空白，看着像「题图没加载出来」。 */
+  .sheet-body > .sheet-sec:has(#soWrap),
+  .sheet-body > .sheet-sec:has(#rkWrap) {
+    margin-bottom:auto; padding-top:8px;
+  }
+  @media (min-width:1200px) {
+    #soWrap .rk-quest, #rkWrap .rk-quest { font-size:17px; padding:16px 20px; }
+    #soWrap .ar-opt, #rkWrap .ar-opt { font-size:14px; padding:12px 14px; }
+  }
+  .sheet:-webkit-full-screen, .sheet:-webkit-full-screen.show {
+    left:0; top:0; width:100vw; height:100vh; max-width:none; max-height:none;
+    border-radius:0; border:0; transform:none;
+  }
+  .ar-stage { border:1px solid var(--line); border-radius:12px; background:#0b1220;
+    padding:8px; display:grid; place-items:center; min-height:230px; }
+  /* 位置题：在图上点击作答。定位上下文，标记点才能按百分比落位 */
+  .ar-stage.ar-pick { position:relative; cursor:crosshair; }
+  /* 图库出的题是裸 <img>（真实文件），XRay 出的是 svg / .xray-shot，统一限幅 */
+  .ar-stage img, .ar-stage svg, .ar-stage .xray-shot { max-width:100%; max-height:340px; display:block; }
+  .ar-mark { position:absolute; transform:translate(-50%,-50%); border-radius:50%; pointer-events:none; }
+  .ar-mark.ok { border:2px dashed rgba(34,197,94,.85); background:rgba(34,197,94,.12); }
+  .ar-mark.mine { width:12px; height:12px; border:2px solid #f8fafc; background:#ef4444; }
+  .ar-mark.mine.hit { background:#22c55e; }
+  .ar-bar { height:6px; border-radius:99px; background:rgba(255,255,255,.06); overflow:hidden; }
+  .ar-bar > i { display:block; height:100%; background:linear-gradient(90deg,var(--blue),var(--amber)); }
+  .ar-opts { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; margin-top:8px; }
+  @media (max-width:560px){ .ar-opts { grid-template-columns:1fr; } }
+  /* 多选题未提交时的「已勾选」态：用边框 + 底色标出，避免和答对/答错的绿/红混淆 */
+  .ar-opt.on { border-color:var(--blue); background:rgba(37,99,235,.14); }
+  /* .ar-opt 是 <button>，不继承父级 color，不显式指定就会落到 UA 默认的黑色，
+     在深色底上完全看不见——与顶栏消息图标同一个原因 */
+  .ar-opt { text-align:left; padding:9px 12px; border-radius:10px; border:1px solid var(--line);
+    background:var(--surface); cursor:pointer; font-size:13px; color:var(--ink-900); }
+  .ar-opt b { color:#7dd3fc; margin-right:6px; }   /* 深底上不能用 --blue-deep，原为深蓝几乎不可见 */
+  .ar-opt:hover:not([disabled]) { border-color:var(--blue); background:var(--surface-hover); }
+  .ar-opt.ok { border-color:#22c55e; background:rgba(34, 197, 94, .16); }
+  .ar-opt.no { border-color:#ef4444; background:rgba(239, 68, 68, .16); }
+  .ar-opt[disabled] { cursor:default; }
+  /* 团队赛：两队列阵 */
+  .tm-board { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .tm-col { border:1px solid var(--line); border-radius:10px; padding:8px; background:var(--surface); }
+  .tm-cn { font-size:12px; font-weight:700; margin-bottom:6px; }
+  .tm-cn b { font-size:15px; }
+  .tm-mem { display:flex; align-items:center; gap:6px; font-size:11px; padding:4px 6px;
+    border-radius:6px; margin-bottom:3px; background:var(--surface-2); }
+  .tm-mem b { margin-left:auto; font-size:13px; color:var(--ink-900); }
+  .tm-mem.on { background:rgba(245, 158, 11, .16); box-shadow:inset 0 0 0 1px var(--amber); }
+  /* 本人所在行常驻青色描边，便于在一堆队员里一眼找到自己 */
+  .tm-mem.me { box-shadow:inset 0 0 0 1px var(--cyan); }
+  .tm-mem.me > span:first-child { color:var(--cyan); font-weight:700; }
+  body .tm-mem.me { background: rgba(34, 211, 238, .08); }
+  /* 队员实时得分飘字：并行对局时队友/对手涨分要有即时反馈 */
+  .tm-mem { position:relative; }
+  .tm-pop { position:absolute; right:44px; font-size:11px; font-weight:800;
+    pointer-events:none; animation:tmpop .9s ease-out forwards; }
+  @keyframes tmpop { 0%{opacity:1;transform:translateY(0)} 100%{opacity:0;transform:translateY(-16px)} }
+  .tm-bump { animation:tmbump .35s ease-out; }
+  @keyframes tmbump { 0%{transform:scale(1)} 40%{transform:scale(1.25)} 100%{transform:scale(1)} }
+  /* ===== 房间页：模拟 10 人同时进场，人齐才开始（类似开黑房间） ===== */
+  .tm-room-grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .tm-room-col { border:1px solid var(--line); border-radius:10px; padding:8px; background:var(--surface); }
+  .tm-room-t { font-size:12px; font-weight:700; margin-bottom:6px; }
+  .tm-slot { display:flex; align-items:center; gap:6px; font-size:12px; padding:5px 6px;
+    border-radius:6px; background:rgba(255,255,255,.04); opacity:.4; transition:opacity .25s, background .25s; }
+  .tm-slot.ready { opacity:1; background:rgba(34, 197, 94, .10); }
+  .tm-slot-nm { flex:1; }
+  .tm-slot-st { font-size:11px; color:var(--ink-500); }
+  .tm-slot.ready .tm-slot-st { color:#4ade80; }
+  .tm-slot.me { box-shadow:inset 0 0 0 1px var(--cyan); }
+  /* ===== 团队赛入口页：对阵卡片 + 居中操作区 + 编号赛制说明 ===== */
+  .tm-match { border:1px solid var(--line); border-radius:12px; padding:14px; background:var(--surface); }
+  .tm-match-hd { position:relative; font-size:12px; color:var(--ink-500); text-align:center; margin-bottom:10px; }
+  /* 换对手是次要操作，挪到卡片右上角，让「开始团队赛」能独占一行真正居中 */
+  .tm-match-hd .tm-re { position:absolute; right:-4px; top:-7px; }
+  .tm-match-vs { display:flex; align-items:center; justify-content:center; gap:14px; }
+  .tm-match-side { flex:1; max-width:200px; text-align:center; padding:10px 8px; border-radius:10px; }
+  .tm-match-side.red { background:rgba(248, 113, 113, .12); box-shadow:inset 0 0 0 1px rgba(248, 113, 113, .35); }
+  .tm-match-side.blue { background:rgba(96, 165, 250, .12); box-shadow:inset 0 0 0 1px rgba(96, 165, 250, .35); }
+  .tm-match-nm { font-weight:700; font-size:13px; }
+  .tm-match-side.red .tm-match-nm { color:#f87171; }
+  .tm-match-side.blue .tm-match-nm { color:#60a5fa; }
+  .tm-match-tag { font-size:11px; color:var(--ink-500); margin-top:3px; }
+  .tm-match-mid { font-size:15px; font-weight:900; color:var(--ink-500); flex:none; }
+  .tm-match-ops { display:flex; gap:10px; justify-content:center; align-items:center; margin-top:14px; }
+  .tm-rules { margin-top:12px; }
+  .tm-rule { display:flex; gap:7px; font-size:12px; color:var(--ink-500); line-height:1.95; }
+  .tm-rule-i { flex:none; width:16px; text-align:center; color:var(--cyan); font-weight:700; }
+  /* ===== 设置分区卡片：标题栏 + 内容区，用于排位赛等多项配置页 ===== */
+  .tm-sec { border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow:hidden; }
+  .tm-sec + .tm-sec { margin-top:10px; }
+  .tm-sec-hd { display:flex; align-items:center; justify-content:space-between; gap:8px;
+    padding:9px 12px; border-bottom:1px solid var(--line); background:rgba(255,255,255,.03); }
+  .tm-sec-t { font-size:12px; font-weight:700; color:var(--ink-200); }
+  .tm-sec-note { font-size:11px; color:var(--ink-500); }
+  .tm-sec-bd { padding:12px; }
+  /* 排位赛 / 个人赛 */
+
+  /* 用 flex + 居中而非 grid：人数除不尽时（9 人 / 10 人排 4 列），末行会居中而不是孤零零靠左 */
+  .rk-roster { display:flex; flex-wrap:wrap; justify-content:center; gap:6px; }
+  /* 同为 <button>，需显式给色（UA 默认黑色在深底上不可见） */
+  .rk-man { display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:7px 9px;
+    flex:0 0 calc(25% - 5px);
+    border-radius:9px; border:1px solid var(--line); background:var(--surface); cursor:pointer;
+    text-align:left; color:var(--ink-900); }
+  .rk-man .av { font-size:16px; }
+  .rk-man.on { border-color:var(--blue); background:var(--surface-hover); box-shadow:0 0 0 2px rgba(37,99,235,.15); }
+  .rk-quest { font-size:15px; font-weight:700; color:var(--ink-900); padding:12px 14px;
+    border-radius:10px; background:var(--surface-2); border:1px solid var(--line); line-height:1.6; }
+  .rk-mvp { padding:10px; border-radius:10px; text-align:center;
+    background:linear-gradient(90deg,rgba(251,191,36,.22),rgba(255,255,255,.03)); border:1px solid #fcd34d; }
+  .rk-live { display:flex; flex-wrap:wrap; gap:6px; }
+  .rk-chip { font-size:12px; padding:3px 9px; border-radius:99px; border:1px solid var(--line);
+    background:var(--surface); color:var(--ink-700); }
+  .rk-chip.me { border-color:var(--blue); color:#7dd3fc; background:var(--surface-hover); font-weight:700; }
+  .rk-chip.out { opacity:.45; text-decoration:line-through; }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+      <div class="tabs mt16" data-tabs="ct">
+        <button class="active" data-key="dungeon">大闯关</button>
+</div>
+
+      <!-- 大闯关：成长主线 + 三种玩法 -->
+      <div data-pane="ct" data-key="dungeon">
+        <div class="card card-pad grow-card" id="growCard"></div>
+        <!-- 五种玩法统一排在一个 3 列网格里：第一行消消乐/擂台赛/团队赛，
+             第二行排位赛/个人赛，右侧空一格。这样排位赛与消消乐同列、个人赛与擂台赛同列。
+             （原先这两张卡单列一组、上方还有分组标题，现已合并） -->
+        <div class="play-grid mt16">
+          <div class="card card-pad play-card" id="cardMatch"></div>
+          <div class="card card-pad play-card" id="cardArena"></div>
+          <div class="card card-pad play-card" id="cardTeam"></div>
+          <div class="card card-pad play-card" id="cardRanked"></div>
+          <div class="card card-pad play-card" id="cardSolo"></div>
+        </div>
+</div>
+
+    </main>
+</div>
+</div>
+
+<script src="assets/js/xray-cases.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/mx-engine.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script>
+App.mount({ active: 'contest', title: '游戏中心', });
+
+/* 队员个人榜：与其它列表同一套分页；名次取全局下标，翻页后前三高亮仍然对得上。
+   tmMemPage 必须声明在 mount 之后、任何渲染之前，否则下面的 home() 会先跑到引用它的地方 */
+var tmMemPage = { page: 1, size: 10 };
+function renderTeamMembers() {
+  var body = document.getElementById('tmMemBody'), pgr = document.getElementById('tmMemPager');
+  if (!body || !pgr) return;
+  var rank = DB.teamRank.slice().sort(function (x, y) { return y.acc - x.acc; });
+  var base = (tmMemPage.page - 1) * tmMemPage.size;
+  body.innerHTML = App.pageSlice(rank, tmMemPage).map(function (r, i) {
+    return '<tr><td><span class="tag ' + (i + base < 3 ? 'tag-amber' : 'tag-gray') + '">' + (i + base + 1) + '</span></td>'
+      + '<td class="strong">' + r.n + '</td><td>' + r.u + '</td><td>' + r.acc.toFixed(1) + '%</td>'
+      + '<td>' + r.pts + '</td></tr>';
+  }).join('');
+  App.pageBar('tmMemPager', tmMemPage, rank.length, renderTeamMembers);
+}
+
+/* 只剩一个大闯关页签时，tabs 栏已是冗余；以后若加回新页签会自动恢复显示 */
+(function () {
+  const tabs = document.querySelector('[data-tabs="ct"]');
+  if (tabs && tabs.querySelectorAll('button').length <= 1) tabs.style.display = 'none';
+})();
+
+/* =========================================================
+ * 安检技能大闯关 · 成长主线
+ * 100 积分 = 1 成长值，成长值决定关卡（5 关），每关一套凤凰皮肤
+ * ========================================================= */
+
+/* 凤凰形象：接旧系统 ranks 图库的五张真图，不再手绘 SVG */
+function phoenixSVG(tier) {
+  const T = TierCfg.load()[tier - 1] || TierCfg.load()[0];
+  return '<img src="' + T.img + '" alt="' + T.t + '">';
+}
+
+
+function renderGrowth() {
+  const pts = DB.growth.points;
+  const value = TierCfg.valueOf(pts);   /* 成长值 = ⌊积分 / exchange⌋，比率由后台配置 */
+  const seg = pts % GC.growth.exchange;  /* 本段已攒积分，满 exchange 再得 1 成长值 */
+  const tiers = TierCfg.load();
+  let idx = 0;
+  for (let i = 0; i < tiers.length; i++) if (value >= tiers[i].need) idx = i;
+  const cur = tiers[idx], next = tiers[idx + 1] || null;
+  const pct = next
+    ? Math.max(0, Math.min(100, Math.round((value - cur.need) / (next.need - cur.need) * 100)))
+    : 100;
+
+  document.getElementById('growCard').innerHTML =
+    '<div class="grow-skins"><button class="btn btn-sm btn-outline" id="btnSkins">皮肤总览</button></div>'
+    + '<div class="grow-top">'
+    + '<div class="grow-phx">' + phoenixSVG(cur.n) + '</div>'
+    + '<div class="grow-info">'
+    + '<div class="grow-val">成长值 <b>' + value + '</b>'
+    + '　累计积分 <b>' + pts + '</b>　<span class="muted">' + GC.growth.exchange + ' 积分 = 1 成长值</span></div>'
+    + '<div class="grow-bar"><i style="width:' + pct + '%"></i></div>'
+    + '<div class="grow-next">' + (next
+      ? '距「' + next.t + '」还需 <b>' + (next.need - value) + '</b> 成长值（约 '
+        + ((next.need - value) * GC.growth.exchange - seg) + ' 积分）　·　本段已攒 ' + seg + ' / ' + GC.growth.exchange
+      : '已达最高关「凤鸣九天」，持续累积成长值可冲击年度榜单') + '</div>'
+    + '</div>'
+    + '</div>';
+  /* 不挂 data-count：mount 时的 bindCounter 已跑过，再调一次会把页面上其它计数器也重滚一遍 */
+  const bs = document.getElementById('btnSkins');
+  if (bs) bs.addEventListener('click', openSkins);
+}
+/* renderGrowth() 待 const GC 初始化后再调用，避免 TDZ */
+/* 皮肤总览：五段凤凰一次看全，未解锁的灰掉并标出所需成长值
+   （构图照旧系统 App.jsx:174-253 的皮肤总览弹窗） */
+function openSkins() {
+  const tiers = TierCfg.load();
+  const value = TierCfg.valueOf(DB.growth.points);
+  let idx = 0;
+  for (let i = 0; i < tiers.length; i++) if (value >= tiers[i].need) idx = i;
+  /* 一张卡片 = 一个段位：图 / 段位名 / 皮肤名 / 段位说明 / 解锁状态 */
+  const html = '<div class="skin-wall"><div class="skin-grid">' + tiers.map(function (t, i) {
+    const on = value >= t.need;
+    const c = t.color || '#40e0d0';
+    const isCur = i === idx, isFinal = i === tiers.length - 1;
+    return '<div class="skin-cell' + (on ? ' on' : ' lock') + (isCur ? ' cur' : '') + '" style="'
+      + 'border-color:' + (on ? c + '66' : 'rgba(0,212,255,.08)') + ';'
+      + (isCur ? 'background:linear-gradient(160deg,' + c + '28,rgba(0,212,255,.06));'
+        + 'box-shadow:0 0 18px ' + c + '33;' : '')
+      + '">'
+      + (isCur ? '<span class="skin-flag">当前</span>'
+        : (isFinal && on ? '<span class="skin-flag">最终</span>' : ''))
+      + '<div class="skin-pic"><img src="' + t.img + '" alt="' + t.t + '"></div>'
+      + '<div class="skin-nm" style="color:' + c + '">' + t.t + '</div>'
+      + '<div class="skin-sk">' + t.skin + '</div>'
+      + '<div class="skin-ds">' + (t.desc || '') + '</div>'
+      + '<div class="skin-lk" style="background:' + (on ? c + '22' : 'rgba(255,255,255,.05)')
+        + ';color:' + (on ? c : '#7f8ea8') + '">'
+        + (on ? '✓ 已解锁' : '🔒 需 ' + t.need + ' 成长值') + '</div>'
+      + '</div>';
+  }).join('') + '</div></div>';
+  App.sheet({
+    title: '凤凰皮肤总览',
+    width: 900,
+    sections: [{ t: 'html', html: html }],
+    actions: [{ text: '关闭', cls: 'btn-outline', on: function (a) { a.close(); } }]
+  });
+}
+
+
+/* =========================================================
+ * 训练形式 2：元素图像消消乐 / 技能擂台赛 / 技能团队赛
+ * 三种玩法的得分都汇总到成长主线（100 积分 = 1 成长值）
+ * ========================================================= */
+/* 玩法次数统计：每次开局 +1，写到 localStorage demo_play_count；缺数据时数据看板会用静态示例 */
+function playInc(name) {
+  try {
+    const p = JSON.parse(localStorage.getItem('demo_play_count') || '{}');
+    p[name] = (p[name] || 0) + 1;
+    localStorage.setItem('demo_play_count', JSON.stringify(p));
+  } catch (e) {}
+}
+function addPoints(n) { DB.growth.points += n; renderGrowth(); }
+
+/* ---------- 元素图像消消乐 ----------
+   6×6 棋盘：交换相邻两格，凑成同类别三个即消除；上方落下、顶部补新，可形成连锁。
+   四个核心算法 findMatches / applyGravity / fillBoard / isAdjacent 照搬旧系统
+   SkillStation.jsx:744-810，改用原生 JS 驱动，动画由 CSS class + setTimeout 串联。
+   元素直接用现有图库渲染真实 X 光图：同类别下不同款式、不同视角都算同类（对应 PPT 规则）。
+   计分沿用旧系统：消除数 × 10 × 连锁层数，本局结束统一汇总进成长值。 */
+/* ★ 玩法参数：统一从后台「游戏管理」下发读取（默认取 DB.gameCfg） */
+const GC = GameCfg.load();
+renderGrowth();   /* ★ 移到 GC 之后：成长值比率需读 GC.growth.exchange */
+/* 棋盘算法（铺盘 / 三连判定 / 下落 / 补新 / 连锁倍数）在 assets/js/mx-engine.js，
+   与小程序的游戏中心共用同一份；这里只把名字接过来，界面与音效仍是本页自己的 */
+const MX_R = MX.R, MX_C = MX.C, MX_TIME = MX.TIME, MX_BASE = MX.BASE;
+const MX_MODE = MX.MODE, MX_MODE_LABEL = MX.MODE_LABEL;
+const MX_CATS = MX.CATS;
+const mxPic = MX.pic, mxNewBoard = MX.newBoard, mxFind = MX.find, mxTry = MX.trySwap;
+const mxMoves = MX.moves, mxShuffle = MX.shuffle, mxFall = MX.fall, mxFill = MX.fill, mxAdj = MX.adj;
+
+/* ---------- 音效：Web Audio 实时合成，无需音频文件 ---------- */
+const SFX = (function () {
+  let ctx = null;
+  function ac() {
+    if (!ctx) { try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } }
+    return ctx;
+  }
+  function tone(freq, type, dur, vol) {
+    try {
+      const c = ac(); if (!c) return;
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, c.currentTime);
+      g.gain.setValueAtTime(vol || .12, c.currentTime);
+      g.gain.exponentialRampToValueAtTime(.001, c.currentTime + dur);
+      o.connect(g); g.connect(c.destination);
+      o.start(c.currentTime); o.stop(c.currentTime + dur);
+    } catch (e) { }
+  }
+  function seq(arr) { arr.forEach(function (x) { setTimeout(function () { tone(x[0], x[1], x[2], x[3]); }, x[4]); }); }
+  return {
+    select: function () { tone(600, 'sine', .08, .08); },
+    match:  function () { seq([[523, 'square', .12, .1, 0], [659, 'square', .12, .1, 80], [784, 'sine', .15, .15, 160]]); },
+    fail:   function () { seq([[200, 'sawtooth', .15, .06, 0], [150, 'sawtooth', .2, .08, 120]]); },
+    combo:  function () { seq([[440, 'square', .08, .08, 0], [554, 'square', .08, .08, 60], [659, 'square', .08, .08, 120], [880, 'triangle', .18, .12, 180]]); },
+    clear:  function () { seq([[523, 'triangle', .25, .1, 0], [659, 'triangle', .25, .1, 100], [784, 'triangle', .25, .1, 200], [1047, 'triangle', .25, .1, 300]]); }
+  };
+})();
+
+const MX_VMAX = 3;   /* 允许的最大违规次数：退出全屏/切屏累计到 3 次即结束本局 */
+
+/* ---------- 全屏与防作弊（四个游戏通用） ----------
+   进入答题后自动全屏；中途退出全屏或切走页面累计 3 次判定违规，直接结束本局。
+   用法：
+     const g = Guard({ el: 容器元素, max: 3,
+       onPause: function (n, max) { 画暂停遮罩，点继续时调 g.resume() },
+       onEnd:   function (n) { 结束本局 } });
+     g.start() 开局：请求全屏并开始监听
+     g.resume() 从暂停恢复：重新请求全屏
+     g.stop()  结束或关闭：退出全屏并解绑监听
+     g.count() 当前违规次数 */
+function Guard(opt) {
+  const el = opt.el, max = opt.max || 3,
+    onPause = opt.onPause || function () { },
+    onEnd = opt.onEnd || function () { };
+  let n = 0, live = false, paused = false;
+
+  function fsEnter() {
+    try {
+      if (el.requestFullscreen) { const r = el.requestFullscreen(); if (r && r.catch) r.catch(function () { }); }
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    } catch (e) { }
+  }
+  function fsExit() {
+    try {
+      if (document.fullscreenElement) { const r = document.exitFullscreen(); if (r && r.catch) r.catch(function () { }); }
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } catch (e) { }
+  }
+  function fsOn() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+
+  /* 一次违规：累计到上限就结束，否则暂停等待玩家点「继续」 */
+  function hit() {
+    if (!live || paused) return;
+    n++;
+    if (n >= max) { live = false; onEnd(n); }
+    else { paused = true; onPause(n, max); }
+  }
+
+  const hFs = function () { if (!fsOn()) hit(); };
+  const hVis = function () { if (document.hidden) hit(); };
+  function bind() {
+    document.addEventListener('fullscreenchange', hFs);
+    document.addEventListener('webkitfullscreenchange', hFs);
+    document.addEventListener('visibilitychange', hVis);
+  }
+  function unbind() {
+    document.removeEventListener('fullscreenchange', hFs);
+    document.removeEventListener('webkitfullscreenchange', hFs);
+    document.removeEventListener('visibilitychange', hVis);
+  }
+
+  return {
+    start: function () { live = true; paused = false; fsEnter(); bind(); },
+    resume: function () { paused = false; fsEnter(); },
+    stop: function () { live = false; paused = false; fsExit(); unbind(); },
+    /* 结算专用：本局已分胜负，不再判定违规，但保持全屏以便结果页铺满展示。
+       与 stop() 的区别只在于不调用 fsExit()——结果页因此不会缩回弹窗尺寸。 */
+    settle: function () { live = false; paused = false; unbind(); },
+    count: function () { return n; }
+  };
+}
+
+function openMatch() {
+  playInc('match');
+  const MODE = GC.match.mode || 'time';
+  /* 限时模式用 time，步数模式用 moveLimit，目标分数模式不靠倒计时结束 */
+  const MX_LIMIT = (MODE === 'moves') ? (+GC.match.moveLimit || 30) : (+GC.match.time || 120);
+  const MX_TARGET = +GC.match.targetScore || 1000;
+  const MX_CBASE = (GC.match.chainBase === 0) ? 0 : (+GC.match.chainBase || 1);
+  const MX_CSTEP = (GC.match.chainStep === 0) ? 0 : (+GC.match.chainStep || .5);
+  const MX_ESTAR = GC.match.enableStars !== false;
+  const LABEL = MODE === 'moves' ? '步数模式' : (MODE === 'target' ? '目标分数模式' : '限时模式');
+
+  let board, nid, sel, score, moves, combo, chain, totalElim, left, over, busy, timer;
+  let phase = 'ready', viol = 0, paused = false, toastMsg = '', floats = [], endBy = '';
+
+  const api = App.sheet({
+    title: '元素图像消消乐',
+    width: 700,
+    sections: [{ t: 'html', html: '<div id="mxWrap"></div>' }],
+    actions: [
+      { text: '重新开始', cls: 'btn-outline', on: function () { reset(); } },
+      { text: '结束', cls: 'btn-primary', on: function (a) { cleanup(); a.close(); } }
+    ]
+  });
+  const wrap = api.el.querySelector('#mxWrap');
+
+  /* ---- 全屏与防作弊：进入游戏自动全屏，非正常退出累计 3 次判定违规结束 ---- */
+  function fsEnter() {
+    try {
+      const el = api.el;
+      if (el.requestFullscreen) { const r = el.requestFullscreen(); if (r && r.catch) r.catch(function () { }); }
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    } catch (e) { }
+  }
+  function fsExit() {
+    try {
+      if (document.fullscreenElement) { const r = document.exitFullscreen(); if (r && r.catch) r.catch(function () { }); }
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } catch (e) { }
+  }
+  function fsOn() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function onViolation() {
+    if (phase !== 'playing' || over || paused) return;
+    viol++;
+    if (viol >= 3) { finish('violation'); return; }
+    paused = true; stopTimer(); paint();
+  }
+  const hFs = function () { if (!fsOn()) onViolation(); };
+  const hVis = function () { if (document.hidden) onViolation(); };
+  document.addEventListener('fullscreenchange', hFs);
+  document.addEventListener('webkitfullscreenchange', hFs);
+  document.addEventListener('visibilitychange', hVis);
+  function cleanup() {
+    stopTimer(); fsExit();
+    document.removeEventListener('fullscreenchange', hFs);
+    document.removeEventListener('webkitfullscreenchange', hFs);
+    document.removeEventListener('visibilitychange', hVis);
+  }
+
+  function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+  function startTimer() { stopTimer(); timer = setInterval(tick, 1000); }
+
+  function reset() {
+    const s2 = mxNewBoard();
+    board = s2.board; nid = { v: s2.nextId };
+    sel = null; score = 0; moves = 0; combo = 0; chain = 0; totalElim = 0;
+    left = MX_LIMIT; over = false; busy = false; viol = 0; paused = false;
+    toastMsg = ''; floats = []; endBy = '';
+    phase = 'ready';
+    stopTimer(); paint();
+  }
+
+  function begin() {
+    phase = 'playing';
+    startTimer();
+    fsEnter();       /* 全屏需用户手势触发，故放在「开始游戏」的点击里 */
+    paint();
+  }
+
+  function tick() {
+    if (over || paused || phase !== 'playing') return;
+    left--;
+    if (left <= 0) { left = 0; finish('time'); return; }
+    paint();
+  }
+
+  function finish(by) {
+    if (over) return;
+    over = true; endBy = by || 'time';
+    stopTimer(); fsExit();
+    if (score > 0) addPoints(score);
+    phase = 'over';
+    if (endBy === 'violation') SFX.fail(); else SFX.clear();
+    paint();
+  }
+
+  /* 模式相关的结束判定：目标分数达成 / 步数耗尽 */
+  function checkEnd() {
+    if (over) return true;
+    if (MODE === 'target' && score >= MX_TARGET) { finish('target'); return true; }
+    if (MODE === 'moves' && moves >= MX_LIMIT) { finish('moves'); return true; }
+    return false;
+  }
+
+  function pushFloat(text, color) {
+    const id = Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    floats.push({ id: id, text: text, color: color });
+    setTimeout(function () { floats = floats.filter(function (f) { return f.id !== id; }); }, 800);
+  }
+  function setToast(t) {
+    toastMsg = t;
+    setTimeout(function () { if (toastMsg === t) { toastMsg = ''; paint(); } }, 1400);
+  }
+
+  /* ---------- 渲染：准备页 / 游戏页 / 结算页 ---------- */
+  function paintReady() {
+    wrap.innerHTML = '<div class="mx-ready">'
+      + '<div style="font-size:52px;line-height:1">💎</div>'
+      + '<h3>准备开始消消乐</h3>'
+      + '<div class="small" style="color:var(--muted)">' + MX_CATS.length + ' 类违禁品 · '
+      + MX_R + '×' + MX_C + ' 棋盘 · '
+      + (MODE === 'moves' ? '限 ' + MX_LIMIT + ' 步' : MODE === 'target' ? '目标 ' + MX_TARGET + ' 分' : '限时 ' + MX_LIMIT + ' 秒')
+      + '</div>'
+      + '<div class="cats">' + MX_CATS.map(function (c) {
+          return '<span>' + c.nm.replace(/\s/g, '') + '</span>';
+        }).join('') + '</div>'
+      + '<div class="tm-rules" style="text-align:left;max-width:400px;margin:0 auto 16px">'
+      + '<div class="tm-rule"><span class="tm-rule-i">①</span><span>点击相邻元素交换，连成 3 个以上即可消除</span></div>'
+      + '<div class="tm-rule"><span class="tm-rule-i">②</span><span>连锁消除得分倍增，一次连得越多倍率越高</span></div>'
+      + '<div class="tm-rule"><span class="tm-rule-i">③</span><span>进入后自动全屏，中途退出将中断本局</span></div>'
+      + '</div>'
+      + '<button class="btn btn-primary" id="mxGo" style="padding:11px 34px;font-size:15px">🎮 开始游戏</button>'
+      + '</div>';
+    const b = wrap.querySelector('#mxGo');
+    if (b) b.addEventListener('click', begin);
+  }
+
+  function paintPlay(anim) {
+    const a = anim || {};
+    const stats = '<span class="small">得分 <b>' + score + '</b>　步数 <b>' + moves + '</b>　'
+      + (MODE === 'moves' ? '剩余 <b>' + Math.max(0, MX_LIMIT - moves) + '</b> 步'
+        : MODE === 'target' ? '目标 <b>' + MX_TARGET + '</b> 分'
+        : '剩余 <b>' + left + '</b> 秒') + '</span>';
+    const right = paused ? '已暂停' : (busy ? '消除中…' : (sel ? '再点相邻格交换' : '点一格，再点相邻格交换'));
+    let h = '<div class="row between mb8">' + stats
+      + '<span class="small muted">' + right + '</span></div><div class="mx-stage"><div class="mx-grid">';
+    for (let r = 0; r < MX_R; r++) for (let c = 0; c < MX_C; c++) {
+      const e = board[r][c];
+      const cls = (a.fade && a.fade[r + ',' + c] ? ' gone' : '')
+        + (a.drop && a.drop[r + ',' + c] ? ' drop' : '')
+        + (sel && sel.r === r && sel.c === c ? ' sel' : '');
+      h += '<div class="mx-cell' + cls + '" data-r="' + r + '" data-c="' + c + '">'
+        + '<div class="pic">' + mxPic(e.cat, e.s) + '</div>'
+        + '<div class="cat">' + MX_CATS[e.cat].nm + '</div></div>';
+    }
+    h += '</div>';
+    if (floats.length) {
+      h += '<div class="mx-float">' + floats.map(function (f) {
+        return '<i style="color:' + f.color + '">' + f.text + '</i>';
+      }).join('') + '</div>';
+    }
+    if (toastMsg) h += '<div class="mx-toast"><b>' + toastMsg + '</b></div>';
+    if (paused) {
+      h += '<div style="position:absolute;inset:0;z-index:40;display:grid;place-items:center;'
+        + 'background:rgba(6,16,36,.86);border-radius:12px;text-align:center">'
+        + '<div><div style="font-size:40px">⚠️</div>'
+        + '<div class="strong mt8">检测到离开全屏</div>'
+        + '<div class="small muted mt8">违规 ' + viol + ' / 3 次，累计 3 次本局结束</div>'
+        + '<button class="btn btn-primary mt16" id="mxResume">继续游戏</button></div></div>';
+    }
+    h += '</div><div class="mx-hint mt8 small muted">'
+      + (combo >= 2 ? '🔥 ' + combo + ' 连锁进行中' : '六个类别：' + MX_CATS.map(function (c) { return c.nm.replace(/\s/g, ''); }).join(' / '))
+      + '</div>';
+    wrap.innerHTML = h;
+    wrap.querySelectorAll('.mx-cell').forEach(function (el) {
+      el.addEventListener('click', function () { tap(+el.getAttribute('data-r'), +el.getAttribute('data-c')); });
+    });
+    const rb = wrap.querySelector('#mxResume');
+    if (rb) rb.addEventListener('click', function () {
+      paused = false; startTimer(); fsEnter(); paint();
+    });
+  }
+
+  function paintOver() {
+    const remain = board.flat().filter(Boolean).length;
+    const stars = !MX_ESTAR ? 0
+      : score >= (+GC.match.star3 || 1500) ? 3
+      : score >= (+GC.match.star2 || 800) ? 2
+      : score >= (+GC.match.star1 || 300) ? 1 : 0;
+    const face = endBy === 'violation' ? '🚫' : (remain === 0 ? '🎉' : '⏰');
+    const title = endBy === 'violation' ? '违规结束'
+      : (remain === 0 ? '全部消除完毕！' : (MODE === 'moves' ? '步数用尽！' : MODE === 'target' ? '已达成目标分数！' : '时间到！'));
+    let h = '<div class="mx-over"><div class="big">' + face + '</div>'
+      + '<h2>' + title + '</h2>'
+      + '<div class="small muted">' + (endBy === 'violation'
+        ? '多次退出全屏，本局已终止' : (remain === 0 ? '太厉害了，违禁品全被找出来了！' : '再接再厉，下次会更好！')) + '</div>'
+      + '<div class="small muted mt8">模式：' + LABEL + '</div>';
+    if (MX_ESTAR) {
+      h += '<div class="mx-stars">' + [1, 2, 3].map(function (i) {
+        return '<span class="' + (i <= stars ? 'on' : '') + '" style="animation-delay:' + (i * .15) + 's">⭐</span>';
+      }).join('') + '</div>';
+      if (stars > 0) h += '<div class="small" style="color:' + (stars >= 3 ? '#ffd700' : stars >= 2 ? '#ffab00' : '#4a7ba9') + ';font-weight:700">'
+        + (stars >= 3 ? '🏆 完美三星！出色表现！' : stars >= 2 ? '🌟 二星通关，干得不错！' : '⭐ 一星通关，继续加油！') + '</div>';
+    }
+    if (MODE === 'target') {
+      h += '<div class="small mt8" style="color:' + (score >= MX_TARGET ? '#4ade80' : '#f87171') + '">'
+        + (score >= MX_TARGET ? '✅ 已达成目标分数！' : '❌ 未达成目标（' + MX_TARGET + ' 分），请再接再厉！') + '</div>';
+    }
+    h += '<div class="mx-stats">'
+      + '<div><b style="color:#fbbf24">' + score + '</b><span>⭐ 总积分</span></div>'
+      + '<div><b style="color:var(--blue)">' + moves + '</b><span>🎯 总步数</span></div>'
+      + '<div><b style="color:' + (remain === 0 ? '#4ade80' : '#c084fc') + '">' + remain + '</b><span>📦 剩余元素</span></div>'
+      + '</div>'
+      + '<button class="btn btn-primary" id="mxAgain" style="padding:11px 34px;font-size:15px">🔄 再来一局</button></div>';
+    wrap.innerHTML = h;
+    const ab = wrap.querySelector('#mxAgain');
+    if (ab) ab.addEventListener('click', reset);
+  }
+
+  function paint(anim) {
+    if (phase === 'ready') return paintReady();
+    if (phase === 'over') return paintOver();
+    paintPlay(anim);
+  }
+
+  function tap(r, c) {
+    if (over || busy || paused || phase !== 'playing') return;
+    if (!sel) { sel = { r: r, c: c }; SFX.select(); paint(); return; }
+    if (sel.r === r && sel.c === c) { sel = null; SFX.select(); paint(); return; }
+    if (!mxAdj(sel.r, sel.c, r, c)) { sel = { r: r, c: c }; SFX.select(); paint(); return; }
+    swap(sel.r, sel.c, r, c);
+  }
+
+  function swap(r1, c1, r2, c2) {
+    let t = board[r1][c1];
+    board[r1][c1] = board[r2][c2]; board[r1][c1].row = r1; board[r1][c1].col = c1;
+    board[r2][c2] = t; board[r2][c2].row = r2; board[r2][c2].col = c2;
+    sel = null;
+    if (mxFind(board).length) {
+      moves++; busy = true; chain = 0; totalElim = 0; paint();
+      setTimeout(loop, 30); return;
+    }
+    /* 换不出三连：换回去，不计步数，并给出提示 */
+    SFX.fail();
+    setToast('❌ 无法消除，换回来！');
+    const d = {}; d[r1 + ',' + c1] = 1; d[r2 + ',' + c2] = 1;
+    paint({ drop: d });
+    setTimeout(function () {
+      t = board[r1][c1];
+      board[r1][c1] = board[r2][c2]; board[r1][c1].row = r1; board[r1][c1].col = c1;
+      board[r2][c2] = t; board[r2][c2].row = r2; board[r2][c2].col = c2;
+      paint();
+    }, 260);
+  }
+
+  /* 消除 → 下落 → 补充 → 再检测，循环到没有新三连；
+     一次操作的得分在连锁结束后统一结算：总消除数 × 基础分 × 连锁倍率 */
+  function loop() {
+    const ms = mxFind(board);
+    if (!ms.length) {
+      if (chain > 0) {
+        const multiplier = chain <= 1 ? 1 : (MX_CBASE + (chain - 2) * MX_CSTEP);
+        const pts = Math.round(totalElim * MX_BASE * multiplier);
+        score += pts;
+        SFX.clear();
+        pushFloat('+' + pts, chain >= 3 ? '#ff6b6b' : chain >= 2 ? '#ffd700' : '#4ade80');
+        if (chain >= 5) setToast('🔥 ' + chain + ' 连消！太强了！');
+        else if (chain >= 3) setToast('✨ ' + chain + ' 连消！');
+        else if (chain >= 2) setToast('👍 双连消！');
+        busy = false; combo = 0; chain = 0; totalElim = 0;
+        paint();
+        if (checkEnd()) return;
+        /* 补充新元素后可能变成死局，重排并提示，避免玩家点了没反应 */
+        if (mxMoves(board) === 0) {
+          mxShuffle(board);
+          setToast('🔀 无可消除组合，已自动重排');
+          paint();
+        }
+        return;
+      }
+      busy = false; combo = 0; chain = 0; totalElim = 0; paint(); return;
+    }
+    chain++; combo = chain;
+    totalElim += ms.length;
+    if (chain === 1) SFX.match(); else SFX.combo();
+    const fade = {}, drop = {};
+    ms.forEach(function (m) { fade[m.row + ',' + m.col] = 1; });
+    paint({ fade: fade });
+    setTimeout(function () {
+      ms.forEach(function (m) { board[m.row][m.col] = null; });
+      const nb = mxFall(board);
+      board = mxFill(nb, nid);
+      for (let r = 0; r < MX_R; r++) for (let c = 0; c < MX_C; c++) {
+        const e = board[r][c];
+        if (e && (e.fall > 0 || e.isNew)) drop[r + ',' + c] = 1;
+      }
+      paint({ drop: drop });
+      setTimeout(loop, 300);
+    }, 280);
+  }
+  reset();
+}
+
+/* ---------- 通用判图回合（擂台赛 / 团队赛共用） ----------
+   抽若干真实包裹，逐张判「有违禁品 / 无违禁品」，判完把正确率交给回调。
+   抽题用 XRay.drawCase 现抽并用随机 seed，同一个人两次拿到同一套题的概率很低 —— 这也是防作弊里「随机抽卷」的落点。 */
+function runJudge(title, sub, count, onDone) {
+  const cases = [];
+  for (let i = 0; i < count; i++) {
+    const seed = Math.floor(Math.random() * 9999);
+    const c = XRay.drawCase(seed, { threat: Math.random() > .45 });
+    cases.push({ seed: seed, caseId: c.caseId, has: !!c.threat });
+  }
+  let idx = 0, right = 0, wrong = 0, done = false;
+  const api = App.sheet({
+    title: title, width: 620,
+    sections: [{ t: 'html', html: '<div id="jdWrap"></div>' }],
+    actions: [{ text: '结算', cls: 'btn-primary', on: function (a) { settle(); a.close(); } }]
+  });
+  const wrap = api.el.querySelector('#jdWrap');
+  function settle() {
+    if (done) return;
+    done = true;
+    const acc = Math.round(right / cases.length * 100);
+    onDone(right, cases.length, acc);
+  }
+  function paint(msg) {
+    if (idx >= cases.length) {
+      const acc = Math.round(right / cases.length * 100);
+      wrap.innerHTML = '<div style="padding:16px 0;text-align:center">'
+        + '<div class="strong" style="font-size:18px">本场判读结束</div>'
+        + '<div class="mt8">答对 <b>' + right + '</b> / ' + cases.length
+        + '　正确率 <b style="color:' + (acc >= 80 ? '#4ade80' : '#f87171') + '">' + acc + '%</b></div>'
+        + '<div class="small muted mt8">点右下角「结算」提交成绩</div></div>';
+      return;
+    }
+    const cur = cases[idx];
+    wrap.innerHTML = '<div class="row between mb8">'
+      + '<span class="small muted">第 <b>' + (idx + 1) + '</b> / ' + cases.length + ' 包</span>'
+      + '<span class="small">已答对 <b style="color:#4ade80">' + right + '</b>'
+      + '　答错 <b style="color:#f87171">' + wrong + '</b></span></div>'
+      + '<div class="game-stage"><div id="jdImg"></div></div>'
+      + '<div class="row mt16" style="gap:8px">'
+      + '<button class="btn btn-outline" id="jdSafe">✔ 无违禁品</button>'
+      + '<button class="btn btn-primary" id="jdThreat">⚠ 有违禁品</button></div>'
+      + (msg ? '<div class="small mt8" style="color:' + (msg.ok ? '#4ade80' : '#f87171') + '">' + msg + '</div>' : '');
+    XRay.render(wrap.querySelector('#jdImg'), { seed: cur.seed, caseId: cur.caseId });
+    wrap.querySelector('#jdSafe').addEventListener('click', function () { ans(false); });
+    wrap.querySelector('#jdThreat').addEventListener('click', function () { ans(true); });
+  }
+  function ans(v) {
+    if (done || idx >= cases.length) return;
+    const ok = v === cases[idx].has;
+    if (ok) right++; else wrong++;
+    idx++;
+    paint(ok ? '判读正确' : '判读错误');
+  }
+  paint();
+}
+
+/* ---------- 技能擂台赛 ----------
+   完整玩法照搬旧系统 FengTongCompetition.jsx:1742-1946 的 ArenaChallenge：
+   10 回合、每题 15 秒，答对 +100 / 答错 -30 / 超时 -30；AI 守擂者同步答题，
+   正确率随其连胜递增（0.65 + 连胜×0.03，上限 0.9）——连胜越多越难攻下来。
+   14 道题的题干与四个选项照搬旧系统 judgeImagePool，配图改用现有 XRay 图库
+   渲染真实 X 光图，去重骨骼 Raymond 依赖那 14 张 PNG。
+   擂主持久化：旧 key arena_champion 改为 demo_arena_king，按赛程分别存。 */
+const AR_TIME = GC.arena.time, AR_ROUNDS = GC.arena.rounds, AR_KEY = 'demo_arena_king';
+const AR_CORRECT = GC.arena.correct, AR_WRONG = GC.arena.wrong, AR_TIMEOUT = GC.arena.timeout;
+const AR_BANK_DEF = DB.arBank;
+/* ★ 图像题库：教员可在后台「游戏管理 → 知识题库」增删改（localStorage demo_qbank） */
+/* 判图题要过审核：只有「已发布」的才进答题端。出厂题没有 status，按已发布算 */
+const AR_BANK = QBank.get('image', AR_BANK_DEF).filter(function (q) { return (q.status || '已发布') === '已发布'; });
+const AR_PIC = {};
+function arPic(i) {
+  if (AR_PIC[i] === undefined) {
+    const q = AR_BANK[i];
+    const im = q.img ? q.img : q;
+    /* 图库出的题自带真实文件路径（自采影像可能不是 XRay 素材，
+       拿 caseId 去查会查不到、退回按 seed 取，图就变成另一张了） */
+    if (im.src) { AR_PIC[i] = '<img src="' + im.src + '" alt="">'; return AR_PIC[i]; }
+    /* 旧题按素材编号取图；没有 caseId 时 XRay.build 自动按 seed 兜底。
+       处理模式由题目配置：color 伪彩 / gray 黑白 / enhance 高亮增强 / organic-off 有机物剔除。 */
+    AR_PIC[i] = (typeof XRay !== 'undefined' && XRay.build)
+      ? XRay.build({ caseId: im.caseId, seed: im.seed, items: im.items,
+        view: im.view, mode: im.mode || 'color', label: '' })
+      : '';
+  }
+  return AR_PIC[i];
+}
+/* 擂台赛程：优先读管理员在「赛程管理」里维护的 demo_schedules，取 type='擂台赛' 的条目。
+   这样后台改名、改状态、删除都会实时反映到学员侧 —— 管理员配置与学员参赛共用同一份数据。 */
+function arList() {
+  try {
+    const arr = JSON.parse(localStorage.getItem('demo_schedules'));
+    if (arr && arr.length) {
+      const w = arr.filter(function (x) { return x.type === '擂台赛'; });
+      if (w.length) {
+        return w.map(function (x) {
+          const A = x.arena || {};
+          return {
+            id: A.id || ('AR' + x.id),
+            t: x.nm, org: x.station, date: x.date,
+            signup: x.n, st: x.status,
+            c: x.status === '进行中' ? 'tag-blue' : (x.status === '已结束' ? 'tag-gray' : 'tag-amber'),
+            king: A.king || '—', unit: A.unit || '—', streak: A.streak || 0
+          };
+        });
+      }
+    }
+  } catch (e) {}
+  return DB.arena;
+}
+function arLoad() {
+  try { return JSON.parse(localStorage.getItem(AR_KEY)) || {}; } catch (e) { return {}; }
+}
+/* 某赛程现任擂主：本地存档优先，没有就退回演示数据的初始值 */
+function arKing(a) {
+  const s = arLoad()[a.id];
+  if (s) return s;
+  if (a.king === '—') return { name: 'AI守擂者', unit: '系统', streak: 0, totalWins: 0, totalDefenses: 0 };
+  return { name: a.king, unit: a.unit, streak: a.streak, totalWins: a.streak, totalDefenses: 0 };
+}
+
+function openArena() {
+  playInc('arena');
+  let intv = null, tms = [];
+  function clean() {
+    if (intv) { clearInterval(intv); intv = null; }
+    tms.forEach(clearTimeout); tms = [];
+  }
+  function later(fn, ms) { const t = setTimeout(fn, ms); tms.push(t); return t; }
+  const api = App.sheet({
+    title: '技能擂台赛',
+    width: 680,
+    sections: [{ t: 'html', html: '<div id="arWrap"></div>' }],
+    actions: [{ text: '关闭', cls: 'btn-outline', on: function (x) { clean(); guard.stop(); x.close(); } }]
+  });
+  const wrap = api.el.querySelector('#arWrap');
+  /* 答题全程全屏 + 违规累计；暂停怎么画、结束怎么收尾，由当前对局通过回调决定 */
+  let cbPause = null, cbEnd = null;
+  const guard = Guard({
+    el: api.el,
+    onPause: function (n, m) { if (cbPause) cbPause(n, m); },
+    onEnd: function (n) { if (cbEnd) cbEnd(n); }
+  });
+
+  function listView() {
+    clean();
+    /* 结果页是全屏的，回到赛程列表时要退出全屏（否则列表也被撑满） */
+    if (guard) guard.stop();
+    wrap.innerHTML = arList().map(function (a, i) {
+      const k = arKing(a);
+      return '<div class="card card-pad mb8">'
+        + '<div class="row between"><div class="strong">' + a.t + '</div>'
+        + '<span class="tag ' + a.c + '">' + a.st + '</span></div>'
+        + '<div class="small muted mt8">' + a.org + '　·　' + a.date + '　·　报名 ' + a.signup + ' 人</div>'
+        + '<div class="mt-king mt8"><span>👑</span><b>' + k.name + '</b>'
+        + '<span class="small muted">' + (k.unit || '—') + '　守擂 ' + (k.streak || 0) + ' 连胜'
+        + '　胜 ' + (k.totalWins || 0) + '　防 ' + (k.totalDefenses || 0) + '</span></div>'
+        + '<div class="row mt8" style="gap:8px;justify-content:flex-end">'
+        + '<button class="btn btn-sm btn-primary" data-ch="' + i + '">报名挑战</button>'
+        + '</div></div>';
+    }).join('');
+    wrap.querySelectorAll('[data-ch]').forEach(function (b) {
+      b.addEventListener('click', function () { battle(arList()[+b.getAttribute('data-ch')]); });
+    });
+  }
+
+  function battle(a) {
+    clean();
+    const king = arKing(a);
+    const acc = Math.min(GC.arena.aiBase + (king.streak || 0) * GC.arena.aiStep, GC.arena.aiMax);
+    let phase = 'intro', qs = [], qi = 0, chosen = -1, left = AR_TIME;
+    let mine = 0, theirs = 0, locked = false, toastTxt = '', paused = false;
+    /* 违规由 guard 统一监听：未达上限则暂停等待「继续」，达到上限直接结束本局 */
+    cbPause = function () { paused = true; draw(); };
+    cbEnd = function () { finish(true); };
+
+    /* 抽 10 题，每题选项打乱并保持答案索引同步 */
+    function pick() {
+      const idx = AR_BANK.map(function (_, i) { return i; })
+        .sort(function () { return Math.random() - .5; }).slice(0, AR_ROUNDS);
+      return idx.map(function (i) {
+        const q = AR_BANK[i], right = q.opts[q.ans];
+        const opts = q.opts.slice().sort(function () { return Math.random() - .5; });
+        return { i: i, nm: q.nm, opts: opts, ans: opts.indexOf(right) };
+      });
+    }
+    function draw() {
+      if (paused) return pauseView();
+      if (phase === 'intro') return intro();
+      if (phase === 'countdown') return cdView();
+      if (phase === 'playing') return play();
+      return res();
+    }
+    /* 违规暂停：提示 + 「继续」，恢复时重新进入全屏并接着计时 */
+    function pauseView() {
+      wrap.innerHTML = '<div class="tc" style="padding:40px 0">'
+        + '<div style="font-size:40px">⚠️</div>'
+        + '<div class="strong mt8">检测到离开全屏</div>'
+        + '<div class="small muted mt8">违规 ' + guard.count() + ' / ' + MX_VMAX
+        + ' 次，累计 ' + MX_VMAX + ' 次本局结束</div>'
+        + '<button class="btn btn-primary mt16" id="arResume">继续答题</button></div>';
+      wrap.querySelector('#arResume').addEventListener('click', function () {
+        paused = false; guard.resume(); draw(); if (phase === 'playing') tick();
+      });
+    }
+    function intro() {
+      wrap.innerHTML = '<div class="tc" style="padding:14px 0">'
+        + '<div class="strong" style="font-size:17px">攻擂 · ' + a.t + '</div>'
+        + '<div class="small muted mt8">' + a.org + '　·　' + a.date + '</div>'
+        + '<div class="ar-vs mt16">'
+        + '<div class="ar-side"><div class="ar-nm">' + DB.me.name + '</div><div class="small muted">挑战者</div></div>'
+        + '<div class="ar-mid">VS</div>'
+        + '<div class="ar-side"><div class="ar-nm">' + king.name + '</div>'
+        + '<div class="small muted">擂主 · ' + (king.streak || 0) + ' 连胜</div></div></div>'
+        + '<div class="small muted mt16">' + AR_ROUNDS + ' 回合 · 每题 ' + AR_TIME + ' 秒 · 答对 +' + AR_CORRECT
+        + '，答错 ' + AR_WRONG + '，超时 ' + AR_TIMEOUT + '</div>'
+        + '<div class="small muted">擂主同步答题，其正确率随连胜提升，当前约 <b>'
+        + Math.round(acc * 100) + '%</b></div>'
+        + '<div class="row mt16" style="gap:8px;justify-content:center">'
+        + '<button class="btn btn-outline btn-sm" id="arBack">返回赛程</button>'
+        + '<button class="btn btn-primary btn-sm" id="arGo">开始攻擂</button></div></div>';
+      wrap.querySelector('#arBack').addEventListener('click', listView);
+      wrap.querySelector('#arGo').addEventListener('click', function () {
+        qs = pick(); qi = 0; mine = 0; theirs = 0; phase = 'countdown'; cdLeft = 3;
+        guard.start();          /* 自动全屏并开始违规监听 */
+        draw();
+        intv = setInterval(function () {
+          cdLeft--;
+          if (cdLeft <= 0) { clearInterval(intv); intv = null; startRound(); } else draw();
+        }, 1000);
+      });
+    }
+    /* 倒计时不再单独占一屏：直接画出答题页画面，再盖一层 3-2-1 遮罩 */
+    let cdLeft = 3;
+    function cdView() { play(true); }
+    function startRound() {
+      phase = 'playing'; left = AR_TIME; chosen = -1; locked = false; toastTxt = '';
+      draw();
+      tick();
+    }
+    function tick() {
+      later(function () {
+        if (phase !== 'playing' || locked || paused) return;
+        left--;
+        if (left <= 0) { left = 0; timeUp(); return; }
+        draw(); tick();
+      }, 1000);
+    }
+    function timeUp() {
+      locked = true;
+      mine = Math.max(0, mine + AR_TIMEOUT);
+      aiAnswer();
+      toastTxt = '超时 ' + AR_TIMEOUT;
+      draw();
+      later(next, 1200);
+    }
+    function aiAnswer() {
+      const q = qs[qi];
+      const ok = Math.random() < acc ? q.ans : ((Math.random() * 4) | 0);
+      if (ok === q.ans) theirs += AR_CORRECT;
+    }
+    /* frozen=true 用于倒计时阶段：题目照常显示，但选项不可点 */
+    function play(frozen) {
+      const q = qs[qi];
+      wrap.innerHTML = '<div class="ar-play" style="position:relative"><div class="row between mb8">'
+        + '<span class="small">第 <b>' + (qi + 1) + '</b> / ' + AR_ROUNDS + ' 回合</span>'
+        + '<span class="small">剩余 <b style="color:' + (left <= 5 ? '#f87171' : '#22d3ee') + '">'
+        + left + '</b> 秒</span></div>'
+        + '<div class="ar-bar"><i style="width:' + ((AR_TIME - left) / AR_TIME * 100) + '%"></i></div>'
+        + '<div class="row between mt8 mb8">'
+        + '<span class="small">' + DB.me.name + ' <b>' + mine + '</b></span>'
+        + '<span class="small muted">👑 ' + king.name + ' <b>' + theirs + '</b></span></div>'
+        + '<div class="ar-stage">' + arPic(q.i) + '</div>'
+        + '<div class="small muted mt8">请识别该 X 光图像中出现的物品类型：</div>'
+        + '<div class="ar-opts">' + q.opts.map(function (o, k) {
+          let cls = '';
+          if (locked) {
+            if (k === q.ans) cls = ' ok';
+            else if (k === chosen) cls = ' no';
+          }
+          return '<button class="ar-opt' + cls + '" data-k="' + k + '"'
+            + (locked || frozen ? ' disabled' : '') + '>'
+            + '<b>' + 'ABCD'[k] + '</b> ' + o + '</button>';
+        }).join('') + '</div>'
+        + (toastTxt ? '<div class="small mt8" style="color:'
+          + (toastTxt.indexOf('正确') >= 0 ? '#4ade80' : '#f87171') + '">' + toastTxt + '</div>' : '')
+        + (frozen ? '<div class="ar-cdmask"><div class="ar-cdwrap"><div class="ar-cd">' + cdLeft + '</div>'
+          + '<div class="small muted mt8">准备开始</div></div></div>' : '')
+        + '</div>';
+      if (!frozen) {
+        wrap.querySelectorAll('.ar-opt').forEach(function (b) {
+          b.addEventListener('click', function () { answer(+b.getAttribute('data-k')); });
+        });
+      }
+    }
+    function answer(k) {
+      if (locked) return;
+      const q = qs[qi];
+      locked = true; chosen = k;
+      if (k === q.ans) { mine += AR_CORRECT; toastTxt = '判读正确 +' + AR_CORRECT; }
+      else { mine = Math.max(0, mine + AR_WRONG); toastTxt = '判读错误 ' + AR_WRONG; }
+      aiAnswer();
+      draw();
+      later(next, 1300);
+    }
+    function next() {
+      if (qi + 1 < AR_ROUNDS) { qi++; startRound(); return; }
+      finish();
+    }
+    /* byViolation=true 表示因多次退出全屏被判违规结束，此时一律按失败处理 */
+    function finish(byViolation) {
+      clean();
+      /* 结果页继续沿用答题时的全屏：只停止违规监听，不退出全屏。
+         （原先这里调 stop()，会立刻缩回弹窗尺寸，与已全屏的答题页不连贯） */
+      if (guard) guard.settle();
+      const win = !byViolation && mine > theirs, draw_ = !byViolation && mine === theirs;
+      const all = arLoad();
+      if (win) {
+        all[a.id] = { name: DB.me.name, unit: DB.me.unit, streak: 1,
+          totalWins: (king.totalWins || 0) + 1, totalDefenses: king.totalDefenses || 0 };
+        addPoints(100); App.toast('攻擂成功 · +100 积分');
+      } else {
+        all[a.id] = { name: king.name, unit: king.unit, streak: (king.streak || 0) + 1,
+          totalWins: king.totalWins || 0, totalDefenses: (king.totalDefenses || 0) + 1 };
+        addPoints(mine >= theirs * 0.7 ? 20 : 0);
+        App.toast(mine >= theirs * 0.7 ? '攻擂失败 · 参与积分 +20' : '攻擂失败');
+      }
+      try { localStorage.setItem(AR_KEY, JSON.stringify(all)); } catch (e) {}
+      const pts = mine >= theirs * 0.7 ? (win ? 100 : 20) : (win ? 100 : 0);
+      phase = 'result';
+      /* 结果页沿用全屏，故用 .kit-result 垂直居中铺满、字号整体放大，
+         否则在全屏里仍是弹窗那套小尺寸，四周会空一大片 */
+      wrap.innerHTML = '<div class="kit-result">'
+        + '<div class="kit-res-title" style="color:'
+        + (byViolation ? '#f87171' : (win ? '#4ade80' : (draw_ ? '#fbbf24' : '#f87171'))) + '">'
+        + (byViolation ? '违规结束' : (win ? '攻擂成功！' : (draw_ ? '战平' : '攻擂失败'))) + '</div>'
+        + '<div class="ar-vs ar-vs-lg">'
+        + '<div class="ar-side"><div class="ar-nm">' + mine + '</div><div class="kit-sb">'
+        + DB.me.name + '</div></div>'
+        + '<div class="ar-mid">:</div>'
+        + '<div class="ar-side"><div class="ar-nm">' + theirs + '</div>'
+        + '<div class="kit-sb">' + king.name + '</div></div></div>'
+        + '<div class="kit-res-meta">共 ' + AR_ROUNDS + ' 回合　·　获得积分 <b>' + pts + '</b></div>'
+        + '<div class="kit-res-meta">当前擂主：' + (win ? DB.me.name + '（你，1 连胜）'
+          : king.name + '（' + ((king.streak || 0) + 1) + ' 连胜）') + '</div>'
+        + '<div class="row" style="gap:12px;justify-content:center">'
+        + '<button class="btn btn-outline" id="arBack2">返回赛程</button>'
+        + '<button class="btn btn-primary" id="arAgain">再战一场</button></div></div>';
+      wrap.querySelector('#arBack2').addEventListener('click', listView);
+      wrap.querySelector('#arAgain').addEventListener('click', function () { battle(a); });
+      renderPlays();
+    }
+    draw();
+  }
+
+  listView();
+}
+
+/* ---------- 技能团队赛 ----------
+   两阶段赛制照搬旧系统 FengTongCompetition.jsx:1035-1300 的 TeamArenaMatch：
+   ① 先锋赛局——两队全员轮流判图，每人 2 题，每题 100 分，答错 -30（不低于 0）
+   ② 主将对决——过场 2.5 秒后，每人再加 3 题，分值翻倍到 200，且选项额外打乱提高难度
+   轮转顺序：红 P1→P5 → 蓝 P1→P5 →【主将对决】红 P1→P5 → 蓝 P1→P5 → 结算。
+   红蓝两队都由本人轮流作答，与旧系统一致（演示形态）。
+   题库与擂台赛共用 AR_BANK；团队总分 = Σ 队员得分。 */
+const TM_SIZE = GC.team.size, TM_VAN_Q = GC.team.vanQ, TM_ACE_Q = GC.team.aceQ, TM_TIME = GC.team.time;
+const TM_VAN_SCORE = GC.team.vanScore, TM_ACE_SCORE = GC.team.aceScore, TM_WRONG = GC.team.wrong;
+
+function openTeam() {
+  playInc('team');
+  let intv = null, tms = [], tickFn = null, aiTimer = null;
+  function clean() {
+    if (intv) { clearInterval(intv); intv = null; }
+    if (aiTimer) { clearInterval(aiTimer); aiTimer = null; }
+    tms.forEach(clearTimeout); tms = [];
+  }
+  function later(fn, ms) { const t = setTimeout(fn, ms); tms.push(t); return t; }
+  const api = App.sheet({
+    title: '技能团队赛',
+    width: 760,
+    sections: [{ t: 'html', html: '<div id="tmWrap"></div>' }],
+    actions: [{ text: '关闭', cls: 'btn-outline', on: function (x) { clean(); guard.stop(); x.close(); } }]
+  });
+  const wrap = api.el.querySelector('#tmWrap');
+  /* 答题全程全屏 + 违规累计；暂停怎么画、结束怎么收尾由当前对局通过回调决定 */
+  let cbPause = null, cbEnd = null;
+  const guard = Guard({
+    el: api.el,
+    onPause: function (n, m) { if (cbPause) cbPause(n, m); },
+    onEnd: function (n) { if (cbEnd) cbEnd(n); }
+  });
+
+  /* 队伍榜 + 队员榜 + 开赛入口（沿用原有的双榜规则） */
+  function home() {
+    clean();
+    /* 从全屏结算返回列表/设置时退出全屏 */
+    if (guard) guard.stop();
+    const teams = DB.teams.slice().sort(function (x, y) { return y.total - x.total; });
+    const top = teams[0] ? teams[0].total : 1;
+    /* 匹配制：不绑定所属单位，从全部战队里随机抽两支，我随机进入其中一支，
+       另一支为对手——每局开赛前都会变，榜单页可点「换对手」重抽 */
+    const pool2 = DB.teams.slice().sort(function () { return Math.random() - .5; });
+    const mine = pool2[0], foe = pool2[1];
+    /* 对阵卡与赛制置于最前：进页先看清打谁、怎么打，再往下看榜单 */
+    wrap.innerHTML = '<div class="tm-match mt8">'
+      + '<div class="tm-match-hd">本局匹配'
+      + '<button class="btn btn-outline btn-sm tm-re" id="tmRe">🔄 换对手</button></div>'
+      + '<div class="tm-match-vs">'
+      + '<div class="tm-match-side red"><div class="tm-match-nm">'
+      + (mine ? mine.name : '—') + '</div><div class="tm-match-tag">你所在的战队</div></div>'
+      + '<div class="tm-match-mid">VS</div>'
+      + '<div class="tm-match-side blue"><div class="tm-match-nm">'
+      + (foe ? foe.name : '—') + '</div><div class="tm-match-tag">对手战队</div></div>'
+      + '</div>'
+      + '<div class="tm-match-ops">'
+      + '<button class="btn btn-primary" id="tmGo">开始团队赛</button>'
+      + '</div></div>'
+      + '<div class="tm-rules">'
+      + '<div class="tm-rule"><span class="tm-rule-i">①</span><span>先锋赛局：每人 '
+      + TM_VAN_Q + ' 题 · 每题 ' + TM_VAN_SCORE + ' 分</span></div>'
+      + '<div class="tm-rule"><span class="tm-rule-i">②</span><span>主将对决：每人再 '
+      + TM_ACE_Q + ' 题 · 每题 ' + TM_ACE_SCORE + ' 分，选项顺序另行打乱</span></div>'
+      + '<div class="tm-rule"><span class="tm-rule-i">③</span><span>你只答自己那 '
+      + (TM_VAN_Q + TM_ACE_Q) + ' 题，其余 ' + (TM_SIZE * 2 - 1)
+      + ' 名队友与对手在各自终端同步判图，比分实时刷新</span></div>'
+      + '<div class="tm-rule"><span class="tm-rule-i">④</span><span>每局随机匹配战队与队员，可点「换对手」重抽</span></div>'
+      + '</div>'
+      + '<div class="ttl mt16">团队总分榜</div>'
+      + teams.map(function (t, i) {
+        return '<div class="mt-row"><span class="tag ' + (i === 0 ? 'tag-amber' : 'tag-gray') + '">' + (i + 1) + '</span>'
+          + '<div class="mt-main"><div class="strong small">' + t.name
+          /* 匹配制下 t.mine 是数据里的静态字段，会与本局抽签结果矛盾；
+             改为标出本局实际所在的战队，与上方对阵卡保持一致 */
+          + (mine && t.name === mine.name
+            ? ' <span class="small" style="color:var(--cyan)">（本局出战）</span>' : '') + '</div>'
+          + '<div class="grow-bar"><i style="width:' + Math.round(t.total / top * 100) + '%"></i></div></div>'
+          + '<b class="small">' + t.total + '</b></div>';
+      }).join('')
+      + '<div class="ttl mt16">队员个人榜（按正确率）</div>'
+      + '<table class="tb"><thead><tr><th>名次</th><th>姓名</th><th>单位</th><th>正确率</th><th>个人积分</th></tr></thead>'
+      + '<tbody id="tmMemBody"></tbody></table><div class="pager" id="tmMemPager"></div>';
+    renderTeamMembers();
+    wrap.querySelector('#tmGo').addEventListener('click', function () {
+      battle(mine ? mine.name : '红队', foe ? foe.name : '蓝队');
+    });
+    /* 重抽：重新走一遍 home() 即可，队伍与后续队员都会重新随机 */
+    wrap.querySelector('#tmRe').addEventListener('click', function () { home(); });
+  }
+
+  function battle(redNm, blueNm) {
+    clean();
+    /* 队员取自花名册：带真名与各自正确率 acc，供 AI 代答时判定对错。
+       池子要比上场人数大，才能真正换阵容而不只是洗牌。 */
+    const P = [];
+    DB.roster.forEach(function (r) { P.push({ nm: r.nm, av: r.av, acc: r.acc }); });
+    DB.teamRank.forEach(function (r) {
+      if (r.n === DB.me.name) return;
+      if (P.some(function (x) { return x.nm === r.n; })) return;
+      P.push({ nm: r.n, av: '🧑‍✈️', acc: r.acc / 100 });   /* 个人榜 acc 是百分数 */
+    });
+    const pool = P.sort(function () { return Math.random() - .5; });
+    const mk = function (nm, from) {
+      return {
+        name: nm,
+        m: Array.from({ length: TM_SIZE }, function (_, i) {
+          const p = pool[(from + i) % pool.length];
+          return { nm: p.nm, av: p.av || '🧑‍✈️', acc: p.acc, score: 0, correct: 0, total: 0, isUser: false };
+        })
+      };
+    };
+    const R = mk(redNm, 0), B = mk(blueNm, TM_SIZE);
+    /* 红队第 1 位固定为本人：只有这一位由玩家亲自作答，其余全部 AI 代答 */
+    R.m[0] = { nm: DB.me.name, av: '🙋', acc: 0, score: 0, correct: 0, total: 0, isUser: true };
+    /* 并行对局：本人固定在红队第 1 位，其余 9 人同时开跑，全程只推进自己的题号 */
+    let state = 'room', phase = 'vanguard', qi = 0;
+    let left = TM_TIME, answered = false, chosen = -1, qs = [], msg = '', paused = false;
+    /* 违规由 guard 统一监听：未达上限则暂停等待「继续」，达到上限直接结束本局 */
+    cbPause = function () { paused = true; draw(); };
+    cbEnd = function () { finish(true); };
+
+    function pts() { return phase === 'ace' ? TM_ACE_SCORE : TM_VAN_SCORE; }
+    /* 抽题：主将对决额外打乱选项提高难度（与旧系统 generateImageQuestions 一致） */
+    function gen(n) {
+      const idx = AR_BANK.map(function (_, i) { return i; })
+        .sort(function () { return Math.random() - .5; }).slice(0, n);
+      return idx.map(function (i) {
+        const q = AR_BANK[i];
+        if (phase !== 'ace') return { i: i, nm: q.nm, opts: q.opts.slice(), ans: q.ans };
+        const right = q.opts[q.ans];
+        const o = q.opts.slice().sort(function () { return Math.random() - .5; });
+        return { i: i, nm: q.nm, opts: o, ans: o.indexOf(right) };
+      });
+    }
+    function sum(t) { return t.m.reduce(function (s, x) { return s + x.score; }, 0); }
+    function draw() {
+      if (paused) return pauseView();
+      if (state === 'room') return room();
+      if (state === 'countdown') return cd();
+      if (state === 'transition') return trans();
+      if (state === 'result') return res();
+      return play();
+    }
+    /* 违规暂停：提示 + 「继续」，恢复时重新进入全屏并接着计时 */
+    function pauseView() {
+      wrap.innerHTML = '<div class="tc" style="padding:40px 0">'
+        + '<div style="font-size:40px">⚠️</div>'
+        + '<div class="strong mt8">检测到离开全屏</div>'
+        + '<div class="small muted mt8">违规 ' + guard.count() + ' / ' + MX_VMAX
+        + ' 次，累计 ' + MX_VMAX + ' 次本局结束</div>'
+        + '<button class="btn btn-primary mt16" id="tmResume">继续答题</button></div>';
+      wrap.querySelector('#tmResume').addEventListener('click', function () {
+        paused = false; guard.resume(); draw();
+        /* 并行对局下只需续上本人的倒计时；AI 有自己的定时器，暂停时本就不推进 */
+        if (state === 'playing' && !answered) tick();
+      });
+    }
+    /* 房间：本人点进来后先落座，其余 9 人陆续进场，人齐自动开赛 */
+    function room() {
+      function slot(x, id) {
+        return '<div class="tm-slot' + (x.isUser ? ' me' : '') + '" id="s-' + id + '">'
+          + '<span>' + x.av + '</span><span class="tm-slot-nm">' + x.nm
+          + (x.isUser ? '（你）' : '') + '</span>'
+          + '<span class="tm-slot-st">等待加入…</span></div>';
+      }
+      const keys = [];
+      R.m.forEach(function (_, i) { keys.push('r' + i); });
+      B.m.forEach(function (_, i) { keys.push('b' + i); });
+      wrap.innerHTML = '<div class="tc" style="padding:14px 0">'
+        + '<div class="strong" style="font-size:17px">团队判图竞技</div>'
+        + '<div class="small muted mt8">正在召集队员…　<b id="rmN" style="color:var(--cyan);font-size:15px">0</b> / '
+        + (TM_SIZE * 2) + ' 已就位</div>'
+        + '<div class="tm-room-grid mt16">'
+        + '<div class="tm-room-col"><div class="tm-room-t" style="color:#f87171">' + R.name + '</div>'
+        + R.m.map(function (x, i) { return slot(x, 'r' + i); }).join('') + '</div>'
+        + '<div class="tm-room-col"><div class="tm-room-t" style="color:#60a5fa">' + B.name + '</div>'
+        + B.m.map(function (x, i) { return slot(x, 'b' + i); }).join('') + '</div></div>'
+        + '<div class="small muted mt16">两队 ' + TM_SIZE + 'v' + TM_SIZE + ' 同时开赛；你只答自己那 '
+        + (TM_VAN_Q + TM_ACE_Q) + ' 题，队友与对手在各自终端同步判图，比分实时刷新</div>'
+        + '<div class="row mt16" style="gap:8px;justify-content:center">'
+        + '<button class="btn btn-outline btn-sm" id="tmBack">退出房间</button></div></div>';
+      wrap.querySelector('#tmBack').addEventListener('click', home);
+      /* 本人最先就位（自己点进来的），其余随机先后进场 */
+      const order = ['r0'].concat(keys.filter(function (k) { return k !== 'r0'; })
+        .sort(function () { return Math.random() - .5; }));
+      let n = 0;
+      const t = setInterval(function () {
+        if (n >= order.length) { clearInterval(t); later(startMatch, 800); return; }
+        const el = wrap.querySelector('#s-' + order[n]);
+        if (el) {
+          el.classList.add('ready');
+          el.querySelector('.tm-slot-st').textContent = '已就位 ✓';
+        }
+        n++;
+        const nx = wrap.querySelector('#rmN');
+        if (nx) nx.textContent = n;
+      }, 240);
+    }
+    function startMatch() {
+      state = 'countdown'; phase = 'vanguard'; qi = 0;
+      left = TM_TIME; answered = false; chosen = -1; msg = '';
+      qs = gen(TM_VAN_Q);
+      cdv = 3; guard.start();     /* 自动全屏并开始违规监听 */
+      cd();
+      intv = setInterval(function () {
+        cdv--;
+        /* 3-2-1 结束后才让 9 名 AI 起跑，保证与玩家同时开赛 */
+        if (cdv <= 0) { clearInterval(intv); intv = null; startAi(); enter(); } else cd();
+      }, 1000);
+    }
+    let cdv = 3;
+    /* 倒计时不再单独占一屏：直接画出答题页画面，再盖一层 3-2-1 遮罩 */
+    function cd() { play(true); }
+    function enter() {
+      state = 'playing'; left = TM_TIME; answered = false; chosen = -1;
+      draw(); tick();
+    }
+    /* ===== 并行对局引擎 =====
+       9 名 AI 不再轮流占用答题画面，而是各自按节奏在「自己的终端」上答题，
+       结果只体现在计分板上（实时跳分 + 飘字），与玩家答题同时进行。 */
+    function allAi() { return R.m.filter(function (x) { return !x.isUser; }).concat(B.m); }
+    /* AI 的题也分两段：前 vanQ 题按先锋分，之后按主将分 */
+    function aiPts(done) { return done < TM_VAN_Q ? TM_VAN_SCORE : TM_ACE_SCORE; }
+    function startAi() {
+      const now = Date.now();
+      allAi().forEach(function (p) {
+        p.done = 0;
+        /* 每人节奏不同（8~14 秒一题），首题再错开，避免整齐划一地同时跳分。
+           全程约 45~55 秒，与玩家答完 5 题的用时相当，保证后半程比分仍在动。 */
+        p.pace = 8000 + Math.random() * 6000;
+        p.nextAt = now + 2000 + Math.random() * 6000;
+      });
+      if (aiTimer) clearInterval(aiTimer);
+      aiTimer = setInterval(aiTick, 400);
+    }
+    function aiTick() {
+      if (paused) return;
+      if (state !== 'playing' && state !== 'wait') return;
+      const now = Date.now();
+      let changed = false;
+      allAi().forEach(function (p) {
+        if (p.done >= TM_VAN_Q + TM_ACE_Q) return;
+        if (now < p.nextAt) return;
+        const ok = Math.random() < p.acc;
+        const g = ok ? aiPts(p.done) : TM_WRONG;
+        p.score = Math.max(0, p.score + g);
+        p.correct += ok ? 1 : 0; p.total++; p.done++;
+        p.pop = (g > 0 ? '+' : '') + g;
+        p.popOk = ok;
+        /* wait 阶段大幅加速收尾，避免玩家答完后干等 */
+        p.nextAt = now + p.pace * (state === 'wait' ? 0.08 : (0.7 + Math.random() * 0.6));
+        changed = true;
+      });
+      if (changed) renderBoard();
+      /* 收尾态下全员跑完即结算 */
+      if (state === 'wait'
+        && !allAi().some(function (p) { return p.done < TM_VAN_Q + TM_ACE_Q; })) {
+        settleResult();
+      }
+    }
+    function tick() {
+      later(function () {
+        if (state !== 'playing' || answered || paused) return;
+        left--;
+        if (left <= 0) { left = 0; timeUp(); return; }
+        updateHud(); tick();     /* 只刷新倒计时，不重建页面，否则会打断 AI 的跳分飘字 */
+      }, 1000);
+    }
+    function timeUp() {
+      answered = true;
+      const m = R.m[0];
+      m.score = Math.max(0, m.score + TM_WRONG); m.total++;
+      m.pop = String(TM_WRONG); m.popOk = false;
+      msg = '超时 ' + TM_WRONG;
+      draw(); renderBoard(); later(next, 1200);
+    }
+    /* 倒计时与进度条：局部刷新，避免每秒重建整页 */
+    function cdHtml() {
+      return '剩余 <b style="font-size:22px;font-weight:900;color:'
+        + (left <= 5 ? '#f87171' : '#22d3ee') + '">' + left + '</b> 秒';
+    }
+    function updateHud() {
+      const cd = wrap.querySelector('#tmCd');
+      if (cd) cd.innerHTML = cdHtml();
+      const bar = wrap.querySelector('#tmBar');
+      if (bar) bar.style.width = ((TM_TIME - left) / TM_TIME * 100) + '%';
+    }
+    function memHtml(x, id) {
+      return '<div class="tm-mem' + (x.isUser ? ' me' : '') + '" data-p="' + id + '">'
+        + '<span>' + (x.isUser ? '🙋 ' : (x.av || '🧑‍✈️') + ' ') + x.nm + '</span><b>' + x.score + '</b>'
+        + '<span class="small muted">' + x.correct + '/' + x.total + '</span></div>';
+    }
+    function boardHtml() {
+      return '<div class="tm-col"><div class="tm-cn" style="color:#f87171">' + R.name
+        + ' <b data-sum="r">' + sum(R) + '</b></div>'
+        + R.m.map(function (x, i) { return memHtml(x, 'r' + i); }).join('') + '</div>'
+        + '<div class="tm-col"><div class="tm-cn" style="color:#60a5fa">' + B.name
+        + ' <b data-sum="b">' + sum(B) + '</b></div>'
+        + B.m.map(function (x, i) { return memHtml(x, 'b' + i); }).join('') + '</div>';
+    }
+    /* 只更新数字与飘字，不动结构：AI 跳分时重建整页会打断飘字动画 */
+    function renderBoard() {
+      const bd = wrap.querySelector('#tmBoard');
+      if (!bd) return;
+      const sr = bd.querySelector('[data-sum="r"]'), sb = bd.querySelector('[data-sum="b"]');
+      if (sr) sr.textContent = sum(R);
+      if (sb) sb.textContent = sum(B);
+      const map = {};
+      R.m.forEach(function (x, i) { map['r' + i] = x; });
+      B.m.forEach(function (x, i) { map['b' + i] = x; });
+      Object.keys(map).forEach(function (k) {
+        const x = map[k], el = bd.querySelector('[data-p="' + k + '"]');
+        if (!el) return;
+        const b = el.querySelector('b'), c = el.querySelector('.small');
+        if (b && b.textContent !== String(x.score)) {
+          b.textContent = x.score;
+          b.classList.remove('tm-bump'); void b.offsetWidth; b.classList.add('tm-bump');
+        }
+        if (c) c.textContent = x.correct + '/' + x.total;
+        if (x.pop) {
+          const s = document.createElement('span');
+          s.className = 'tm-pop';
+          s.textContent = x.pop;
+          s.style.color = x.popOk ? '#4ade80' : '#f87171';
+          el.appendChild(s);
+          later(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 900);
+          x.pop = null;
+        }
+      });
+    }
+    /* frozen=true 用于倒计时阶段：题目照常显示，但选项不可点 */
+    function play(frozen) {
+      const q = qs[qi], me = R.m[0];
+      wrap.innerHTML = '<div class="ar-play" style="position:relative"><div class="row between mb8">'
+        + '<span class="small"><b style="color:#f87171">' + R.name + '</b> · 🙋 ' + me.nm
+        + ' <b style="color:var(--cyan)">（你）</b>　第 ' + (qi + 1) + '/' + qs.length + ' 题</span>'
+        + '<span class="small ' + (phase === 'ace' ? 'tag tag-amber' : 'muted') + '">'
+        + (phase === 'ace' ? '👑 主将对决 · 每题 ' + TM_ACE_SCORE + ' 分'
+          : '⚡ 先锋赛局 · 每题 ' + TM_VAN_SCORE + ' 分') + '</span>'
+        + '<span class="small" id="tmCd">' + cdHtml() + '</span></div>'
+        + '<div class="ar-bar"><i id="tmBar" style="width:' + ((TM_TIME - left) / TM_TIME * 100) + '%"></i></div>'
+        /* 计分板独立成块：AI 跳分时只刷新这里，不重建整页，否则飘字动画会被打断 */
+        + '<div class="tm-board mt8" id="tmBoard">' + boardHtml() + '</div>'
+        + '<div class="ar-stage mt8">' + arPic(q.i) + '</div>'
+        + '<div class="small muted mt8">请识别该 X 光图像中出现的物品类型：</div>'
+        + '<div class="ar-opts">' + q.opts.map(function (o, k) {
+          let cls = '';
+          if (answered) {
+            if (k === q.ans) cls = ' ok';
+            else if (k === chosen) cls = ' no';
+          }
+          return '<button class="ar-opt' + cls + '" data-k="' + k + '"'
+            + (answered || frozen ? ' disabled' : '') + '>'
+            + '<b>' + 'ABCD'[k] + '</b> ' + o + '</button>';
+        }).join('') + '</div>'
+        + (msg ? '<div class="small mt8">' + msg + '</div>' : '')
+        + (frozen ? '<div class="ar-cdmask"><div class="ar-cdwrap"><div class="ar-cd">' + cdv + '</div>'
+          + '<div class="small muted mt8">全员已就位 · 准备开赛</div></div></div>' : '')
+        + '</div>';
+      if (!frozen) {
+        wrap.querySelectorAll('.ar-opt').forEach(function (b) {
+          b.addEventListener('click', function () { answer(+b.getAttribute('data-k')); });
+        });
+      }
+    }
+    function answer(k) {
+      if (answered) return;
+      const q = qs[qi], ok = k === q.ans, p = pts();
+      answered = true; chosen = k;
+      const m = R.m[0];
+      m.score = Math.max(0, m.score + (ok ? p : TM_WRONG));
+      m.correct += ok ? 1 : 0; m.total++;
+      m.pop = (ok ? '+' : '') + (ok ? p : TM_WRONG); m.popOk = ok;
+      msg = ok ? '判读正确 +' + p : '判读错误 ' + TM_WRONG;
+      draw(); renderBoard(); later(next, 1200);
+    }
+    function next() {
+      if (qi + 1 < qs.length) { qi++; enter(); return; }
+      if (phase === 'vanguard') { toAce(); return; }
+      finish();
+    }
+    function toAce() {
+      phase = 'ace'; state = 'transition'; msg = '';
+      draw();
+      later(function () {
+        qi = 0; qs = gen(TM_ACE_Q);
+        enter();
+      }, 2500);
+    }
+    function trans() {
+      wrap.innerHTML = '<div class="tc" style="padding:40px 0">'
+        + '<div class="small muted">先锋赛局 结束</div>'
+        + '<div class="strong mt8" style="font-size:22px">⚡ 主将对决</div>'
+        + '<div class="small muted mt8">王牌登场 · 一锤定音　每题 200 分 · 每人 3 题</div>'
+        + '<div class="mt16">' + R.name + ' <b>' + sum(R) + '</b>　:　<b>' + sum(B) + '</b> ' + B.name + '</div>'
+        + '<div class="small muted mt8">即将开始…</div></div>';
+    }
+    function res() {
+      const rs = sum(R), bs = sum(B), win = rs > bs, drw = rs === bs;
+      /* 与擂台赛共用 .kit-result，全屏铺满垂直居中 */
+      wrap.innerHTML = '<div class="kit-result">'
+        + '<div class="kit-res-title" style="color:'
+        + (win ? '#4ade80' : (drw ? '#fbbf24' : '#f87171')) + '">'
+        + (win ? R.name + ' 获胜！' : (drw ? '两队战平' : B.name + ' 获胜')) + '</div>'
+        + '<div class="tm-board">'
+        + '<div class="tm-col"><div class="tm-cn" style="color:#f87171">' + R.name + ' <b>' + rs + '</b></div>'
+        + R.m.slice().sort(function (a, b) { return b.score - a.score; }).map(function (x) {
+          return '<div class="tm-mem"><span>' + x.nm + '</span><b>' + x.score + '</b>'
+            + '<span class="small muted">正确率 ' + (x.total ? Math.round(x.correct / x.total * 100) : 0)
+            + '%</span></div>';
+        }).join('') + '</div>'
+        + '<div class="tm-col"><div class="tm-cn" style="color:#60a5fa">' + B.name + ' <b>' + bs + '</b></div>'
+        + B.m.slice().sort(function (a, b) { return b.score - a.score; }).map(function (x) {
+          return '<div class="tm-mem"><span>' + x.nm + '</span><b>' + x.score + '</b>'
+            + '<span class="small muted">正确率 ' + (x.total ? Math.round(x.correct / x.total * 100) : 0)
+            + '%</span></div>';
+        }).join('') + '</div></div>'
+        + '<div class="kit-res-meta">' + resMsg + '</div>'
+        + '<div class="row" style="gap:12px;justify-content:center">'
+        + '<button class="btn btn-outline" id="tmBack2">返回榜单</button>'
+        + '<button class="btn btn-primary" id="tmAgain">再战一场</button></div></div>';
+      wrap.querySelector('#tmBack2').addEventListener('click', home);
+      wrap.querySelector('#tmAgain').addEventListener('click', function () { battle(redNm, blueNm); });
+    }
+    let resMsg = '';
+    function finish() {
+      clean();
+      /* 分出胜负后不再判定违规，但保持全屏让结果页铺满（同擂台赛 settle 语义） */
+      if (guard) guard.settle();
+      /* 玩家答完自己的题后，若还有队员没跑完，先进入收尾态快速补完再结算 */
+      if (allAi().some(function (p) { return p.done < TM_VAN_Q + TM_ACE_Q; })) {
+        state = 'wait'; waitView();
+        /* clean() 已把 aiTimer 清掉，这里必须重新起一个，否则收尾态永远结束不了 */
+        if (aiTimer) clearInterval(aiTimer);
+        aiTimer = setInterval(aiTick, 400);
+        return;
+      }
+      settleResult();
+    }
+    /* 你已完赛，等其余队员判完：此状态下 AI 大幅加速收尾（aiTick 里 pace 缩到 8%） */
+    function waitView() {
+      wrap.innerHTML = '<div class="tc" style="padding:40px 0">'
+        + '<div class="strong" style="font-size:18px">你已完赛</div>'
+        + '<div class="small muted mt8">等待其余 ' + (TM_SIZE * 2 - 1) + ' 名队员完成判图…</div>'
+        + '<div class="tm-board mt16" id="tmBoard">' + boardHtml() + '</div></div>';
+      renderBoard();
+    }
+    function settleResult() {
+      if (aiTimer) { clearInterval(aiTimer); aiTimer = null; }
+      const rs = sum(R), bs = sum(B), win = rs > bs;
+      const tot = R.m.reduce(function (s, x) { return s + x.total; }, 0);
+      const cor = R.m.reduce(function (s, x) { return s + x.correct; }, 0);
+      const acc = tot ? Math.round(cor / tot * 100) : 0;
+      /* 团队分按比例折算进赛季总分；个人按团队正确率加权更新正确率 */
+      const tr = DB.teams.filter(function (t) { return t.name === R.name; })[0];
+      const tb = DB.teams.filter(function (t) { return t.name === B.name; })[0];
+      if (tr) tr.total += Math.round(rs / 10);
+      if (tb) tb.total += Math.round(bs / 10);
+      const me = DB.teamRank.filter(function (r) { return r.n === DB.me.name; })[0];
+      if (me) {
+        me.pts += win ? 40 : 20;
+        me.acc = Math.min(99.9, +((me.acc * 0.9 + acc * 0.1)).toFixed(1));
+      }
+      const gain = win ? 100 : 30;
+      addPoints(gain);
+      resMsg = '本场团队正确率 ' + acc + '% · ' + R.name + ' 折算 +' + Math.round(rs / 10)
+        + ' 赛季分 · 你 +' + (win ? 40 : 20) + ' 个人积分、+' + gain + ' 成长积分';
+      App.toast(win ? '团队赛获胜 · +' + gain + ' 积分' : '团队赛告负 · 参与积分 +' + gain);
+      state = 'result';
+      draw();
+      renderPlays();
+    }
+    draw();
+  }
+
+  home();
+}
+
+/* ---------- 排位赛 / 个人赛 ----------
+   两者都用「理论知识题」而不是判图题，题库为 DB.rankBank（照搬旧系统
+   FengTongCompetition.jsx:2230-2255 的 20 题），整场共用 600 秒总计时。 */
+const RK_TIME = GC.ranked.time, RK_Q = GC.ranked.q, RK_PER = GC.ranked.perQ;
+const RK_WIN = GC.ranked.win, RK_DRAW = GC.ranked.draw, RK_LOSE = GC.ranked.lose, RK_MVP = GC.ranked.mvp;
+const SO_TIME = GC.solo.time, SO_Q = GC.solo.q, SO_PER = GC.solo.perQ, SO_PEOPLE = GC.solo.people;
+const SO_REWARD = GC.solo.reward, SO_FROM = GC.solo.elimFrom, SO_EVERY = GC.solo.elimEvery;
+/* AI 难度三档统一取配置：DB.aiLevel 只提供 id/名称/配色，正确率由后台参数下发 */
+const AI_LEVEL = DB.aiLevel.map(function (d) {
+  const a = GC.ranked.ai[d.id];
+  return { id: d.id, nm: d.nm, c: d.c, acc: a, desc: 'AI 正确率 ' + Math.round(a * 100) + '%' };
+});
+/* 个人赛是同场真人竞技，用真实姓名，不加「AI-」前缀 */
+const RK_SOLO_NAMES = ['李明', '王芳', '赵强', '陈静', '刘伟',
+  '周丽', '吴刚', '孙悦', '钱峰'];
+function rkMin(s) { return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+/* ---------- 理论知识题源（排位赛 / 学员端共用）----------
+   ★ 原先用独立的 QBank('theory') / DB.rankBank，和「知识题库」是两套，
+     现在统一走知识题库的数据源 LMS.ques()，试卷、练习、比赛都从同一个池子取题。
+   取题规则：随机取「已发布」的题目，支持判断题 / 单选题 / 多选题。
+   连线题、配对题需要拖拽作答，在倒计时的答题界面里无法操作，故排除。
+   返回统一结构 { q, ch, ans:[正确项下标], multi } —— 单选与判断也只有一项，
+   统一用数组承载，判定只看数组是否相同，调用方不必再按题型分支。 */
+const RK_MC = 'ABCDEF';
+function rkOne(q) {
+  if (q.type === '判断题') {
+    return { q: q.stem, ch: ['正确', '错误'], ans: [q.ans === '正确' ? 0 : 1], multi: false };
+  }
+  /* 题库里答案存的是字母（单选 'B'、多选 'ABC'），先转下标再打乱选项重新定位 */
+  const right = String(q.ans || '').split('').map(function (c) { return RK_MC.indexOf(c); })
+    .filter(function (i) { return i >= 0; });
+  const pack = (q.opts || []).map(function (t, i) {
+    return { t: t, ok: right.indexOf(i) >= 0 };
+  }).sort(function () { return Math.random() - .5; });
+  return {
+    q: q.stem, ch: pack.map(function (x) { return x.t; }),
+    ans: pack.map(function (x, k) { return x.ok ? k : -1; }).filter(function (k) { return k >= 0; }),
+    multi: q.type === '多选题'
+  };
+}
+function rkBank(n) {
+  const OK_TYPE = ['判断题', '单选题', '多选题'];
+  let src = ((typeof LMS !== 'undefined' && LMS.ques) ? LMS.ques() : [])
+    .filter(function (q) { return q.status === '已发布' && OK_TYPE.indexOf(q.type) >= 0; });
+  /* 题库为空时退回出厂题，避免整个游戏开不了局 */
+  if (!src.length) src = QBank.get('theory', DB.rankBank).map(function (t) {
+    return { type: '单选题', stem: t.q, opts: t.ch, ans: RK_MC[t.a] };
+  });
+  const pool = src.slice().sort(function () { return Math.random() - .5; });
+  const out = [];
+  /* 题量可能不够（如需要 20 题而池子只有 5 题），按轮铺满，重复间隔最大 */
+  while (out.length < n && pool.length) {
+    for (let i = 0; i < pool.length && out.length < n; i++) out.push(rkOne(pool[i]));
+  }
+  return out;
+}
+/* ---------- 图像题库（个人赛）----------
+   与 rkBank 返回同一结构，额外带 i（AR_BANK 下标）供 arPic() 出图。
+   注意题量可能大于图库条数（SO_Q=20 > 图库 14 条），若简单地随机重复抽，
+   同一张图可能连着出现两次。这里改成整副牌打乱后一轮轮铺下来，
+   重复间隔最大；接缝处若恰好撞图再换一张。 */
+function rkImgBank(n) {
+  const order = [];
+  const pool = AR_BANK.map(function (_, i) { return i; });
+  while (order.length < n) {
+    const round = pool.slice().sort(function () { return Math.random() - .5; });
+    if (order.length && order[order.length - 1] === round[0] && round.length > 1) {
+      const j = 1 + Math.floor(Math.random() * (round.length - 1));
+      const t = round[0]; round[0] = round[j]; round[j] = t;
+    }
+    for (let k = 0; k < round.length && order.length < n; k++) order.push(round[k]);
+  }
+  return order.map(function (i) {
+    const it = AR_BANK[i];
+    const steps = imgSteps(it).map(function (s) {
+      if (s.t === 'kind') {
+        /* 选项每次打乱，正确答案跟着换下标 */
+        const right = (s.opts || [])[s.ans];
+        const ch = (s.opts || []).slice().sort(function () { return Math.random() - .5; });
+        return { t: 'kind', ch: ch, ans: [ch.indexOf(right)] };
+      }
+      /* 「有无」也用下标数组承载答案（0=含有 / 1=无），这样 rkOptHtml 与判定
+         都能和类型题走同一套逻辑，不用在渲染时区分题型 */
+      if (s.t === 'has') {
+        return { t: 'has', ans: [s.ans ? 0 : 1], ch: ['含有危险物品', '无危险物品'] };
+      }
+      if (s.t === 'zone') {
+        return { t: 'zone', zones: s.zones || [] };
+      }
+      return s;
+    });
+    /* 排位赛 / 团队赛只支持单步作答，这里仍然给出 ch / ans（取第一道类型题），
+       它们不用改就能继续跑；个人赛走 steps 做多步复合 */
+    const fk = steps.filter(function (s) { return s.t === 'kind'; })[0];
+    return {
+      q: '请判读该 X 光图像', steps: steps, i: i,
+      ch: fk ? fk.ch : [], ans: fk ? fk.ans : [], multi: false
+    };
+  });
+}
+/* 判图题统一成 steps：
+   新题（图库出题）自带 steps；旧题只有 opts/ans，视作单步「识别类型」 */
+function imgSteps(it) {
+  if (it.steps && it.steps.length) return it.steps;
+  return [{ t: 'kind', opts: it.opts || [], ans: it.ans || 0 }];
+}
+/* 选项渲染：正确答案与已作答都用数组，判据只看是否命中。
+   多选题未提交前还要显示「已勾选」态（mulSel），否则学员不知道自己点了哪几个。 */
+function rkOptHtml(q, answered, chosen, mulSel) {
+  const sel = Array.isArray(chosen) ? chosen : (chosen >= 0 ? [chosen] : []);
+  const pick = Array.isArray(mulSel) ? mulSel : [];
+  return q.ch.map(function (o, k) {
+    let cls = '';
+    if (answered) {
+      if (q.ans.indexOf(k) >= 0) cls = ' ok';
+      else if (sel.indexOf(k) >= 0) cls = ' no';
+    } else if (pick.indexOf(k) >= 0) cls = ' on';
+    return '<button class="ar-opt' + cls + '" data-k="' + k + '"' + (answered ? ' disabled' : '') + '>'
+      + '<b>' + 'ABCD'[k] + '</b> ' + o + '</button>';
+  }).join('');
+}
+
+/* ---------- 排位赛 ----------
+   照搬旧系统 TeamMatch 的人机分支（FengTongCompetition.jsx:53-260）：
+   我方「本人 + AI 队友」对战 AI 对手队；本人手动作答，队友与对手都按各自
+   历史准确率自动作答，每题答对 +10。
+   结算积分沿用旧公式：胜 15 / 平 10 / 负 2，MVP（权重 = 正确率×1000 + 正确数）
+   落在本人身上再 +5。 */
+function openRanked() {
+  playInc('ranked');
+  let diff = AI_LEVEL[1], size = 2, picked = [];
+  const api = App.sheet({
+    title: '排位赛', width: 760,
+    sections: [{ t: 'html', html: '<div id="rkWrap"></div>' }],
+    actions: [{ text: '关闭', cls: 'btn-outline', on: function (x) { clean(); guard.stop(); x.close(); } }]
+  });
+  const wrap = api.el.querySelector('#rkWrap');
+  /* 答题全程全屏 + 违规累计；暂停怎么画、结束怎么收尾由当前对局通过回调决定 */
+  let cbPause = null, cbEnd = null;
+  const guard = Guard({
+    el: api.el,
+    onPause: function (n, m) { if (cbPause) cbPause(n, m); },
+    onEnd: function (n) { if (cbEnd) cbEnd(n); }
+  });
+  let timer = null, tms = [], left = RK_TIME, qs = [], qi = 0, paused = false;
+  cbPause = function () { paused = true; draw(); };
+  cbEnd = function () { finish(true); };
+  let mySc = 0, opSc = 0, stat = {}, chosen = [], mulSel = [], answered = false, over = false;
+  function clean() { if (timer) { clearInterval(timer); timer = null; } tms.forEach(clearTimeout); tms = []; }
+  function later(fn, ms) { const t = setTimeout(fn, ms); tms.push(t); return t; }
+
+  function setup() {
+    clean();
+    /* 从全屏结算返回列表/设置时退出全屏 */
+    if (guard) guard.stop();
+    wrap.innerHTML = '<div class="tm-sec">'
+      + '<div class="tm-sec-hd"><span class="tm-sec-t">阵容规模</span>'
+      + '<span class="tm-sec-note">当前 ' + size + ' v ' + size + '</span></div>'
+      + '<div class="tm-sec-bd"><div class="row" style="gap:6px">'
+      + [2, 3, 4].map(function (s) {
+        return '<button class="btn btn-sm ' + (size === s ? 'btn-primary' : 'btn-outline') + '" data-s="' + s + '">'
+          + s + ' v ' + s + '</button>';
+      }).join('')       + '</div></div></div>'
+      + '<div class="tm-sec">'
+      + '<div class="tm-sec-hd"><span class="tm-sec-t">邀请队友</span>'
+      + '<span class="tm-sec-note">还需选 <b style="color:var(--cyan)">'
+      + (size - 1 - picked.length) + '</b> 名</span></div>'
+      + '<div class="tm-sec-bd"><div class="rk-roster">' + DB.roster.map(function (m) {
+        const on = picked.indexOf(m.id) >= 0;
+        return '<button class="rk-man' + (on ? ' on' : '') + '" data-m="' + m.id + '">'
+          + '<span class="av">' + m.av + '</span><b>' + m.nm + '</b>'
+          + '<span class="small muted">' + m.st + '　Lv' + m.lv + '　' + Math.round(m.acc * 100) + '%</span></button>';
+      }).join('') + '</div></div></div>'
+      + '<div class="tc small muted mt12">' + size + ' v ' + size
+      + '　·　队友将同时遇上随机挑战者</div>'
+      + '<div class="tm-match-ops"><button class="btn btn-primary" id="rkGo">开始匹配</button></div>';
+    wrap.querySelectorAll('[data-s]').forEach(function (b) {
+      b.addEventListener('click', function () { size = +b.getAttribute('data-s'); picked = picked.slice(0, size - 1); setup(); });
+    });
+    wrap.querySelectorAll('[data-m]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const id = b.getAttribute('data-m'), p = picked.indexOf(id);
+        if (p >= 0) picked.splice(p, 1);
+        else if (picked.length < size - 1) picked.push(id);
+        setup();
+      });
+    });
+    wrap.querySelector('#rkGo').addEventListener('click', begin);
+  }
+
+  function begin() {
+    guard.start();     /* 答题全程全屏 */
+    clean();
+    qs = rkBank(RK_Q); qi = 0; left = RK_TIME; mySc = 0; opSc = 0;
+    chosen = []; mulSel = []; answered = false; over = false; stat = {};
+    /* 队伍：本人 + 选中的队友；对手：同人数，按难度给准确率 */
+    my = [{ id: 'me', nm: DB.me.name, isUser: 1, acc: 1 }].concat(
+      picked.map(function (id) {
+        const m = DB.roster.filter(function (x) { return x.id === id; })[0];
+        return { id: id, nm: m.nm, av: m.av, acc: m.acc, isUser: 0 };
+      }));
+    const pool = DB.roster.slice().sort(function () { return Math.random() - .5; });
+    op = [];
+    for (let i = 0; i < size; i++) {
+      const m = pool[i % pool.length];
+      op.push({ id: 'op' + i, nm: i < size - 1 ? m.nm : '挑战者·' + m.nm, av: m.av, acc: diff.acc });
+    }
+    my.forEach(function (m) { stat[m.id] = { correct: 0, total: 0 }; });
+    timer = setInterval(function () {
+      if (over) return;
+      left--;
+      if (left <= 0) { left = 0; finish(); return; }
+      draw();
+    }, 1000);
+    draw();
+  }
+  let my = [], op = [];
+  function draw() {
+    if (paused) return pauseView();
+    if (over) return result();
+    const q = qs[qi];
+    wrap.innerHTML = '<div class="row between mb8">'
+      + '<span class="small">第 <b>' + (qi + 1) + '</b> / ' + qs.length + ' 题</span>'
+      + '<span class="small">剩余 <b>' + rkMin(left) + '</b></span></div>'
+      + '<div class="row between mb8">'
+      /* --blue-deep(#0f2b5b) 在深底上对比度不足，我方比分几乎看不见，改亮色 */
+      + '<span class="small">我方 <b style="color:#7dd3fc">' + mySc + '</b></span>'
+      + '<span class="small muted">' + my.map(function (m) {
+        const s = stat[m.id] || { correct: 0, total: 0 };
+        return (m.isUser ? '★' : '') + m.nm + ' ' + s.correct + '/' + s.total;
+      }).join('　') + '</span>'
+      + '<span class="small">对手 <b style="color:#f87171">' + opSc + '</b></span></div>'
+      + '<div class="rk-quest mt8">' + q.q + '</div>'
+      + '<div class="ar-opts">' + rkOptHtml(q, answered, chosen, mulSel) + '</div>'
+      /* 多选题不能点一个就交，否则第二个选项永远选不上 */
+      + (q.multi && !answered
+        ? '<div class="mt8"><button class="btn btn-primary btn-sm" id="rkSubmit"'
+          + (mulSel.length ? '' : ' disabled') + '>确定作答</button>'
+          + '<span class="small muted" style="margin-left:8px">多选题，可勾选多个</span></div>'
+        : '')
+      + '<div class="small muted mt8">队友与对手均按其历史准确率自动作答</div>';
+    if (!answered) {
+      wrap.querySelectorAll('.ar-opt').forEach(function (b) {
+        b.addEventListener('click', function () { toggle(+b.getAttribute('data-k')); });
+      });
+      const sb = wrap.querySelector('#rkSubmit');
+      if (sb) sb.addEventListener('click', function () { if (mulSel.length) answer(mulSel.slice()); });
+    }
+  }
+  /* 单选 / 判断题：点选项即提交；多选题：先勾选，再点「确定作答」 */
+  function toggle(k) {
+    if (answered || over) return;
+    if (!qs[qi].multi) { answer([k]); return; }
+    const i = mulSel.indexOf(k);
+    if (i >= 0) mulSel.splice(i, 1); else mulSel.push(k);
+    draw();
+  }
+    /* 违规暂停：提示 + 「继续」，恢复时重新进入全屏并接着计时 */
+    function pauseView() {
+      wrap.innerHTML = '<div class="tc" style="padding:40px 0">'
+        + '<div style="font-size:40px">⚠️</div>'
+        + '<div class="strong mt8">检测到离开全屏</div>'
+        + '<div class="small muted mt8">违规 ' + guard.count() + ' / ' + MX_VMAX
+        + ' 次，累计 ' + MX_VMAX + ' 次本局结束</div>'
+        + '<button class="btn btn-primary mt16" id="rkResume">继续答题</button></div>';
+      wrap.querySelector('#rkResume').addEventListener('click', function () {
+        paused = false; guard.resume(); draw(); if (!over) tick();
+      });
+    }
+  function answer(sel) {
+    if (answered || over) return;
+    answered = true; chosen = sel;
+    /* 多选题要逐个比对下标集合，单选与判断题的 ans 也只有一项，同一套逻辑即可 */
+    const q = qs[qi], ok = sel.length === q.ans.length
+      && sel.every(function (k) { return q.ans.indexOf(k) >= 0; });
+    const me = stat['me'];
+    me.total++; if (ok) me.correct++;
+    if (ok) mySc += RK_PER;
+    my.forEach(function (m) {
+      if (m.isUser) return;
+      const c = Math.random() < (m.acc || .7);
+      stat[m.id].total++; if (c) { stat[m.id].correct++; mySc += RK_PER; }
+    });
+    let o = 0;
+    op.forEach(function (m) { if (Math.random() < (m.acc || .7)) o += RK_PER; });
+    opSc += o;
+    draw();
+    later(function () {
+      if (qi + 1 >= qs.length) { answered = false; finish(); return; }
+      qi++; answered = false; chosen = []; mulSel = []; draw();
+    }, 1100);
+  }
+  function finish() {
+    clean(); over = true;
+    /* 结算后不再判定违规，保持全屏让结果页铺满 */
+    if (guard) guard.settle();
+    const res = mySc > opSc ? 'win' : (mySc < opSc ? 'lose' : 'draw');
+    /* MVP：权重 = 正确率×1000 + 正确数（照搬旧系统，同分时取正确数高者） */
+    let mvp = null, best = -1;
+    my.forEach(function (m) {
+      const s = stat[m.id] || { correct: 0, total: 1 };
+      const key = (s.correct / Math.max(1, s.total)) * 1000 + s.correct;
+      if (key > best) { best = key; mvp = m; }
+    });
+    const base = res === 'win' ? RK_WIN : (res === 'lose' ? RK_LOSE : RK_DRAW);
+    const bonus = (mvp && mvp.isUser) ? RK_MVP : 0;
+    if (base + bonus > 0) addPoints(base + bonus);
+    const cfg = { win: ['获胜', '#4ade80'], lose: ['告负', '#f87171'], draw: ['战平', '#fbbf24'] }[res];
+    wrap.innerHTML = '<div class="kit-result">'
+      + '<div class="kit-res-title" style="color:' + cfg[1] + '">' + cfg[0] + '</div>'
+      + '<div class="kit-res-meta">我方 <b>' + mySc + '</b>　:　对手 <b>' + opSc + '</b></div>'
+      + '<div class="kit-res-meta">用时 ' + rkMin(RK_TIME - left) + '</div>'
+      + '<div class="rk-mvp">🏅 MVP　<b>' + (mvp ? mvp.nm : '—') + '</b>'
+      + '<span class="small muted">（正确率优先，同分看正确数）</span></div>'
+      + '<div class="kit-res-meta">积分结算：' + (res === 'win' ? '胜 ' + RK_WIN : res === 'lose' ? '负 ' + RK_LOSE : '平 ' + RK_DRAW)
+      + (bonus ? ' + MVP ' + RK_MVP : '') + ' = <b>' + (base + bonus) + '</b></div>'
+      + '<div class="row" style="gap:12px;justify-content:center">'
+      + '<button class="btn btn-outline" id="rkBack">返回设置</button>'
+      + '<button class="btn btn-primary" id="rkAgain">再来一局</button></div></div>';
+    wrap.querySelector('#rkBack').addEventListener('click', setup);
+    wrap.querySelector('#rkAgain').addEventListener('click', begin);
+    renderPlays();
+    App.toast('排位赛' + cfg[0] + ' · +' + (base + bonus) + ' 积分');
+  }
+  function result() { /* finish 已接管渲染 */ }
+  setup();
+}
+
+/* ---------- 个人赛 ----------
+   照搬旧系统 SoloMatch（FengTongCompetition.jsx:774-882）：
+   人数 / 题数 / 时长 / 每题得分 / 淘汰节奏 / 突围奖励 均取自 GC.solo，
+   可在后台「游戏管理 → 玩法参数」调整，此处不再写死。 */
+function openSolo() {
+  playInc('solo');
+  const api = App.sheet({
+    title: '个人赛 — 单兵突围',
+    width: 720,
+    sections: [{ t: 'html', html: '<div id="soWrap"></div>' }],
+    actions: [{ text: '关闭', cls: 'btn-outline', on: function (x) { clean(); guard.stop(); x.close(); } }]
+  });
+  const wrap = api.el.querySelector('#soWrap');
+  /* 答题全程全屏 + 违规累计；暂停怎么画、结束怎么收尾由当前对局通过回调决定 */
+  let cbPause = null, cbEnd = null;
+  const guard = Guard({
+    el: api.el,
+    onPause: function (n, m) { if (cbPause) cbPause(n, m); },
+    onEnd: function (n) { if (cbEnd) cbEnd(n); }
+  });
+  let timer = null, tms = [], left = SO_TIME, qs = [], qi = 0, paused = false;
+  let ps = [], mySc = 0, chosen = [], mulSel = [], answered = false, over = false, dead = [];
+  /* 复合题：si = 当前答到第几步（判断有无 → 识别类型 → 定位位置），每一步独立计分 */
+  let si = 0, zonePick = null;
+  cbPause = function () { paused = true; draw(); };
+  cbEnd = function () { finish(true); };
+  function clean() { if (timer) { clearInterval(timer); timer = null; } tms.forEach(clearTimeout); tms = []; }
+  function later(fn, ms) { const t = setTimeout(fn, ms); tms.push(t); return t; }
+
+  function intro() {
+    clean();
+    /* 从全屏结算返回列表/设置时退出全屏 */
+    if (guard) guard.stop();
+    wrap.innerHTML = '<div class="tm-sec">'
+      + '<div class="tm-sec-hd"><span class="tm-sec-t">同场对手</span>'
+      + '<span class="tm-sec-note">共 ' + SO_PEOPLE + ' 人 · 你为其中之一</span></div>'
+      + '<div class="tm-sec-bd"><div class="rk-roster">' + RK_SOLO_NAMES.map(function (n, i) {
+        return '<div class="rk-man"><span class="av">🧑‍✈️</span><b>' + n + '</b></div>';
+      }).join('') + '</div></div></div>'
+      + '<div class="tm-rules mt12">'
+      + '<div class="tm-rule"><span class="tm-rule-i">①</span><span>看 X 光图识别物品，共 ' + SO_Q
+      + ' 题，每题答对 +' + SO_PER + ' 分，整场限时 ' + rkMin(SO_TIME) + '</span></div>'
+      + '<div class="tm-rule"><span class="tm-rule-i">②</span><span>自第 ' + (SO_FROM + 1)
+      + ' 题起，每答完 ' + SO_EVERY + ' 题随机淘汰一名对手</span></div>'
+      + '<div class="tm-rule"><span class="tm-rule-i">③</span><span>坚持到只剩你一人即获胜，+'
+      + SO_REWARD + ' 积分</span></div>'
+      + '</div>'
+      + '<div class="tm-match-ops"><button class="btn btn-primary" id="soGo">开始突围</button></div>';
+    wrap.querySelector('#soGo').addEventListener('click', begin);
+  }
+  function begin() {
+    guard.start();     /* 答题全程全屏 */
+    clean();
+    qs = rkImgBank(SO_Q); qi = 0; si = 0; left = SO_TIME; mySc = 0;
+    chosen = []; mulSel = []; answered = false; over = false; dead = []; zonePick = null;
+    ps = [{ id: 0, nm: '你', alive: 1, isUser: 1, score: 0 }].concat(
+      RK_SOLO_NAMES.slice(0, Math.max(1, SO_PEOPLE - 1)).map(function (n, i) { return { id: i + 1, nm: n, alive: 1, isUser: 0, score: 0 }; }));
+    timer = setInterval(function () {
+      if (over) return;
+      left--;
+      if (left <= 0) { left = 0; finish(); return; }
+      draw();
+    }, 1000);
+    draw();
+  }
+  function alive() { return ps.filter(function (p) { return p.alive; }); }
+  function draw() {
+    if (paused) return pauseView();
+    if (over) return result();
+    const q = qs[qi];
+    const steps = (q.steps && q.steps.length) ? q.steps : [{ t: 'kind', ch: q.ch, ans: q.ans }];
+    const st = steps[si] || steps[0], total = steps.length;
+    let body = '', stageCls = '';
+    if (st.t === 'has') {
+      body = '<div class="small muted mt8">该包裹<b>是否含有</b>危险物品？</div>'
+        + '<div class="ar-opts">' + rkOptHtml(st, answered, chosen, mulSel) + '</div>';
+    } else if (st.t === 'zone') {
+      stageCls = ' ar-pick';
+      body = '<div class="small muted mt8">请在图上<b>点击</b>危险物品所在位置</div>'
+        + '<div class="small muted" id="soZoneTip">' + (zonePick ? '已点击，判定中…' : '尚未点击') + '</div>';
+    } else {
+      body = '<div class="small muted mt8">请识别图中出现的<b>物品类型</b>：</div>'
+        + '<div class="ar-opts">' + rkOptHtml(st, answered, chosen, mulSel) + '</div>';
+    }
+    wrap.innerHTML = '<div class="row between mb8">'
+      + '<span class="small">第 <b>' + (qi + 1) + '</b> / ' + qs.length + ' 题'
+      + (total > 1 ? '　·　第 <b>' + (si + 1) + '</b> / ' + total + ' 步' : '') + '</span>'
+      + '<span class="small">我的得分 <b>' + mySc + '</b>　剩余 <b>' + rkMin(left)
+      + '</b>　存活 <b>' + alive().length + '</b> / ' + SO_PEOPLE + '</span></div>'
+      + '<div class="ar-stage' + stageCls + '">' + arPic(q.i) + '</div>'
+      + body
+      + '<div class="rk-live mt16">' + ps.map(function (p) {
+        return '<span class="rk-chip' + (p.alive ? (p.isUser ? ' me' : '') : ' out') + '">'
+          + p.nm + (p.alive ? '' : ' ❌') + '</span>';
+      }).join('') + '</div>'
+      + (dead.length ? '<div class="small muted mt8">已淘汰：' + dead.join('、') + '</div>' : '');
+    if (answered) {
+      /* 已作答：倒计时刷新导致的重绘会把位置标记冲掉，这里补回来 */
+      if (st.t === 'zone' && zonePick) {
+        drawZoneMarks(wrap.querySelector('.ar-stage'), st, zonePick);
+        const tip = wrap.querySelector('#soZoneTip');
+        if (tip) tip.textContent = zoneHit(st, zonePick, wrap.querySelector('.ar-stage')) ? '命中，答对了' : '未命中';
+      }
+      return;
+    }
+    if (st.t === 'zone') {
+      const stage = wrap.querySelector('.ar-stage');
+      if (stage) stage.addEventListener('click', function (e) {
+        if (answered || over) return;
+        /* 与出题端同一套基准：相对图片本身，不相对容器 */
+        const ir = zoneImgRect(stage);
+        const x = (e.clientX - ir.left) / ir.width, y = (e.clientY - ir.top) / ir.height;
+        if (x < 0 || x > 1 || y < 0 || y > 1) return;
+        zonePick = { x: x, y: y };
+        answerZone(zonePick, stage, st);
+      });
+    } else {
+      wrap.querySelectorAll('.ar-opt').forEach(function (b) {
+        b.addEventListener('click', function () { toggle(+b.getAttribute('data-k')); });
+      });
+    }
+  }
+  /* 位置题的坐标基准：图片本身，不是容器 —— 出题容器与答题容器尺寸不同，
+     按容器归一化会让同一个点落在不同位置 */
+  function zoneImgRect(stage) {
+    const im = stage.querySelector('img');
+    return (im && im.getBoundingClientRect().width)
+      ? im.getBoundingClientRect() : stage.getBoundingClientRect();
+  }
+  /* 位置题：把学员点的位置与标定的区域比对（按图片短边折算半径，避免宽高比失真） */
+  function zoneHit(st, p, stage) {
+    const ir = zoneImgRect(stage);
+    return (st.zones || []).some(function (z) {
+      const dx = (p.x - z.x) * ir.width, dy = (p.y - z.y) * ir.height;
+      return Math.sqrt(dx * dx + dy * dy) <= (z.r || 0.12) * Math.min(ir.width, ir.height);
+    });
+  }
+  /* 圈出正确区域 + 学员点的位置。抽成函数是因为答题页每秒走一次 draw() 重绘
+     （倒计时刷新），标记会被整块 innerHTML 冲掉，重绘后必须补画回来 */
+  function drawZoneMarks(stage, st, p) {
+    if (!stage) return;
+    const ir = zoneImgRect(stage), sr = stage.getBoundingClientRect();
+    (st.zones || []).forEach(function (z) {
+      const d = document.createElement('span');
+      const px = (z.r || 0.12) * Math.min(ir.width, ir.height) * 2;
+      d.className = 'ar-mark ok';
+      d.style.left = (ir.left - sr.left + z.x * ir.width) + 'px';
+      d.style.top = (ir.top - sr.top + z.y * ir.height) + 'px';
+      d.style.width = px + 'px';
+      d.style.height = px + 'px';
+      stage.appendChild(d);
+    });
+    const m = document.createElement('span');
+    m.className = 'ar-mark mine' + (zoneHit(st, p, stage) ? ' hit' : '');
+    m.style.left = (ir.left - sr.left + p.x * ir.width) + 'px';
+    m.style.top = (ir.top - sr.top + p.y * ir.height) + 'px';
+    stage.appendChild(m);
+  }
+  function answerZone(p, stage, st) {
+    answered = true;
+    const hit = zoneHit(st, p, stage);
+    drawZoneMarks(stage, st, p);
+    const tip = wrap.querySelector('#soZoneTip');
+    if (tip) tip.textContent = hit ? '命中，答对了' : '未命中';
+    if (hit) mySc += SO_PER;
+    stepNext();
+  }
+  /* 单选（含判图题）点即提交；多选题先勾选再提交 */
+  function toggle(k) {
+    if (answered || over) return;
+    const q = qs[qi];
+    const st = (q.steps && q.steps[si]) || { t: 'kind', ch: q.ch, ans: q.ans };
+    if (!st.multi) { answer([k]); return; }
+    const i = mulSel.indexOf(k);
+    if (i >= 0) mulSel.splice(i, 1); else mulSel.push(k);
+    draw();
+  }
+  /* 答完一步：还有下一步就继续，否则进入下一题（淘汰判定在整题完成时做） */
+  function stepNext() {
+    const q = qs[qi];
+    later(function () {
+      if (q.steps && si + 1 < q.steps.length) {
+        si++; chosen = []; mulSel = []; answered = false; zonePick = null; draw();
+        return;
+      }
+      si = 0;
+      const nx = qi + 1;
+      /* 淘汰：自第 SO_FROM 题起，每答完 SO_EVERY 题干掉一名存活对手 */
+      if (qi >= SO_FROM && qi % SO_EVERY === 0) {
+        const cand = ps.filter(function (p) { return p.alive && !p.isUser; });
+        if (cand.length) {
+          const v = cand[(Math.random() * cand.length) | 0];
+          v.alive = 0; dead.push(v.nm);
+        }
+      }
+      if (nx >= qs.length || alive().length === 1) { answered = false; finish(); return; }
+      qi = nx; chosen = []; mulSel = []; answered = false; zonePick = null; draw();
+    }, 700);
+  }
+    /* 违规暂停：提示 + 「继续」，恢复时重新进入全屏并接着计时 */
+    function pauseView() {
+      wrap.innerHTML = '<div class="tc" style="padding:40px 0">'
+        + '<div style="font-size:40px">⚠️</div>'
+        + '<div class="strong mt8">检测到离开全屏</div>'
+        + '<div class="small muted mt8">违规 ' + guard.count() + ' / ' + MX_VMAX
+        + ' 次，累计 ' + MX_VMAX + ' 次本局结束</div>'
+        + '<button class="btn btn-primary mt16" id="soResume">继续答题</button></div>';
+      wrap.querySelector('#soResume').addEventListener('click', function () {
+        paused = false; guard.resume(); draw(); if (!over) tick();
+      });
+    }
+  function answer(sel) {
+    if (answered || over) return;
+    answered = true; chosen = sel;
+    const q = qs[qi];
+    const st = (q.steps && q.steps[si]) || { t: 'kind', ch: q.ch, ans: q.ans };
+    /* 三种题型的答案都已统一成下标数组，判定只看集合是否一致 */
+    const ok = sel.length === st.ans.length
+      && sel.every(function (k) { return st.ans.indexOf(k) >= 0; });
+    if (ok) mySc += SO_PER;
+    draw();
+    stepNext();
+  }
+  function finish() {
+    clean(); over = true;
+    /* 结算后不再判定违规，保持全屏让结果页铺满 */
+    if (guard) guard.settle();
+    const al = alive(), meAlive = al.some(function (p) { return p.isUser; });
+    const won = meAlive && al.length === 1;
+    if (won) addPoints(SO_REWARD);
+    wrap.innerHTML = '<div class="kit-result">'
+      + '<div class="kit-res-title" style="color:' + (won ? '#4ade80' : '#f87171') + '">'
+      + (won ? '突围成功！' : '突围失败') + '</div>'
+      + '<div class="kit-res-meta">我的得分 <b>' + mySc + '</b>　答完 ' + qs.length
+      + ' 题　用时 ' + rkMin(SO_TIME - left) + '</div>'
+      + '<div class="rk-live">' + ps.map(function (p) {
+        return '<span class="rk-chip' + (p.alive ? (p.isUser ? ' me' : '') : ' out') + '">'
+          + p.nm + (p.alive ? '' : ' ❌') + '</span>';
+      }).join('') + '</div>'
+      + '<div class="kit-res-meta">' + (won ? '最后只剩你一人，+' + SO_REWARD + ' 积分'
+        : '场上仍有 ' + al.length + ' 人存活，未获突围积分') + '</div>'
+      + '<div class="row" style="gap:12px;justify-content:center">'
+      + '<button class="btn btn-outline" id="soBack">返回</button>'
+      + '<button class="btn btn-primary" id="soAgain">再来一局</button></div></div>';
+    wrap.querySelector('#soBack').addEventListener('click', intro);
+    wrap.querySelector('#soAgain').addEventListener('click', begin);
+    renderPlays();
+    App.toast(won ? '个人赛突围成功 · +50 积分' : '个人赛结束 · 未突围');
+  }
+  function result() { }
+  intro();
+}
+
+/* 三张玩法卡片：入口 + 简要数据 */
+function renderPlays() {
+  const el = function (id) { return document.getElementById(id); };
+  el('cardMatch').innerHTML = '<div class="row between"><h3>元素图像消消乐</h3>'
+    + '<span class="tag tag-green">' + MX_MODE_LABEL + '</span></div>'
+    + '<div class="small muted mt8">交换相邻两格凑同类三个即消除，落下可连锁翻倍；不同视角、不同款式都算同类。</div>'
+    + '<div class="row mt16" style="gap:8px"><button class="btn btn-primary btn-sm" id="btnMatch">开始消消乐</button></div>';
+  el('cardArena').innerHTML = '<div class="row between"><h3>技能擂台赛</h3>'
+    + '<span class="tag tag-blue">' + arList().length + ' 个赛程</span></div>'
+    + '<div class="small muted mt8">' + AR_ROUNDS + ' 回合 · 每题 ' + AR_TIME + ' 秒 · 与擂主同题竞答，连胜越高越难攻</div>'
+    + '<div class="small muted mt8">当前擂主：'
+    + arList().map(function (a) { return a.king === '—' ? '暂无' : a.king; }).join(' / ') + '</div>'
+    + '<div class="row mt16" style="gap:8px"><button class="btn btn-primary btn-sm" id="btnArena">进入擂台</button></div>';
+  const mine = DB.teams.filter(function (t) { return t.mine; })[0];
+  el('cardTeam').innerHTML = '<div class="row between"><h3>技能团队赛</h3>'
+    + '<span class="tag tag-purple">' + DB.teams.length + ' 支战队</span></div>'
+    + '<div class="small muted mt8">多个团队，总分最高的团队获胜并依次排名；队员按正确率排名取个人积分。</div>'
+    + '<div class="small muted mt8">先锋赛局（各 ' + TM_VAN_Q + ' 题 ×' + TM_VAN_SCORE
+      + ' 分）→ 主将对决（各 ' + TM_ACE_Q + ' 题 ×' + TM_ACE_SCORE + ' 分）</div>'
+    + '<div class="small muted mt8">我的战队：' + (mine ? mine.name + '（' + mine.total + ' 分）' : '未加入') + '</div>'
+    + '<div class="row mt16" style="gap:8px"><button class="btn btn-primary btn-sm" id="btnTeam">进入团队赛</button></div>';
+  el('cardRanked').innerHTML = '<div class="row between"><h3>排位赛</h3>'
+    + '<span class="tag tag-blue">2v2 / 3v3 / 4v4</span></div>'
+    + '<div class="small muted mt8">双光源X光操作 + 理论知识竞赛，可组队出战。</div>'
+    + '<div class="row mt16" style="gap:8px"><button class="btn btn-primary btn-sm" id="btnRanked">进入排位赛</button></div>';
+  el('cardSolo').innerHTML = '<div class="row between"><h3>个人赛</h3>'
+    + '<span class="tag tag-purple">' + SO_PEOPLE + ' 人混战</span></div>'
+    + '<div class="small muted mt8">' + SO_PEOPLE + ' 人同场判图，看 X 光图识别物品，答对得分，自第 ' + (SO_FROM + 1)
+      + ' 题起每答完 ' + SO_EVERY + ' 题淘汰一人，坚持到最后获胜。</div>'
+    + '<div class="small muted mt8">' + SO_Q + ' 题 · 整场限时 ' + rkMin(SO_TIME) + ' · 突围成功 +' + SO_REWARD + '</div>'
+    + '<div class="row mt16" style="gap:8px"><button class="btn btn-primary btn-sm" id="btnSolo">开始突围</button></div>';
+  el('btnMatch').addEventListener('click', openMatch);
+  el('btnArena').addEventListener('click', openArena);
+  el('btnTeam').addEventListener('click', openTeam);
+  el('btnRanked').addEventListener('click', openRanked);
+  el('btnSolo').addEventListener('click', openSolo);
+}
+renderPlays();
+
+/* 报名 / 我的战绩是学员视角；「单位组队」只有单位管理员与平台能进 org.html */
+const IS_STU = App.getRole() === 'student';
+const IS_ORG = ['org', 'admin'].indexOf(App.getRole()) >= 0;
+if (!IS_STU) {
+  document.querySelectorAll('.perm-stu').forEach(el => el.classList.add('hide'));
+}
+if (!IS_ORG) document.querySelectorAll('.perm-org').forEach(el => el.classList.add('hide'));
+</script>
+</body>
+</html>

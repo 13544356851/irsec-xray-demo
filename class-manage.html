@@ -1,0 +1,956 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>培训班管理 · 教员 / 单位管理员</title>
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<style>
+  /* 培训班列表：名称即班级详情入口 */
+  .cls-name { color:#1d4ed8; font-weight:600; cursor:pointer; }
+  .cls-name:hover { text-decoration:underline; }
+
+  /* 创建培训班弹窗：起止时间 + 筛选条 + 表头表体 */
+  /* 起止时间：一个触发器显示整段区间，点开是「侧别切换 + 月历 + 时分秒 + 快捷」的浮层 */
+  .sheet .dr-range { position:relative; }
+  .sheet .dr-trigger { display:flex; align-items:center; gap:9px; width:100%; height:38px; padding:0 11px;
+    border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink-900);
+    font:inherit; font-size:13px; text-align:left; cursor:pointer;
+    transition:border-color .15s, box-shadow .15s, background .15s; }
+  .sheet .dr-trigger:hover { border-color:rgba(0,212,255,.42); background:rgba(0,212,255,.05); }
+  .sheet .dr-trigger.is-open { border-color:var(--cyan); box-shadow:0 0 0 3px rgba(34,211,238,.14); }
+  .sheet .dr-trigger .dr-ic { display:inline-flex; flex:none; color:var(--cyan); opacity:.9; }
+  .sheet .dr-trigger .dr-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    font-variant-numeric:tabular-nums; }
+  .sheet .dr-trigger .dr-text.is-ph { color:var(--ink-300); }
+  .sheet .dr-trigger .dr-caret { flex:none; color:var(--ink-500); transition:transform .18s; }
+  .sheet .dr-trigger.is-open .dr-caret { transform:rotate(180deg); }
+
+  /* 浮层挂在 body 上：弹窗自身带 transform，fixed 子元素会被当成相对它定位 */
+  .dr-pop { position:fixed; z-index:160; width:352px; padding:14px 14px 12px;
+    border:1px solid rgba(0,212,255,.18); border-radius:14px;
+    background:linear-gradient(180deg,#0d1a30,#0a1322);
+    box-shadow:0 28px 64px rgba(0,0,0,.55); color:var(--ink-900); font-size:13px; }
+  .dr-pop .dr-sides { display:flex; align-items:stretch; gap:8px; margin-bottom:12px; }
+  .dr-pop .dr-side { flex:1; min-width:0; padding:7px 10px; border:1px solid var(--line); border-radius:10px;
+    background:rgba(255,255,255,.02); color:var(--ink-900); font:inherit; text-align:left; cursor:pointer;
+    transition:border-color .15s, background .15s; }
+  .dr-pop .dr-side:hover { border-color:rgba(0,212,255,.4); }
+  .dr-pop .dr-side.is-on { border-color:var(--cyan); background:rgba(34,211,238,.10);
+    box-shadow:0 0 0 2px rgba(34,211,238,.12); }
+  .dr-pop .dr-side-k { display:block; font-size:11px; color:var(--ink-500); margin-bottom:2px; }
+  .dr-pop .dr-side-v { display:block; font-size:12.5px; font-variant-numeric:tabular-nums;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dr-pop .dr-arrow { align-self:center; color:var(--ink-300); font-size:12px; }
+  .dr-pop .dr-cal-head { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+  .dr-pop .dr-cal-head span { font-size:13px; font-weight:600; color:var(--ink-700); }
+  .dr-pop .dr-cal-head button { width:26px; height:26px; border-radius:8px; border:1px solid var(--line);
+    background:transparent; color:var(--ink-700); font:inherit; font-size:15px; line-height:1; cursor:pointer; }
+  .dr-pop .dr-cal-head button:hover { border-color:rgba(0,212,255,.45); color:var(--cyan); }
+  .dr-pop .dr-week, .dr-pop .dr-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:2px; }
+  .dr-pop .dr-week span { padding:4px 0; text-align:center; font-size:11px; color:var(--ink-300); }
+  .dr-pop .dr-day { height:32px; border:0; border-radius:8px; background:transparent; color:var(--ink-900);
+    font:inherit; font-size:12.5px; cursor:pointer; transition:background .12s; }
+  .dr-pop .dr-day:hover { background:rgba(0,212,255,.14); }
+  .dr-pop .dr-day.is-out { color:var(--ink-300); opacity:.35; cursor:default; }
+  .dr-pop .dr-day.is-out:hover { background:transparent; }
+  .dr-pop .dr-day.in-range { background:rgba(34,211,238,.12); border-radius:0; }
+  .dr-pop .dr-day.is-edge { background:linear-gradient(135deg,#22d3ee,#38bdf8); color:#04101f; font-weight:700; }
+  .dr-pop .dr-day.is-today { box-shadow:inset 0 0 0 1px rgba(34,211,238,.55); }
+  .dr-pop .dr-time { display:flex; align-items:center; gap:5px; margin-top:10px; padding-top:10px;
+    border-top:1px dashed var(--line); }
+  .dr-pop .dr-time-k { margin-right:2px; font-size:11px; color:var(--ink-500); }
+  .dr-pop .dr-time input { width:44px; height:30px; padding:0; text-align:center; border:1px solid var(--line);
+    border-radius:8px; background:var(--surface-2); color:var(--ink-900); font:inherit; font-size:12.5px;
+    font-variant-numeric:tabular-nums; }
+  .dr-pop .dr-time input:focus { outline:none; border-color:var(--cyan); }
+  .dr-pop .dr-time input::-webkit-outer-spin-button,
+  .dr-pop .dr-time input::-webkit-inner-spin-button { -webkit-appearance:none; margin:0; }
+  .dr-pop .dr-colon { color:var(--ink-300); }
+  .dr-pop .dr-time-note { margin-left:auto; font-size:11px; color:var(--ink-300); }
+  .dr-pop .dr-quick { display:flex; gap:6px; margin-top:10px; }
+  .dr-pop .dr-quick button { padding:4px 11px; border:1px solid var(--line); border-radius:999px;
+    background:transparent; color:var(--ink-500); font:inherit; font-size:12px; cursor:pointer; }
+  .dr-pop .dr-quick button:hover { border-color:rgba(0,212,255,.5); color:var(--cyan); }
+  .dr-pop .dr-foot { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
+  /* 选用课程 / 配置练习 / 配置考核试卷：三个勾选表改页签切换，弹窗不再一拉到底 */
+  .sheet .cfg-tab { display:flex; gap:2px; border-bottom:1px solid var(--line); margin-bottom:12px; }
+  .sheet .cfg-tab button { padding:7px 14px; border:0; border-bottom:2px solid transparent; background:transparent;
+    font-size:13px; color:var(--ink-500); cursor:pointer; font-family:inherit; }
+  .sheet .cfg-tab button:hover { color:var(--blue); }
+  .sheet .cfg-tab button.on { color:var(--blue); font-weight:600; border-bottom-color:var(--blue); }
+  /* 页签上的已选数量：没选就不显示 */
+  .sheet .cfg-tab .n { margin-left:6px; padding:1px 6px; border-radius:9px; font-size:11px; font-weight:400;
+    background:var(--surface-hover); color:var(--ink-500); }
+  .sheet .cfg-tab button.on .n { background:rgba(47,125,255,.14); color:var(--blue); }
+  /* 课程/练习/考核的列宽定义（通用样式见 main.css） */
+  .sheet .grid-course .pt-h, .sheet .grid-course .pt-r { grid-template-columns: 28px 1.6fr 64px 56px 1fr 80px 78px 70px }
+  .sheet .grid-prac .pt-h, .sheet .grid-prac .pt-r { grid-template-columns: 28px 2fr 1.4fr 60px 60px 70px 64px }
+  .sheet .grid-exam  .pt-h, .sheet .grid-exam  .pt-r { grid-template-columns: 28px 1.8fr 64px 1.4fr 60px 60px 64px 70px }
+</style>
+</head>
+<body>
+<div class="app app-fill">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div style="flex:1;min-width:0">
+    <div id="topbar"></div>
+    <main class="main">
+        <div class="card">
+          <div class="query">
+            <div class="f"><label>班级名称</label><input id="qClsName" placeholder="请输入班级名称"></div>
+            <div class="f"><label>任课教员</label><input id="qClsTeacher" placeholder="请输入任课教员"></div>
+            <div class="f"><label>起止时间</label>
+              <div class="row" style="gap:6px">
+                <input id="qClsStart" type="date" title="起始日期">
+                <span class="small muted" style="line-height:34px">至</span>
+                <input id="qClsEnd" type="date" title="截止日期">
+              </div>
+            </div>
+            <div class="acts">
+              <button class="btn btn-sm btn-primary" id="clsSearch">查询</button>
+              <button class="btn btn-sm btn-outline" id="clsReset">重置</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mt16 fill">
+          <div class="tools">
+            <div class="seg" id="clsTabs"></div>
+            <div class="q">
+              <button class="btn btn-sm btn-primary" id="btnNewCls">+ 创建培训班</button>
+              <button class="btn btn-sm btn-outline" id="btnReopenReq">重新开放申请<span id="reopenNum"></span></button>
+</div>
+</div>
+          <div class="fill-body" id="clsList"></div>
+          <div class="pager" id="clsPager"></div>
+</div>
+
+    </main>
+</div>
+</div>
+
+<script src="assets/js/data.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/class-ui.js?v=20261014.476"></script>
+<script>
+/* 课程成绩权重（文档第七章第 4 节）：以课程 gid 为键、百分比为值，在负责人添加课程时设置。
+   用 var 且放在最顶部——const 有暂时性死区，若定义行之前就触发了重绘会抛 ReferenceError 并中断整个脚本 */
+var CW = {};
+App.mount({ active: 'teach-cls', title: '培训班管理', });
+
+/* 培训班管理（建班 / 结课 / 练习配置 / 答疑 / 推送）的写操作只属于任课教员与超级管理员；单位管理员从「师资与班级」进来是只读视图：可看班级与学情，不改数据 */
+const W_SEL = ['#btnNewCls', '[data-cls-task]'].join(',');
+function gateTeach() {
+  if (CAN_TEACH) return;
+  document.querySelectorAll(W_SEL).forEach(el => el.classList.add('hide'));
+}
+if (!CAN_TEACH) {
+  gateTeach();
+  /* 列表与抽屉会动态重渲染，重渲染后再次收口 */
+  if (window.MutationObserver) new MutationObserver(gateTeach).observe(document.body, { childList: true, subtree: true });
+}
+
+/* 演示环境课件以 base64 存在浏览器本地存储里：文件过大或余量不足时提前拦截，
+   否则写满后所有页面都存不下数据（表现为页面空白 / 学习进度不保存）。
+   copies 为需要重复存储的份数（勾选「同时存入课件管理」时为 2 份）。 */
+
+/* ============ 培训班管理 ============ */
+const CLS_TABS = [['all', '全部'], ['run', '进行中'], ['done', '已结业']];
+let clsTab = 'all';
+/* 已应用的查询条件（点「查询」才生效） */
+let clsQ = { name: '', teacher: '', start: '', end: '' };
+const clsPage = { page: 1, size: 10 };
+const CLS_Q_IDS = ['qClsName', 'qClsTeacher', 'qClsStart', 'qClsEnd'];
+const CLS_Q_KEYS = ['name', 'teacher', 'start', 'end'];
+function fillClsOpts() { /* 起止时间用原生 date，无需下拉 */ }
+function renderClasses() {
+  const q = clsQ;
+  const list = LMS.classes().filter(c =>
+    (clsTab === 'all' ? true : clsTab === 'run' ? c.status === '进行中' : c.status !== '进行中')
+    && (!q.name || c.name.toLowerCase().indexOf(q.name.toLowerCase()) >= 0)
+    && (!q.teacher || (c.teacher || '').toLowerCase().indexOf(q.teacher.toLowerCase()) >= 0)
+    && (!q.start || (c.start || '').slice(0, 10) >= q.start)
+    && (!q.end || (c.start || '').slice(0, 10) <= q.end));
+  document.getElementById('clsTabs').innerHTML = CLS_TABS
+    .map(t => `<button class="${clsTab === t[0] ? 'on' : ''}" data-clstab="${t[0]}">${t[1]}</button>`).join('');
+  document.querySelectorAll('[data-clstab]').forEach(b => b.addEventListener('click', () => {
+    clsTab = b.dataset.clstab; clsPage.page = 1; renderClasses();
+  }));
+  const rows = App.pageSlice(list, clsPage);
+  document.getElementById('clsList').innerHTML = rows.length ? `<table class="tb" style="min-width:1320px"><thead><tr>
+    <th style="width:240px">培训班</th><th style="width:200px">起止时间</th><th style="width:120px">任课教员</th>
+    <th style="width:84px">学员数</th><th style="width:200px">适用课程</th><th style="width:220px">适用范围</th>
+    <th style="width:140px">班级进度</th><th style="width:84px">状态</th><th style="width:160px">操作</th>
+  </tr></thead><tbody>
+  ${rows.map(c => {
+    const p = LMS.classProgress(c);
+    const cs = LMS.clsCourses(c);
+    const tagCls = c.status === '进行中' ? 'tag-blue' : c.status === '已结业' ? 'tag-green' : 'tag-amber';
+    const stu = (c.students || []).length;
+    const stuTip = stu ? ('已入册 ' + stu + ' 人') : '暂未入册';
+    return `<tr>
+      <td><div class="cls-name" data-cls-open="${c.gid}" title="查看班级详情">${esc(c.name)}</div></td>
+      <td style="white-space:nowrap">${esc((c.start || '').slice(0, 10) || '—')} ~ ${esc((c.end || '').slice(0, 10) || '待定')}</td>
+      <td>${esc(c.teacher || '—')}</td>
+      <td title="${stuTip}">${stu} 人</td>
+      <td>${cs.length
+        ? esc(cs[0].t) + `<div class="small muted">${cs.length > 1 ? `等 ${cs.length} 门 · ` : ''}${cs.reduce((s, x) => s + (x.hour || 0), 0)} 学时</div>`
+        : '<span style="color:#f59e0b">未选用</span>'}</td>
+      <td class="small">${c.scopeId ? esc(LMS.scopeName(c.scopeId)) : '<span class="muted">—</span>'}</td>
+      <td><div class="bar" style="width:72px"><i style="width:${p.avg}%"></i></div>
+        <div class="small muted" style="margin-top:4px;white-space:nowrap">${p.avg}% · 风险 ${p.risk} 人</div></td>
+      <td style="white-space:nowrap"><span class="tag ${tagCls}">${esc(c.status)}</span></td>
+      <td><div class="row" style="gap:6px">
+        <button class="btn btn-sm btn-outline" data-cls-prac="${c.gid}">${CAN_TEACH ? '练习配置' : '练习查看'}</button>
+      </div></td></tr>`;
+  }).join('')}
+  </tbody></table>` : `<div class="card-pad small muted">${list.length ? '当前页没有数据。' : '没有符合条件的培训班。'}</div>`;
+  document.querySelectorAll('[data-cls-open]').forEach(b => b.addEventListener('click', () => goClass(b.dataset.clsOpen)));
+  document.querySelectorAll('[data-cls-prac]').forEach(b => b.addEventListener('click', () => openPracCfg(b.dataset.clsPrac)));
+  App.pageBar('clsPager', clsPage, list.length, renderClasses);
+}
+
+/* ================= 创建培训班：起止时间 + 选用课程/配置练习/配置考核 三个带筛选的勾选表 ================= */
+function newCls() {
+  /* 本年度的培训计划：建的班可以挂到计划下，计划页的「实际」数据才接得上 */
+  const planOpts = ['不挂计划'].concat(LMS.plans()
+    .filter(x => String(x.year) === String(new Date().getFullYear()))
+    .map(x => x.gid + ' · ' + x.name + '（' + x.status + '）'));
+  const courses = LMS.courses().filter(c => c.status !== '已下线');
+  const teachers = Array.from(new Set(courses.map(c => c.teacher).filter(Boolean)));
+  const pracTpl = LMS.PRAC_TPL.filter(t => t.rule && t.rule.mode !== 'scene');
+  const paperTpl = LMS.PAPER_TPL || [];
+
+  const api = App.sheet({
+    title: '创建培训班', center: true, width: 980,
+    sections: [
+      { t: 'form', title: '', layout: 'grid', submit: false, fields: [
+        { k: 'name', label: '班级名称', req: true, ph: '如：2026 冬季 · 新员工取证培训（第 13 期）' },
+        { k: 'type', label: '培训班类别', type: 'select', options: LMS.clsTypes(), value: LMS.clsTypes()[0] },
+        /* 起止时间不预填：日期与时分秒合成一个控件，两项都要选满 */
+        { k: 'period', label: '起止时间 *', type: 'html', html: periodHtml() },
+        { k: 'planId', label: '所属培训计划', type: 'select', options: planOpts, value: planOpts[0] },
+        { k: 'note', label: '班级说明', type: 'textarea', wide: true, ph: '培训目标 / 学时要求 / 注意事项…' }
+      ], onSubmit: (v, a) => {
+        const dv = drApi.value();
+        if (!v.name) return App.toast('请填写班级名称');
+        if (!dv.start || !dv.end) return App.toast('请选择起止时间');
+        const startAt = dv.start, endAt = dv.end;
+        if (startAt >= endAt) return App.toast('结束时间需晚于开始时间');
+        const courseIds = Array.from(selCourse);
+        if (!courseIds.length) return App.toast('请至少选用一门课程');
+        /* 课程成绩权重：只要设过就要求合计 100%，否则折算出来的班成绩没有意义 */
+        const cw = {};
+        courseIds.forEach(id => { if (CW[id] != null) cw[id] = CW[id]; });
+        const keys = Object.keys(cw);
+        if (keys.length) {
+          const s = keys.reduce((a, k) => a + (+cw[k] || 0), 0);
+          if (Math.abs(s - 100) > 0.05) return App.toast('课程成绩权重合计需为 100%，当前 ' + s.toFixed(1) + '%');
+        }
+        const pracIdx = Array.from(selPrac).map(x => +x);
+        const examGids = Array.from(selExam);
+        /* 沿用旧 schema：type / mode / plan / room 不再让用户填，写入默认值，list / 详情页不会因此出现 undefined */
+        const c = LMS.addCls({
+          name: v.name, note: v.note || '',
+          start: startAt, end: endAt,
+          type: v.type || LMS.clsTypes()[0], mode: '面授 + 线上', plan: 0, room: '待安排',
+          courseIds: courseIds, cw: cw,
+          planId: (v.planId || '').split(' · ')[0] === '不挂计划'
+            ? '' : (v.planId || '').split(' · ')[0]
+        });
+        pracIdx.forEach(i => {
+          const t = LMS.PRAC_TPL[i];
+          if (t) LMS.addPrac({ cls: c.gid, title: t.title, rule: t.rule, desc: t.desc, deadline: endAt });
+        });
+        examGids.forEach(gid => {
+          const t = (LMS.PAPER_TPL || []).find(x => x.gid === gid);
+          const r = RS[gid] || {};
+          if (t) LMS.addExam({ cls: c.gid, title: t.name, total: t.total, pass: t.pass,
+            open: startAt, close: endAt,
+            resit: r.resit || '不允许补考',
+            resitAfter: (r.after == null || r.after === '') ? '' : +r.after });
+        });
+        App.toast('已创建培训班：' + c.name + '（' + courseIds.length + ' 门课程 · ' + pracIdx.length + ' 套练习 · ' + examGids.length + ' 套考核）');
+        a.close(); renderClasses();
+        goClass(c.gid);
+      } },
+      /* 三块配置内容改页签：只显示当前页签，切页签时另外两块连同勾选状态一起留着 */
+      { t: 'html', html: cfgSection(courses, teachers, pracTpl, paperTpl) }
+    ],
+    actions: [
+      { text: '取消', cls: 'btn-outline', on: a => a.close() },
+      { text: '创建培训班', cls: 'btn-primary', submit: true }
+    ]
+  });
+
+  /* 页签切换：只切 [data-cfp] 的显隐，三块 DOM 一直在，勾选状态与筛选条件都不会丢 */
+  const cfBtns = api.el.querySelectorAll('#cfgTab [data-cft]');
+  cfBtns.forEach(btn => btn.addEventListener('click', () => {
+    cfBtns.forEach(b => b.classList.toggle('on', b === btn));
+    api.el.querySelectorAll('[data-cfp]').forEach(pp =>
+      pp.classList.toggle('hide', pp.dataset.cfp !== btn.dataset.cft));
+  }));
+  /* 页签上的已选数量：行内勾选 / 取消勾选都会走到这里（事件冒泡到弹窗根） */
+  api.el.addEventListener('change', e => {
+    if (!e.target.closest('input[data-cc],input[data-pc],input[data-ec]')) return;
+    [['course', '[data-cc]'], ['prac', '[data-pc]'], ['exam', '[data-ec]']].forEach(pair => {
+      const n = api.el.querySelectorAll(pair[1] + ':checked').length;
+      const badge = api.el.querySelector('[data-cfn="' + pair[0] + '"]');
+      if (!badge) return;
+      badge.textContent = n;
+      badge.classList.toggle('hide', !n);
+    });
+  });
+
+  /* 三个勾选表：勾了又被筛选条件过滤掉的行不在 DOM 里，提交要用勾选集而不是现扫 DOM */
+  /* 起止时间：区间控件（不预填，两个都要选满） */
+  const drApi = drBind(api.el);
+  const selCourse = bindPickTable(api.el, {
+    sec: 'course', items: courses,
+    filter: (list, q) => list.filter(c => {
+      if (q.name && c.t.toLowerCase().indexOf(q.name.toLowerCase()) < 0) return false;
+      /* 三级分类取最细的一级；课程 kn 是 'K111' 这种编码，按前缀匹配 */
+      const want = q.kn3 || q.kn2 || q.kn1;
+      if (want && String(c.kn || '').indexOf(want) !== 0) return false;
+      return true;
+    }),
+    row: (c, sel) => {
+      const lessons = LMS.lessonsOf(c).length;
+      const tag = c.status === '已发布' ? 'tag-green' : 'tag-gray';
+      const on = sel.has(c.gid);
+      return '<div class="pt-r grid-course' + (on ? ' on' : '') + '" data-row="course" data-id="' + esc(c.gid) + '">' +
+        '<input type="checkbox" data-cc value="' + esc(c.gid) + '"' + (on ? ' checked' : '') + '>' +
+        '<div><div class="t">' + esc(c.t) + '</div></div>' +
+        '<div class="num">' + (c.hour || 0) + '</div>' +
+        '<div class="num">' + lessons + '</div>' +
+        '<div>' + esc(c.teacher || '—') + '</div>' +
+        '<div>' + esc(c.type || '—') + '</div>' +
+        '<div><span class="tag ' + tag + '">' + esc(c.status) + '</span></div>' +
+        '<div class="ops"><button type="button" data-pv="' + esc(c.gid) + '">预览</button></div>' +
+      '</div>';
+    },
+    sum: (sel) => {
+      const n = sel.size;
+      const hrs = Array.from(sel).reduce((s, id) => s + ((LMS.find(id) || {}).hour || 0), 0);
+      return '<b>已选 ' + n + ' 门课程</b> · 合计 ' + hrs + ' 学时' + cwHTML(sel);
+    },
+    onPreview: id => {
+      const c = LMS.find(id);
+      if (!c) return;
+      App.sheet({
+        title: c.t, center: true, width: 520,
+        sections: [{ t: 'html', html: '<div class="sheet-sec"><div style="line-height:2;font-size:13.5px">' +
+          '<div><b>学时：</b>' + (c.hour || 0) + ' 学时</div>' +
+          '<div><b>节数：</b>' + LMS.lessonsOf(c).length + ' 节</div>' +
+          '<div><b>任课：</b>' + esc(c.teacher || '—') + '</div>' +
+          '<div><b>类型：</b>' + esc(c.type || '—') + ' · ' + esc(c.lv || '—') + '</div>' +
+          '<div><b>状态：</b>' + esc(c.status) + '</div></div></div>' }],
+        actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+      });
+    }
+  });
+
+  const selPrac = bindPickTable(api.el, {
+    sec: 'prac', items: pracTpl,
+    filter: (list, q) => list.map((t, i) => ({ t, i })).filter(({ t }) => {
+      if (q.types) {
+        /* LMS.QTYPE 全称带「题」字（判断题 / 单选题…），筛选下拉里用的是短标签，这里统一去掉尾字 */
+        const set = new Set((t.rule.types || []).map(x => (LMS.QTYPE[x] || x).replace(/题$/, '')));
+        if (!set.has(q.types)) return false;
+      }
+      if (q.kw && t.title.toLowerCase().indexOf((q.kw || '').toLowerCase()) < 0) return false;
+      return true;
+    }),
+    row: ({ t, i }, sel) => {
+      const types = (t.rule.types || []).map(x => LMS.QTYPE[x] || x).join(' / ') || '—';
+      const lv = (t.rule.levels || []).join('/') || '—';
+      const lim = t.rule.limitSec ? t.rule.limitSec + 's' : '—';
+      const on = sel.has(String(i));
+      return '<div class="pt-r grid-prac' + (on ? ' on' : '') + '" data-row="prac" data-id="' + i + '">' +
+        '<input type="checkbox" data-pc value="' + i + '"' + (on ? ' checked' : '') + '>' +
+        '<div><div class="t">' + esc(t.title) + '</div></div>' +
+        '<div>' + esc(types) + '</div>' +
+        '<div class="num">' + (t.rule.total || 0) + '</div>' +
+        '<div class="num">' + esc(lv) + '</div>' +
+        '<div class="num">' + esc(lim) + '</div>' +
+        '<div class="ops"><button type="button" data-pvp="' + i + '">预览</button></div>' +
+      '</div>';
+    },
+    sum: (sel) => '<b>已选 ' + sel.size + ' 套练习</b>',
+    onPreview: (i) => {
+      const t = LMS.PRAC_TPL[+i];
+      if (!t) return;
+      const types = (t.rule.types || []).map(x => LMS.QTYPE[x] || x).join(' / ');
+      App.sheet({
+        title: t.title, center: true, width: 520,
+        sections: [{ t: 'html', html: '<div class="sheet-sec"><div style="line-height:2;font-size:13.5px">' +
+          '<div><b>题型：</b>' + esc(types) + '</div>' +
+          '<div><b>题量：</b>' + (t.rule.total || 0) + ' · <b>难度</b> ' + esc((t.rule.levels || []).join('/')) + '</div>' +
+          '<div><b>限时：</b>' + (t.rule.limitSec ? t.rule.limitSec + 's / 题' : '不限时') + '</div>' +
+          (t.desc ? '<div style="margin-top:8px;color:var(--ink-500)">' + esc(t.desc) + '</div>' : '') +
+          '</div></div>' }],
+        actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+      });
+    }
+  });
+
+  const selExam = bindPickTable(api.el, {
+    sec: 'exam', items: paperTpl,
+    filter: (list, q) => list.filter(t => {
+      if (q.kw && t.name.toLowerCase().indexOf(q.kw.toLowerCase()) < 0) return false;
+      /* 适用范围同样按三级分类最细的一级匹配试卷的 kn 前缀 */
+      const want = q.kn3 || q.kn2 || q.kn1;
+      if (want && String(t.kn || '').indexOf(want) !== 0) return false;
+      return true;
+    }),
+    row: (t, sel) => {
+      const tag = t.status === '已发布' ? 'tag-green' : 'tag-gray';
+      const on = sel.has(t.gid);
+      return '<div class="pt-r grid-exam' + (on ? ' on' : '') + '" data-row="exam" data-id="' + esc(t.gid) + '">' +
+        '<input type="checkbox" data-ec value="' + esc(t.gid) + '"' + (on ? ' checked' : '') + '>' +
+        '<div><div class="t">' + esc(t.name) + '</div></div>' +
+        '<div>' + esc(t.apply) + '</div>' +
+        '<div>' + esc((t.types || []).join(' / ')) + '</div>' +
+        '<div class="num">' + t.total + '</div>' +
+        '<div class="num">' + t.time + ' 分</div>' +
+        '<div class="num">' + t.pass + '</div>' +
+        '<div class="ops"><button type="button" data-pve="' + esc(t.gid) + '">预览</button></div>' +
+      '</div>';
+    },
+    sum: (sel) => '<b>已选 ' + sel.size + ' 套考核试卷</b>' + rsHTML(sel),
+    onPreview: (gid) => {
+      const t = (LMS.PAPER_TPL || []).find(x => x.gid === gid);
+      if (!t) return;
+      App.sheet({
+        title: t.name, center: true, width: 520,
+        sections: [{ t: 'html', html: '<div class="sheet-sec"><div style="line-height:2;font-size:13.5px">' +
+          '<div><b>适用：</b>' + esc(t.apply) + ' · <b>难度</b> ' + esc(t.diff) + ' · 知识点覆盖率 ' + esc(t.coverage) + '</div>' +
+          '<div><b>题型：</b>' + esc((t.types || []).join(' / ')) + '</div>' +
+          '<div><b>题量：</b>' + t.total + ' · <b>时长</b> ' + t.time + ' 分 · <b>及格线</b> ' + t.pass + '</div>' +
+          '<div><b>状态：</b>' + esc(t.status) + '</div>' +
+          (t.desc ? '<div style="margin-top:8px;color:var(--ink-500)">' + esc(t.desc) + '</div>' : '') +
+          '</div></div>' }],
+        actions: [{ text: '关闭', cls: 'btn-primary', on: a => a.close() }]
+      });
+    }
+  });
+
+  /* 选用课程的知识点分类、配置考核试卷的适用范围：三级联动下拉 */
+  App.knCascade(api.el.querySelector('[data-fc="course"]'));
+  App.knCascade(api.el.querySelector('[data-fc="exam"]'));
+}
+
+/* ===== 起止时间：区间触发器 + 浮层（月历 / 时分秒 / 快捷） ===== */
+const DR_IC_CAL = '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="2" y="3.2" width="12" height="10.8" rx="2"/><path d="M2 6.6h12M5.4 1.9v2.6M10.6 1.9v2.6"/></svg>';
+const DR_IC_CHEV = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6.4l4 4 4-4"/></svg>';
+const DR = { start: null, end: null, side: 'start', view: new Date(), open: false, snap: null };
+const drPad = n => (n < 10 ? '0' : '') + n;
+const drNum = (v, max, dft) => { const n = parseInt(v, 10); return isNaN(n) ? dft : Math.min(max, Math.max(0, n)); };
+const drCmp = (a, b) => a.y - b.y || a.m - b.m || a.d - b.d || a.h - b.h || a.mi - b.mi || a.s - b.s;
+const drDb = o => o ? o.y + '-' + drPad(o.m + 1) + '-' + drPad(o.d) + ' ' + drPad(o.h) + ':' + drPad(o.mi) + ':' + drPad(o.s) : '';
+const drTxt = o => o ? o.y + '/' + drPad(o.m + 1) + '/' + drPad(o.d) + ' ' + drPad(o.h) + ':' + drPad(o.mi) : '';
+
+function periodHtml() {
+  return '<div class="dr-range" data-dr-range>' +
+    '<button type="button" class="dr-trigger" data-dr-trigger>' +
+      '<span class="dr-ic">' + DR_IC_CAL + '</span>' +
+      '<span class="dr-text is-ph" data-dr-text>选择起止时间</span>' +
+      '<span class="dr-caret">' + DR_IC_CHEV + '</span>' +
+    '</button>' +
+    '<div class="dr-pop" data-dr-pop hidden>' +
+      '<div class="dr-sides">' +
+        '<button type="button" class="dr-side is-on" data-dr-side="start">' +
+          '<span class="dr-side-k">开始</span><span class="dr-side-v" data-dr-sv>未选</span></button>' +
+        '<span class="dr-arrow">→</span>' +
+        '<button type="button" class="dr-side" data-dr-side="end">' +
+          '<span class="dr-side-k">结束</span><span class="dr-side-v" data-dr-ev>未选</span></button>' +
+      '</div>' +
+      '<div class="dr-cal">' +
+        '<div class="dr-cal-head">' +
+          '<button type="button" data-dr-nav="-1">‹</button>' +
+          '<span data-dr-title></span>' +
+          '<button type="button" data-dr-nav="1">›</button>' +
+        '</div>' +
+        '<div class="dr-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>' +
+        '<div class="dr-grid" data-dr-grid></div>' +
+      '</div>' +
+      '<div class="dr-time">' +
+        '<span class="dr-time-k">时间</span>' +
+        '<input type="number" min="0" max="23" data-dr-h><span class="dr-colon">:</span>' +
+        '<input type="number" min="0" max="59" data-dr-mi><span class="dr-colon">:</span>' +
+        '<input type="number" min="0" max="59" data-dr-s>' +
+        '<span class="dr-time-note">时 / 分 / 秒</span>' +
+      '</div>' +
+      '<div class="dr-quick">' +
+        '<button type="button" data-dr-q="today">今天</button>' +
+        '<button type="button" data-dr-q="week">近 7 天</button>' +
+        '<button type="button" data-dr-q="month">本月</button>' +
+      '</div>' +
+      '<div class="dr-foot">' +
+        '<button type="button" class="btn btn-sm btn-outline" data-dr-cancel>取消</button>' +
+        '<button type="button" class="btn btn-sm btn-primary" data-dr-ok>确定</button>' +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+/* 绑定：浮层在 open 时挂到 body（弹窗的 transform 会让 fixed 相对它定位），关闭时放回去 */
+function drBind(root) {
+  const wrap = root.querySelector('[data-dr-range]');
+  if (!wrap) return { value: () => ({ start: '', end: '' }), close: () => {} };
+  const trig = wrap.querySelector('[data-dr-trigger]');
+  const pop = wrap.querySelector('[data-dr-pop]');
+  const txt = wrap.querySelector('[data-dr-text]');
+  const sv = pop.querySelector('[data-dr-sv]'), ev = pop.querySelector('[data-dr-ev]');
+  const title = pop.querySelector('[data-dr-title]'), grid = pop.querySelector('[data-dr-grid]');
+  const hIn = pop.querySelector('[data-dr-h]'), miIn = pop.querySelector('[data-dr-mi]'), sIn = pop.querySelector('[data-dr-s]');
+  const sides = pop.querySelectorAll('[data-dr-side]');
+  DR.start = DR.end = DR.snap = null; DR.side = 'start'; DR.open = false; DR.view = new Date();
+
+  const cells = () => {
+    const y = DR.view.getFullYear(), m = DR.view.getMonth();
+    const lead = (new Date(y, m, 1).getDay() + 6) % 7;
+    const days = new Date(y, m + 1, 0).getDate();
+    const prev = new Date(y, m, 0).getDate();
+    const out = [];
+    for (let i = lead - 1; i >= 0; i--) out.push({ d: prev - i, out: true });
+    for (let d = 1; d <= days; d++) out.push({ d, out: false });
+    let n = 1;
+    while (out.length % 7) out.push({ d: n++, out: true });
+    const t0 = new Date(); t0.setHours(0, 0, 0, 0);
+    const d1 = DR.start ? new Date(DR.start.y, DR.start.m, DR.start.d).getTime() : null;
+    const d2 = DR.end ? new Date(DR.end.y, DR.end.m, DR.end.d).getTime() : null;
+    return out.map(c => {
+      const ts = c.out ? null : new Date(y, m, c.d).getTime();
+      const cls = ['dr-day'];
+      if (c.out) cls.push('is-out');
+      if (ts != null) {
+        if (ts === d1 || ts === d2) cls.push('is-edge');
+        else if (d1 != null && d2 != null && ts > d1 && ts < d2) cls.push('in-range');
+        if (ts === t0.getTime()) cls.push('is-today');
+      }
+      return '<button type="button" class="' + cls.join(' ') + '" data-d="' + c.d + '">' + c.d + '</button>';
+    }).join('');
+  };
+
+  const paint = () => {
+    const cur = DR.side === 'start' ? DR.start : DR.end;
+    sv.textContent = DR.start ? drTxt(DR.start) : '未选';
+    ev.textContent = DR.end ? drTxt(DR.end) : '未选';
+    sides.forEach(b => b.classList.toggle('is-on', b.dataset.drSide === DR.side));
+    hIn.value = cur ? cur.h : (DR.side === 'end' ? 23 : 0);
+    miIn.value = cur ? cur.mi : (DR.side === 'end' ? 59 : 0);
+    sIn.value = cur ? cur.s : (DR.side === 'end' ? 59 : 0);
+    title.textContent = DR.view.getFullYear() + ' 年 ' + (DR.view.getMonth() + 1) + ' 月';
+    grid.innerHTML = cells();
+    txt.textContent = (DR.start || DR.end)
+      ? (drTxt(DR.start) || '…') + '  →  ' + (drTxt(DR.end) || '…')
+      : '选择起止时间';
+    txt.classList.toggle('is-ph', !DR.start && !DR.end);
+  };
+
+  const place = () => {
+    const r = trig.getBoundingClientRect(), w = 352, gap = 8;
+    let left = r.left;
+    if (left + w > window.innerWidth - 12) left = Math.max(12, window.innerWidth - w - 12);
+    pop.style.left = left + 'px';
+    pop.style.top = (r.bottom + gap) + 'px';
+    const h = pop.getBoundingClientRect().height;
+    if (r.bottom + gap + h > window.innerHeight - 12) {
+      pop.style.top = Math.max(12, r.top - gap - h) + 'px';
+    }
+  };
+
+  const open = () => {
+    DR.open = true;
+    DR.snap = { start: DR.start && { ...DR.start }, end: DR.end && { ...DR.end } };
+    if (DR.start) DR.view = new Date(DR.start.y, DR.start.m, 1);
+    trig.classList.add('is-open');
+    document.body.appendChild(pop);
+    pop.hidden = false;
+    place(); paint();
+  };
+  const close = () => {
+    DR.open = false;
+    trig.classList.remove('is-open');
+    pop.hidden = true;
+    wrap.appendChild(pop);
+  };
+  const back = () => {
+    if (DR.snap) { DR.start = DR.snap.start; DR.end = DR.snap.end; DR.snap = null; }
+    paint();   /* 回滚后触发器上的文本要跟着回到打开前的区间 */
+    close();
+  };
+
+  trig.addEventListener('click', e => { e.stopPropagation(); DR.open ? back() : open(); });
+  sides.forEach(b => b.addEventListener('click', () => { DR.side = b.dataset.drSide; paint(); }));
+  pop.querySelectorAll('[data-dr-nav]').forEach(b => b.addEventListener('click', () => {
+    DR.view = new Date(DR.view.getFullYear(), DR.view.getMonth() + (+b.dataset.drNav), 1);
+    paint();
+  }));
+  grid.addEventListener('click', e => {
+    const b = e.target.closest('.dr-day');
+    if (!b || b.classList.contains('is-out')) return;
+    e.stopPropagation();
+    const y = DR.view.getFullYear(), m = DR.view.getMonth(), d = +b.dataset.d;
+    if (DR.side === 'start') {
+      const t = DR.start || { h: 0, mi: 0, s: 0 };
+      DR.start = { y, m, d, h: t.h, mi: t.mi, s: t.s };
+      /* 结束还没选、或早于开始：先补成同一天 23:59:59，接着点结束日期即可 */
+      if (!DR.end || drCmp(DR.start, DR.end) > 0) DR.end = { y, m, d, h: 23, mi: 59, s: 59 };
+      DR.side = 'end';
+    } else {
+      const t = DR.end || { h: 23, mi: 59, s: 59 };
+      DR.end = { y, m, d, h: t.h, mi: t.mi, s: t.s };
+      if (drCmp(DR.start, DR.end) > 0) DR.start = { y, m, d, h: 0, mi: 0, s: 0 };
+    }
+    paint();
+  });
+  [hIn, miIn, sIn].forEach(inp => inp.addEventListener('change', () => {
+    const t = { h: drNum(hIn.value, 23, 0), mi: drNum(miIn.value, 59, 0), s: drNum(sIn.value, 59, 0) };
+    const base = (DR.side === 'start' ? DR.start : DR.end) || DR.start || DR.end
+      || { y: DR.view.getFullYear(), m: DR.view.getMonth(), d: new Date().getDate() };
+    const next = { y: base.y, m: base.m, d: base.d, h: t.h, mi: t.mi, s: t.s };
+    if (DR.side === 'start') DR.start = next; else DR.end = next;
+    paint();
+  }));
+  pop.querySelectorAll('[data-dr-q]').forEach(btn => btn.addEventListener('click', () => {
+    const now = new Date();
+    const mk = (d0, h, mi, sc) => ({ y: d0.getFullYear(), m: d0.getMonth(), d: d0.getDate(), h, mi, s: sc });
+    const q = btn.dataset.drQ;
+    if (q === 'today') { DR.start = mk(now, 0, 0, 0); DR.end = mk(now, 23, 59, 59); }
+    if (q === 'week') {
+      const s0 = new Date(now); s0.setDate(now.getDate() - 6);
+      DR.start = mk(s0, 0, 0, 0); DR.end = mk(now, 23, 59, 59);
+    }
+    if (q === 'month') {
+      DR.start = mk(new Date(now.getFullYear(), now.getMonth(), 1), 0, 0, 0);
+      DR.end = mk(new Date(now.getFullYear(), now.getMonth() + 1, 0), 23, 59, 59);
+    }
+    DR.view = new Date(DR.start.y, DR.start.m, 1);
+    DR.side = 'end';
+    paint();
+  }));
+  pop.querySelector('[data-dr-ok]').addEventListener('click', () => {
+    if (!DR.start || !DR.end) return App.toast('请选择开始和结束时间');
+    if (drCmp(DR.start, DR.end) > 0) return App.toast('结束时间需晚于开始时间');
+    DR.snap = null; paint(); close();
+  });
+  pop.querySelector('[data-dr-cancel]').addEventListener('click', back);
+  document.addEventListener('click', e => {
+    if (!DR.open) return;
+    /* 月历格子点完就重渲染，事件冒泡到这里时 target 已脱离文档，不能当成点了外部 */
+    if (!e.target.isConnected) return;
+    if (wrap.contains(e.target) || pop.contains(e.target)) return;
+    back();
+  });
+  document.addEventListener('scroll', () => { if (DR.open) place(); }, true);
+  window.addEventListener('resize', () => { if (DR.open) place(); });
+
+  paint();
+  return { value: () => ({ start: drDb(DR.start), end: drDb(DR.end) }), close };
+}
+
+/* 选用课程：筛选 + 表头 + 表体 */
+/* 补考规则（文档第七章第 2 节）：课程加入试卷时逐套设置，键为试卷模板 gid */
+var RS = {};
+function rsHTML(sel) {
+  const ids = Array.from(sel);
+  if (!ids.length) return '';
+  const items = ids.map(gid => {
+    const t = (LMS.PAPER_TPL || []).find(x => x.gid === gid) || { name: gid };
+    const r = RS[gid] || {};
+    const allow = r.resit === '允许补考';
+    const sel2 = (v) => (v ? ' selected' : '');
+    return '<div style="display:flex;align-items:center;gap:8px;flex:1 1 320px">'
+      + '<span class="small" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'
+      + esc(t.name) + '</span>'
+      + '<select data-rs="' + esc(gid) + '" style="height:30px;padding:0 6px;border:1px solid var(--line);'
+      + 'border-radius:6px;background:var(--card);color:var(--ink-900);font-size:13px">'
+      + '<option' + sel2(allow) + '>允许补考</option>'
+      + '<option' + sel2(!allow) + '>不允许补考</option></select>'
+      + '<input type="number" min="0" step="1" data-ra="' + esc(gid) + '" value="'
+      + (r.after == null ? '' : r.after) + '" placeholder="随时" style="width:70px;height:30px;'
+      + 'padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--card);'
+      + 'color:var(--ink-900);font-size:13px">'
+      + '<span class="small muted">天后可补</span></div>';
+  }).join('');
+  return '<div id="rsBox" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)">'
+    + '<div class="small muted" style="margin-bottom:6px">补考规则（留空＝随时可补；次数不限，但补考通过后不能再补考）</div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:8px 14px">' + items + '</div></div>';
+}
+
+function cwHTML(sel) {
+  const ids = Array.from(sel);
+  if (!ids.length) return '';
+  const each = 100 / ids.length;
+  const items = ids.map(id => {
+    const v = CW[id] != null ? CW[id] : '';
+    return '<div style="display:flex;align-items:center;gap:6px;flex:1 1 220px">'
+      + '<span class="small" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'
+      + esc(courseName(id)) + '</span>'
+      + '<input type="number" min="0" max="100" step="0.5" data-cw="' + esc(id) + '" value="' + v + '"'
+      + ' placeholder="' + each.toFixed(1) + '" style="width:76px;height:30px;padding:0 6px;'
+      + 'border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink-900);font-size:13px">'
+      + '<span class="small muted">%</span></div>';
+  }).join('');
+  const sum = ids.reduce((a, id) => a + (CW[id] != null ? +CW[id] : each), 0);
+  const ok = Math.abs(sum - 100) < 0.05;
+  return '<div id="cwBox" style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--line)">'
+    + '<div class="small muted" style="margin-bottom:6px">课程成绩权重（合计需为 100%，留空则按课程数均分）</div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:8px 14px">' + items + '</div>'
+    + '<div id="cwSum" class="small" style="margin-top:8px">当前合计 <b style="color:'
+    + (ok ? '#4ade80' : '#f87171') + '">' + sum.toFixed(1) + '%</b>'
+    + (ok ? ' ✓ 可直接创建' : ' · 未达 100%，将按已知权重折算') + '</div></div>';
+}
+/* 权重输入变化时只更新合计文案，不重绘整块，否则输入框会失焦 */
+function refreshCwSum(sel, root) {
+  const ids = Array.from(sel), n = ids.length, box = root && root.querySelector('#cwSum');
+  if (!n || !box) return true;
+  const sum = ids.reduce((a, id) => a + (CW[id] != null ? +CW[id] : 100 / n), 0);
+  const ok = Math.abs(sum - 100) < 0.05;
+  box.innerHTML = '当前合计 <b style="color:' + (ok ? '#4ade80' : '#f87171') + '">' + sum.toFixed(1)
+    + '%</b>' + (ok ? ' ✓ 可直接创建' : ' · 未达 100%，将按已知权重折算');
+  return ok;
+}
+
+/* ---------- 重新开放申请审批（文档第七章第 4 节）----------
+   培训班有固定期限，超期后本班课程关闭；因休假等原因缺训的人员可提交重新开放申请，
+   系统以短信＋站内消息通知培训班负责人，负责人在此审批。
+   通过后：本班所有课程对申请人重新开放，且保留原来的学习记录；
+   培训结束后，该学员的记录不再进培训记录，只进补训记录。 */
+function openReopenApprove() {
+  const reqs = LMS.reopenReqs().filter(r => r.state === '待审批');
+  if (!reqs.length) return App.toast('暂无待审批的重新开放申请');
+  const nameOf = gid => ((LMS.findCls(gid) || {}).name || '—');
+  App.sheet({
+    title: '重新开放申请 · 待审批 ' + reqs.length + ' 条',
+    width: 620, center: true,
+    sections: [{
+      t: 'list',
+      items: reqs.map(r => ({
+        t: (r.staff || '—') + '　申请重新开放《' + nameOf(r.cls) + '》',
+        s: '原因：' + (r.reason || '—') + '　提交于 '
+          + String(r.at || '').slice(0, 19).replace('T', ' '),
+        on: (api) => decideOne(r, api)
+      }))
+    }]
+  });
+}
+function decideOne(r, api) {
+  const c = LMS.findCls(r.cls) || {};
+  App.confirmBox({
+    title: '审批重新开放申请',
+    text: (r.staff || '—') + ' 申请重新开放《' + (c.name || '—') + '》\n原因：'
+      + (r.reason || '—') + '\n\n通过后，本班所有课程将对其重新开放，并保留原来的学习记录。',
+    ok: '通过并重新开放',
+    onOk: close => {
+      LMS.decideReopen(r.id, true);
+      close(); api.close();
+      App.toast('已通过：本班课程对 ' + (r.staff || '') + ' 重新开放（保留原学习记录）');
+      if (window.renderClasses) renderClasses(); else location.reload();
+    }
+  });
+}
+(function () {
+  const b = document.getElementById('btnReopenReq');
+  if (!b) return;
+  b.addEventListener('click', openReopenApprove);
+  const rn = document.getElementById('reopenNum');
+  window.syncReopenNum = function () {
+    try {
+      const n = LMS.reopenReqs().filter(x => x.state === '待审批').length;
+      if (rn) rn.textContent = n ? '（' + n + '）' : '';
+    } catch (e) { }
+  };
+  window.syncReopenNum();
+})();
+
+/* 选用课程 / 配置练习 / 配置考核试卷 三个勾选表：标题提到页签上，剩下的说明压成一行小字 */
+function cfgSection(courses, teachers, pracTpl, paperTpl) {
+  const tabs = [['course', '选用课程'], ['prac', '配置练习'], ['exam', '配置考核试卷']];
+  return '<div class="cfg-tab" id="cfgTab">' + tabs.map((t, i) =>
+    '<button class="' + (i ? '' : 'on') + '" data-cft="' + t[0] + '">' + t[1]
+    + '<span class="n hide" data-cfn="' + t[0] + '">0</span></button>').join('') + '</div>'
+    + '<div data-cfp="course">' + sectionCourse(courses) + '</div>'
+    + '<div data-cfp="prac" class="hide">' + sectionPrac(pracTpl) + '</div>'
+    + '<div data-cfp="exam" class="hide">' + sectionExam(paperTpl) + '</div>';
+}
+
+function sectionCourse(courses) {
+  return '<div data-pick="course">' +
+    '<div class="filter-bar" data-fc="course">' +
+      '<div class="fc wide"><label>课程名称</label><input data-q="name" placeholder="按课程名称搜索"></div>' +
+      '<div class="fc"><label>知识点分类</label><select data-q="kn1"></select></div>' +
+      '<div class="fc"><label>&nbsp;</label><select data-q="kn2"></select></div>' +
+      '<div class="fc"><label>&nbsp;</label><select data-q="kn3"></select></div>' +
+      '<button type="button" class="reset" data-reset>重置</button>' +
+    '</div>' +
+    '<div class="pick-table grid-course">' +
+      '<div class="pt-h"><div></div><div>课程</div><div style="text-align:right">学时</div><div style="text-align:right">节数</div><div>任课</div><div>类型</div><div>状态</div><div>操作</div></div>' +
+      '<div class="pt-scroll" id="ptCourseBody"></div>' +
+      '<div class="sum" id="ptCourseSum"><span class="muted">请勾选课程</span></div>' +
+    '</div>' +
+  '</div>';
+}
+
+/* 配置练习：题型多选 / 题量 / 难度 / 限时 / 关键字 */
+function sectionPrac(pracTpl) {
+  return '<div data-pick="prac">' +
+    '<div class="filter-bar" data-fc="prac">' +
+      '<div class="fc"><label>题型</label><select data-q="types"><option value="">全部</option>' +
+        ['单选', '多选', '判断', '连线', '配对'].map(x => '<option>' + x + '</option>').join('') +
+      '</select></div>' +
+      '<div class="fc wide"><label>关键字</label><input data-q="kw" placeholder="按练习名搜索"></div>' +
+      '<button type="button" class="reset" data-reset>重置</button>' +
+    '</div>' +
+    '<div class="pick-table grid-prac">' +
+      '<div class="pt-h"><div></div><div>练习</div><div>题型</div><div style="text-align:right">题量</div><div style="text-align:right">难度</div><div style="text-align:right">限时</div><div>操作</div></div>' +
+      '<div class="pt-scroll" id="ptPracBody"></div>' +
+      '<div class="sum" id="ptPracSum"><span class="muted">请勾选练习</span></div>' +
+    '</div>' +
+  '</div>';
+}
+
+/* 配置考核试卷：适用 / 总题量 / 时长 / 难度 / 关键字 */
+function sectionExam(paperTpl) {
+  return '<div data-pick="exam">' +
+    '<div class="filter-bar" data-fc="exam">' +
+      '<div class="fc wide"><label>试卷标题</label><input data-q="kw" placeholder="按试卷标题搜索"></div>' +
+      '<div class="fc"><label>适用范围</label><select data-q="kn1"></select></div>' +
+      '<div class="fc"><label>&nbsp;</label><select data-q="kn2"></select></div>' +
+      '<div class="fc"><label>&nbsp;</label><select data-q="kn3"></select></div>' +
+      '<button type="button" class="reset" data-reset>重置</button>' +
+    '</div>' +
+    '<div class="pick-table grid-exam">' +
+      '<div class="pt-h"><div></div><div>试卷</div><div>适用</div><div>题型分布</div><div style="text-align:right">总题量</div><div style="text-align:right">时长</div><div style="text-align:right">及格线</div><div>操作</div></div>' +
+      '<div class="pt-scroll" id="ptExamBody"></div>' +
+      '<div class="sum" id="ptExamSum"><span class="muted">请勾选试卷</span></div>' +
+    '</div>' +
+  '</div>';
+}
+
+/* 通用：筛选条 + 表头表体的勾选表 */
+function bindPickTable(root, opt) {
+  const wrap = root.querySelector('[data-pick="' + opt.sec + '"]');
+  if (!wrap) return;
+  const form = wrap.querySelector('[data-fc="' + opt.sec + '"]');
+  const body = wrap.querySelector('.pt-scroll');
+  const sumEl = wrap.querySelector('.sum');
+  const sel = new Set();
+  const q = {};
+
+  function repaint() {
+    const list = opt.filter(opt.items, q);
+    body.innerHTML = list.length
+      ? list.map(it => opt.row(it, sel)).join('')
+      : '<div class="empty">没有符合条件的项</div>';
+    sumEl.innerHTML = opt.sum(sel);
+  }
+  function readQ(target) {
+    /* 同名字的复选框组（如题型）合并成一个数组 */
+    if (target.type === 'checkbox') {
+      return Array.from(form.querySelectorAll('input[type=checkbox][data-q="' + target.dataset.q + '"]:checked'))
+        .map(x => x.value);
+    }
+    if (target.tagName === 'SELECT' && target.multiple) {
+      return Array.from(target.selectedOptions).map(o => o.value);
+    }
+    return target.value.trim();
+  }
+  form.addEventListener('input', e => {
+    const t = e.target;
+    if (!t.dataset || !('q' in t.dataset)) return;
+    q[t.dataset.q] = readQ(t);
+    repaint();
+  });
+  form.addEventListener('change', e => {
+    const t = e.target;
+    if (!t.dataset || !('q' in t.dataset)) return;
+    q[t.dataset.q] = readQ(t);
+    repaint();
+  });
+  form.querySelector('[data-reset]').addEventListener('click', () => {
+    form.querySelectorAll('[data-q]').forEach(i => {
+      if (i.type === 'checkbox') i.checked = false;
+      else if (i.tagName === 'SELECT' && i.multiple) Array.from(i.options).forEach(o => o.selected = false);
+      else i.value = '';
+    });
+    Object.keys(q).forEach(k => delete q[k]);
+    repaint();
+  });
+  /* 行内 checkbox 变化 → 选中集 */
+  body.addEventListener('change', e => {
+    const cb = e.target.closest('input[type=checkbox][data-cc],input[type=checkbox][data-pc],input[type=checkbox][data-ec]');
+    if (!cb) return;
+    if (cb.checked) sel.add(cb.value); else sel.delete(cb.value);
+    repaint();
+  });
+  /* 权重输入：只刷新合计文案，避免重绘导致失焦 */
+  /* 注意别用 sumEl——页面里已有同名变量，重复 const 会让整个脚本不执行 */
+  var cwSumEl = document.getElementById('ptCourseSum');
+  if (cwSumEl) cwSumEl.addEventListener('input', function (e) {
+    var t = e.target.closest('[data-cw]');
+    if (!t) return;
+    CW[t.dataset.cw] = t.value === '' ? null : +t.value;
+    refreshCwSum(sel, cwSumEl);
+  });
+
+  /* 补考规则：select / 天数输入，委托到 sum 区 */
+  if (cwSumEl) cwSumEl.addEventListener('change', function (e) {
+    var s = e.target.closest('[data-rs]');
+    if (s) { RS[s.dataset.rs] = Object.assign({}, RS[s.dataset.rs] || {}, { resit: s.value }); return; }
+    var a = e.target.closest('[data-ra]');
+    if (a) { RS[a.dataset.ra] = Object.assign({}, RS[a.dataset.ra] || {},
+      { after: a.value === '' ? null : +a.value }); }
+  });
+
+  /* 点行切换（排除 checkbox / button） */
+  body.addEventListener('click', e => {
+    if (e.target.closest('input, button, a')) return;
+    const r = e.target.closest('[data-row]');
+    if (!r) return;
+    const cb = r.querySelector('input[type=checkbox]');
+    if (!cb) return;
+    cb.checked = !cb.checked;
+    cb.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  /* 预览按钮 */
+  body.addEventListener('click', e => {
+    const btn = e.target.closest('[data-pv], [data-pvp], [data-pve]');
+    if (!btn) return;
+    e.stopPropagation();
+    const k = btn.dataset.pv ? 'pv' : btn.dataset.pvp ? 'pvp' : 'pve';
+    const id = btn.dataset[k];
+    opt.onPreview && opt.onPreview(id);
+  });
+
+  repaint();
+  return sel;
+}
+
+document.getElementById('btnNewCls').addEventListener('click', newCls);
+/* 列表查询 / 重置：点查询才应用条件，重置清空后立即刷新 */
+function bindQuery(ids, keys, store, page, rerender) {
+  const onSearch = document.getElementById(ids.search);
+  if (!onSearch) return;
+  onSearch.addEventListener('click', () => {
+    ids.fields.forEach((id, i) => { store[keys[i]] = document.getElementById(id).value.trim(); });
+    page.page = 1; rerender(); App.toast('已按条件查询');
+  });
+  document.getElementById(ids.reset).addEventListener('click', () => {
+    ids.fields.forEach(id => { document.getElementById(id).value = ''; });
+    keys.forEach(k => { store[k] = ''; });
+    page.page = 1; rerender(); App.toast('已重置查询条件');
+  });
+}
+bindQuery({ search: 'clsSearch', reset: 'clsReset', fields: CLS_Q_IDS }, CLS_Q_KEYS, clsQ, clsPage, renderClasses);
+fillClsOpts();
+renderClasses();
+</script>
+</body>
+</html>
