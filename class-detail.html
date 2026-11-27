@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>培训班详情 · 安检培训考核系统</title>
-<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.515">
 </head>
 <body>
 <div class="app">
@@ -81,11 +81,11 @@
   </div>
 </div>
 
-<script src="assets/js/xray.js?v=20261014.476"></script>
-<script src="assets/js/data.js?v=20261014.476"></script>
-<script src="assets/js/app.js?v=20261014.476"></script>
-<script src="assets/js/lms.js?v=20261014.476"></script>
-<script src="assets/js/class-ui.js?v=20261014.476"></script>
+<script src="assets/js/xray.js?v=20261014.515"></script>
+<script src="assets/js/data.js?v=20261014.515"></script>
+<script src="assets/js/app.js?v=20261014.515"></script>
+<script src="assets/js/lms.js?v=20261014.515"></script>
+<script src="assets/js/class-ui.js?v=20261014.515"></script>
 <script>
 const GID = (location.search.match(/gid=([^&]*)/) || [, ''])[1];
 App.mount({ active: 'teach-cls', title: '培训班详情' });
@@ -248,7 +248,7 @@ function addStuSheet(gid) {
   });
 }
 
-/* 导入学员：CSV 列顺序 = 姓名,性别,身份证号,手机,部门；首行表头自动跳过，姓名重复跳过 */
+/* 导入学员：Excel 列顺序 = 姓名,性别,身份证号,手机,部门；首行表头自动跳过，姓名重复跳过 */
 function importStus(gid) {
   const c = LMS.findCls(gid);
   if (!c) return;
@@ -257,8 +257,8 @@ function importStus(gid) {
     sections: [{ t: 'html', html: `
       <div class="row wrap" style="gap:8px">
         <button class="btn btn-sm btn-outline" id="impTpl">下载名单模板</button>
-        <button class="btn btn-sm btn-primary" id="impPick">选择 CSV 文件</button>
-        <input type="file" id="impFile" accept=".csv,text/csv" style="display:none">
+        <button class="btn btn-sm btn-primary" id="impPick">选择 Excel 文件</button>
+        <input type="file" id="impFile" accept=".xlsx,.xls" style="display:none">
 </div>
       <div class="small muted mt8">列顺序：姓名，性别，身份证号，手机，部门。首行表头自动跳过；与现有名册重复的学员将跳过。</div>` }],
     actions: [{ text: '关闭', cls: 'btn-outline', on: a => a.close() }]
@@ -269,19 +269,16 @@ function importStus(gid) {
   document.getElementById('impFile').addEventListener('change', e => {
     const f = e.target.files[0];
     if (!f) return;
-    const rd = new FileReader();
-    rd.onload = () => {
+    App.readTable(f, rows => {
       let ok = 0, skip = 0;
-      String(rd.result).split(/\r?\n/).map(l => l.trim()).filter(Boolean).forEach(l => {
-        const s = l.split(',').map(x => x.replace(/^"|"$/g, '').trim());
+      rows.forEach(s => {
         if (!s[0] || s[0] === '姓名') return;
         if (LMS.addStudent(gid, { name: s[0], sex: s[1] || '', idcard: s[2] || '', tel: s[3] || '', post: s[4] || '' })) ok++; else skip++;
       });
       api.close();
       App.toast(`导入完成：新增 ${ok} 人` + (skip ? `，跳过 ${skip} 人（重复或姓名为空）` : ''));
       stuPg.page = 1; renderStudents(LMS.findCls(gid));
-    };
-    rd.readAsText(f, 'utf-8');
+    });
   });
 }
 /* 名单模板（与导入列顺序一致） */

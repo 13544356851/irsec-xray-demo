@@ -9,7 +9,7 @@
   <title>登录 · 安检人员培训考核系统</title>
   <meta name="description" content="安检人员培训考核系统登录入口。">
   <link rel="icon" type="image/png" href="assets/img/favicon.png">
-  <link rel="stylesheet" href="assets/css/site.css?v=20261014.476">
+  <link rel="stylesheet" href="assets/css/site.css?v=20261014.515">
   <style>
     .hide { display: none !important; }
     html, body { height: 100%; }
@@ -176,6 +176,7 @@
           <option value="teacher">教员</option>
           <option value="org">单位管理员</option>
           <option value="admin">超级管理员</option>
+          <option value="caca">租户账号 · 中国国际货运航空（仅游戏板块）</option>
         </select>
       </div>
       <button class="btn-login" id="btnLogin">登 录</button>
@@ -229,7 +230,7 @@
 
     /* 演示身份 → 各自工作台（与官网登录弹窗分流一致） */
     var ROLE_HOME = { student: 'workbench.html', teacher: 'teacher-home.html',
-                      org: 'org.html', admin: 'admin.html' };
+                      org: 'org.html', admin: 'admin.html', caca: 'g-hall.html' };
     document.getElementById('btnLogin').addEventListener('click', function () {
       var role = (document.getElementById('lgRole') || {}).value || 'student';
       safeSet('demo_role', role);
@@ -256,7 +257,11 @@
       try {
         sessionStorage.setItem('demo_wx_auth', '1');
         sessionStorage.setItem('demo_mp_user', u);
-        sessionStorage.setItem('demo_role', 'student');
+        /* 小程序与 PC 用同一份身份：选了「租户账号 · 中国国际货运航空」时，
+           小程序也按该租户的开通范围只显示游戏板块 */
+        var role = (document.getElementById('lgRole') || {}).value || 'student';
+        sessionStorage.setItem('demo_role', role);
+        if (role === 'caca') try { localStorage.setItem('demo_role', 'caca'); } catch (e2) {}
       } catch (e) {}
       openMini();
     }

@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>证书中心 · 电子证书与查验</title>
-<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.515">
 <style>
   /* ---------- 电子证书纸张：居中对称版式 + 金色双线内框 ---------- */
   .cert {
@@ -142,9 +142,9 @@
 </div>
 </div>
 
-<script src="assets/js/data.js?v=20261014.476"></script>
-<script src="assets/js/app.js?v=20261014.476"></script>
-<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.515"></script>
+<script src="assets/js/app.js?v=20261014.515"></script>
+<script src="assets/js/lms.js?v=20261014.515"></script>
 <script>
 App.mount({ active: 'cert', title: '证书中心', });
 const canSign = App.can('cert.sign');      // 签发：单位管理员 / 超级管理员
@@ -663,10 +663,11 @@ function impTmpl() {
     ? ['姓名', '等级', '证书编号', '发证日期', '理论成绩', '操作成绩', '评定成绩', '取证时间', '复审时间']
     : ['姓名', '类别', '证书编号', '培训项目', '培训地点', '培训教材', '培训教师', '发证日期', '取证时间', '复审时间', '考核结论'];
 }
-function parseCertCsv(txt) {
+/* 入参是 App.readTable 解析好的二维数组（首行是表头），不再自己切字符串 */
+function parseCertRows(rows) {
   const zw = CERT_Q.kind === '职鉴证书';
-  return txt.split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(1).map(line => {
-    const c = line.split(',').map(s => s.trim());
+  return rows.slice(1).map(line => {
+    const c = (Array.isArray(line) ? line : []).map(s => String(s == null ? '' : s).trim());
     const s = LMS.staffAll().filter(x => x.name === c[0])[0];
     if (!s) return { bad: '查无此人：' + c[0] };
     if (!c[2]) return { bad: '证书编号为空：' + (c[0] || '(空行)') };
@@ -684,9 +685,9 @@ function openCertImport() {
     sections: [
       { t: 'html', html: `<div class="card-pad">
         <div class="cl-file">
-          <span class="btn btn-sm btn-outline" id="impPick">选择 CSV 文件</span>
+          <span class="btn btn-sm btn-outline" id="impPick">选择 Excel 文件</span>
           <span class="small muted" id="impName">未选择文件</span>
-          <input type="file" id="impInput" accept=".csv,.txt" hidden>
+          <input type="file" id="impInput" accept=".xlsx,.xls" hidden>
         </div>
         <div class="cl-res" id="impRes">选择文件后显示解析结果</div>
       </div>` },
@@ -721,14 +722,12 @@ function openCertImport() {
       const f = input.files[0];
       if (!f) return;
       name.textContent = f.name;
-      const rd = new FileReader();
-      rd.onload = () => {
-        impRows = parseCertCsv(String(rd.result || ''));
+      App.readTable(f, rs => {
+        impRows = parseCertRows(rs);
         const bad = impRows.filter(r => r.bad);
         res.innerHTML = `共解析 ${impRows.length} 行：<span class="ok">可导入 ${impRows.length - bad.length} 条</span>`
           + (bad.length ? `，<span class="bad">异常 ${bad.length} 条</span><br>${bad.slice(0, 3).map(b => '· ' + b.bad).join('<br>')}` : '');
-      };
-      rd.readAsText(f, 'utf-8');
+      });
     });
   }, 40);
 }

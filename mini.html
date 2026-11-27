@@ -11,7 +11,7 @@
 <!-- PC 端的基础样式：小程序内的判图训练直接复用 PC 端那套引擎（xray / xray-train），
      它渲染出来的 .xray-wrap / .cat-chips / .stat 都是 main.css 的类。放在本页 <style> 之前，
      深色主题的变量与冲突类由本页覆盖。 -->
-<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.515">
 <style>
   :root{
     /* —— 深色主题 —— */
@@ -335,6 +335,22 @@
     border:1px solid var(--line)}
   .gc-play .grow{flex:1;min-width:0}
   .gc-play .t{font-size:13.5px;color:var(--ink)}
+  /* 首页游戏入口卡片墙：2 列大卡，金边 + 深蓝底 + 大图标，最后一张通栏 */
+  .gcg{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 12px 16px}
+  .gc-card{position:relative;border-radius:14px;padding:12px 10px 11px;min-height:96px;text-align:center;cursor:pointer;
+    background:radial-gradient(130% 95% at 50% 0%,rgba(56,189,248,.18),rgba(11,22,40,.92) 62%),var(--surf);
+    border:1px solid rgba(214,178,94,.62);box-shadow:0 6px 18px rgba(0,0,0,.35),inset 0 0 0 1px rgba(56,189,248,.06),inset 0 0 22px rgba(56,189,248,.05)}
+  .gc-card:active{transform:translateY(1px)}
+  .gc-card .ic{display:block;width:54px;height:54px;margin:0 auto 7px;
+    filter:drop-shadow(0 10px 14px rgba(0,0,0,.55)) drop-shadow(0 0 12px rgba(56,189,248,.22))}
+  .gc-card .ic svg{width:100%;height:100%;display:block}
+  .gc-card .t{font-size:13.5px;font-weight:600;color:#f6e7c6;letter-spacing:.5px}
+  .gc-card .m{font-size:10.5px;color:#9fb3c8;margin-top:3px;line-height:1.4}
+  .gc-card .arrow{display:none}
+  .gc-card.wide{grid-column:span 2;display:flex;align-items:center;gap:12px;text-align:left;padding:14px 16px;min-height:0}
+  .gc-card.wide .ic{font-size:30px;margin:0}
+  .gc-card.wide .grow{flex:1;min-width:0}
+  .gc-card.wide .arrow{display:block;color:#7c8fa6;font-size:16px;display:flex;align-items:center}
   .gc-play .m{font-size:11.5px;color:var(--ink3);margin-top:4px;line-height:1.6}
   /* 入场 */
   .gc-login{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px}
@@ -358,8 +374,7 @@
     border:1px solid rgba(255,255,255,.06);cursor:pointer;transition:transform .12s,opacity .18s}
   .mx-c .pic{position:absolute;inset:0}
   .mx-c .pic img{width:100%;height:100%;object-fit:cover;display:block}
-  .mx-c .nm{position:absolute;left:0;right:0;bottom:0;font-size:9px;text-align:center;color:#d6e6ff;
-    background:rgba(6,16,36,.74);padding:1px 0;line-height:1.5}
+  /* 格子上不再压品类名（图片下方的说明文案已去掉） */
   .mx-c.sel{transform:scale(.9);box-shadow:0 0 0 2px var(--brand) inset}
   .mx-c.gone{opacity:0;transform:scale(.55)}
   /* 段位卡入场 */
@@ -658,14 +673,14 @@
   </div>
 </div>
 
-<script src="assets/js/xray-cases.js?v=20261014.476"></script>
-<script src="assets/js/xray.js?v=20261014.476"></script>
-<script src="assets/js/data.js?v=20261014.476"></script>
-<script src="assets/js/lms.js?v=20261014.476"></script>
-<script src="assets/js/practice.js?v=20261014.476"></script>
-<script src="assets/js/exam-paper.js?v=20261014.476"></script>
-<script src="assets/js/mx-engine.js?v=20261014.476"></script>
-<script src="assets/js/xray-train.js?v=20261014.476"></script>
+<script src="assets/js/xray-cases.js?v=20261014.515"></script>
+<script src="assets/js/xray.js?v=20261014.515"></script>
+<script src="assets/js/data.js?v=20261014.515"></script>
+<script src="assets/js/lms.js?v=20261014.515"></script>
+<script src="assets/js/practice.js?v=20261014.515"></script>
+<script src="assets/js/exam-paper.js?v=20261014.515"></script>
+<script src="assets/js/mx-engine.js?v=20261014.515"></script>
+<script src="assets/js/xray-train.js?v=20261014.515"></script>
 <script>
 /* =========================================================
  *  微信小程序「航安云智库」演示
@@ -710,8 +725,23 @@
   function go(url) { location.href = url; }
 
   /* data.js 里 DB 是 const（不挂 window），所以这里只能按标识符取，window.DB 恒为 undefined */
-  var ME = (typeof DB !== 'undefined' && DB.me) ? DB.me : { name: '李慕辰', unit: '', post: '', grade: '' };
+  /* 小程序不走 App.mount，身份在这一层按登录角色取一次；租户账号（中国国际货运航空）另有其人 */
+  var ME = (function () {
+    var role = 'student';
+    try { role = sessionStorage.getItem('demo_role') || localStorage.getItem('demo_role') || 'student'; } catch (e) {}
+    var who = {
+      caca: { name: '林远航', unit: '中国国际货运航空', post: '游戏板块管理员', grade: '定制版租户' }
+    }[role];
+    var base = (typeof DB !== 'undefined' && DB.me) ? DB.me : { name: '李慕辰', unit: '', post: '', grade: '' };
+    return who ? Object.assign({}, base, who) : base;
+  })();
   var AUTH_KEY = 'demo_wx_auth', noticeKey = 'demo_mp_notice';
+  /* 租户定制开关：只开通游戏板块的租户账号（中国国际货运航空）登录时，
+     小程序只保留游戏相关内容 —— 学习 / 训练 / 考核页签与卡片全部不出现 */
+  var GAME_ONLY = (function () {
+    try { return (sessionStorage.getItem('demo_role') || localStorage.getItem('demo_role')) === 'caca'; }
+    catch (e) { return false; }
+  })();
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { } }
   function ss(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); sessionStorage.setItem(k, v); } catch (e) { } }
 
@@ -826,7 +856,13 @@
     if (!subStack.length) return openSub(o);
     subStack[subStack.length - 1] = o; paintSub();
   }
-  function popSub() { subStack.pop(); paintSub(); }
+  function popSub() {
+    subStack.pop();
+    /* 登录流程会先把「游戏中心」过渡层压进栈（gameDepth）；退回到这一层时
+       不展示它，直接清栈回首页（游戏中心页在手机端不单独出现） */
+    if (gameDepth && subStack.length <= gameDepth) { gameDepth = 0; closeSub(); tab('home'); return; }
+    paintSub();
+  }
   function closeSub() { subStack.length = 0; paintSub(); }
   function paintSub() {
     if (subApi && subApi.destroy) { try { subApi.destroy(); } catch (e) { } }
@@ -834,7 +870,7 @@
     var o = subStack[subStack.length - 1], box = $('subPage'), foot = $('subFoot');
     if (!o) {
       box.classList.add('hide'); $('btnBack').classList.add('hide');
-      $('wxTitle').textContent = '航安云智库';
+      $('wxTitle').textContent = GAME_ONLY ? '货运航安 · 游戏版' : '航安云智库';
       $('subBody').innerHTML = ''; foot.className = 'subfoot hide'; foot.innerHTML = '';
       return;
     }
@@ -854,7 +890,172 @@
     if (h < 6) return '凌晨好'; if (h < 12) return '上午好';
     if (h < 14) return '中午好'; if (h < 18) return '下午好'; return '晚上好';
   }
+  /* 游戏版首页：只开通游戏板块的租户登录后看到的首页 ——
+     「继续学习」卡换成游戏动态（段位 / 成长值 / 入口），学习侧的统计、待办、单位通知全部隐藏 */
+  /* 首页游戏卡片墙的卡通图标（内联 SVG：径向底光 + 渐变主体 + 金描边 + 高光/星光） */
+  var GC_ICONS = (function () {
+    function bg(id, inner) {
+      return '<svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">'
+        + '<defs><radialGradient id="' + id + 'b" cx="50%" cy="32%" r="80%">'
+        + '<stop offset="0%" stop-color="#24436e"/><stop offset="100%" stop-color="#0c1a30"/></radialGradient>' + inner.defs + '</defs>'
+        + '<circle cx="50" cy="50" r="45" fill="url(#' + id + 'b)"/>'
+        + inner.body
+        + '<circle cx="50" cy="50" r="45" fill="none" stroke="rgba(214,178,94,.5)" stroke-width="1.6"/>'
+        + '<path d="M36,20 l2,4.6 4.6,2 -4.6,2 -2,4.6 -2,-4.6 -4.6,-2 4.6,-2 z" fill="#fff" opacity=".75"/>'
+        + '<circle cx="66" cy="26" r="1.6" fill="#fff" opacity=".6"/></svg>';
+    }
+    function star(cx, cy, r1, r2, fill, op) {
+      let pts = [];
+      for (let k = 0; k < 10; k++) {
+        const r = k % 2 ? r2 : r1, a = -Math.PI / 2 + k * Math.PI / 5;
+        pts.push((cx + Math.cos(a) * r).toFixed(1) + ',' + (cy + Math.sin(a) * r).toFixed(1));
+      }
+      return '<polygon points="' + pts.join(' ') + '" fill="' + fill + '"' + (op ? ' opacity="' + op + '"' : '') + '/>';
+    }
+    const I = {};
+    /* 消消乐：立体方块（顶亮 / 左中 / 右暗 + 金描边） */
+    I.match = bg('a', { defs:
+      '<linearGradient id="at" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#9adcff"/><stop offset="100%" stop-color="#2f7fe0"/></linearGradient>'
+      + '<linearGradient id="al" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3f7fd6"/><stop offset="100%" stop-color="#17335f"/></linearGradient>'
+      + '<linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#2c5cb0"/><stop offset="100%" stop-color="#101f3c"/></linearGradient>',
+      body:
+      '<polygon points="50,22 70,34 50,46 30,34" fill="url(#at)" stroke="rgba(214,178,94,.6)" stroke-width="1.2" stroke-linejoin="round"/>'
+      + '<polygon points="30,34 50,46 50,72 30,60" fill="url(#al)" stroke="rgba(214,178,94,.45)" stroke-width="1.2" stroke-linejoin="round"/>'
+      + '<polygon points="70,34 50,46 50,72 70,60" fill="url(#ar)" stroke="rgba(214,178,94,.45)" stroke-width="1.2" stroke-linejoin="round"/>'
+      + '<ellipse cx="44" cy="31" rx="8" ry="3.6" fill="#fff" opacity=".4" transform="rotate(-18 44 31)"/>'
+      + star(62, 20, 5, 2.1, '#ffe9b0', .9) });
+    /* 单人对战：交叉双剑（银刃金柄） */
+    const sword =
+      '<polygon points="44,10 56,10 50,-1" fill="#eef4fb"/>'
+      + '<rect x="44" y="8" width="12" height="48" rx="4" fill="url(#as)"/>'
+      + '<rect x="46.5" y="11" width="2.6" height="43" fill="#fff" opacity=".6"/>'
+      + '<rect x="30" y="54" width="40" height="7.5" rx="3.6" fill="url(#ag)"/>'
+      + '<rect x="44" y="61.5" width="12" height="15" rx="3.6" fill="#1d3a63"/>'
+      + '<circle cx="50" cy="80" r="5.6" fill="url(#ag)"/>';
+    I.arena = bg('b', { defs:
+      '<linearGradient id="as" x1="0" y1="0" x2="1" y2="0"><stop offset="0%" stop-color="#f2f7fd"/><stop offset="50%" stop-color="#aebfd4"/><stop offset="100%" stop-color="#e8eff8"/></linearGradient>'
+      + '<linearGradient id="ag" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f4d98a"/><stop offset="100%" stop-color="#c9a24f"/></linearGradient>',
+      body:
+      '<g transform="translate(50 52) scale(1.08) translate(-50 -52)">'
+      + '<g transform="rotate(31 50 52)">' + sword + '</g>'
+      + '<g transform="rotate(-31 50 52)">' + sword + '</g></g>'
+      + '<circle cx="50" cy="52" r="6.8" fill="url(#ag)" stroke="#8a6a1f" stroke-width="1"/>' + star(27, 22, 4.4, 1.8, '#fff', .8) });
+    /* 团队 PK：金边双盾 + 星徽 */
+    I.team = bg('c', { defs:
+      '<linearGradient id="cg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f4d98a"/><stop offset="100%" stop-color="#c9a24f"/></linearGradient>'
+      + '<linearGradient id="cb" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3f8ce0"/><stop offset="100%" stop-color="#1c3f77"/></linearGradient>',
+      body:
+      '<g transform="translate(-10 -7)"><path d="M38,14 L60,21 V39 C60,51 52,57 45,61 C38,57 30,51 30,39 V21 Z" fill="url(#cg)" stroke="#8a6a1f" stroke-width="1"/>'
+      + star(45, 38, 7, 3, 'rgba(255,255,255,.55)') + '</g>'
+      + '<path d="M50,24 L76,32 V52 C76,65 66,72 57,76 C48,72 38,65 38,52 V32 Z" fill="url(#cb)" stroke="url(#cg)" stroke-width="1.8"/>'
+      + star(57, 51, 10.5, 4.4, '#f6e7c6')
+      + '<ellipse cx="50" cy="34" rx="9" ry="3" fill="#fff" opacity=".22" transform="rotate(-16 50 34)"/>' });
+    /* 无尽模式：金质奖章 + 双缎带 + 花环星 */
+    I.ranked = bg('d', { defs:
+      '<linearGradient id="dg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f8dd8f"/><stop offset="100%" stop-color="#c9a24f"/></linearGradient>',
+      body:
+      '<polygon points="30,6 46,6 44,34 26,27" fill="#e2574c"/>'
+      + '<polygon points="54,6 70,6 74,27 56,34" fill="#2f7fe0"/>'
+      + '<polygon points="30,6 38,6 34,26 26,22" fill="#f07b70" opacity=".55"/>'
+      + '<circle cx="50" cy="58" r="26" fill="url(#dg)" stroke="#8a6a1f" stroke-width="1.6"/>'
+      + '<circle cx="50" cy="58" r="18.5" fill="none" stroke="rgba(255,255,255,.42)" stroke-width="1.6"/>'
+      + star(50, 58, 11, 4.6, '#fff7dc')
+      + '<ellipse cx="40" cy="44" rx="9" ry="3.2" fill="#fff" opacity=".32" transform="rotate(-26 40 44)"/>' });
+    /* 个人赛：镖靶 + 命中飞镖 */
+    I.solo = bg('e', { defs:
+      '<linearGradient id="eg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f4d98a"/><stop offset="100%" stop-color="#c9a24f"/></linearGradient>',
+      body:
+      '<circle cx="48" cy="56" r="29" fill="#f3f6fb" stroke="rgba(12,26,48,.3)" stroke-width="1"/>'
+      + '<circle cx="48" cy="56" r="21" fill="#2f7fe0"/>'
+      + '<circle cx="48" cy="56" r="13.5" fill="#f3f6fb"/>'
+      + '<circle cx="48" cy="56" r="7" fill="#e2574c" stroke="#8a2f28" stroke-width="1"/>'
+      + '<line x1="50" y1="54" x2="82" y2="18" stroke="url(#eg)" stroke-width="4" stroke-linecap="round"/>'
+      + '<polygon points="82,18 92,10 88,22" fill="#e2574c"/>'
+      + '<polygon points="84,14 92,10 88,20" fill="#b83c34"/>'
+      + star(26, 30, 4.4, 1.8, '#fff', .8) });
+    /* 游戏中心：金杯 + 凤凰翼 + 星 */
+    I.center = bg('f', { defs:
+      '<linearGradient id="fg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f8dd8f"/><stop offset="100%" stop-color="#c9a24f"/></linearGradient>',
+      body:
+      '<path d="M30,24 c-9,0 -10,10 -1,12" fill="none" stroke="url(#fg)" stroke-width="3.4" stroke-linecap="round"/>'
+      + '<path d="M70,24 c9,0 10,10 1,12" fill="none" stroke="url(#fg)" stroke-width="3.4" stroke-linecap="round"/>'
+      + '<path d="M33,20 h34 v16 c0,12 -7.5,20 -17,20 c-9.5,0 -17,-8 -17,-20 z" fill="url(#fg)" stroke="#8a6a1f" stroke-width="1.2"/>'
+      + '<path d="M43,26 q7,-8 14,0 q-3,9 -7,10 q-4,-1 -7,-10 z" fill="#fff" opacity=".28"/>'
+      + '<rect x="45" y="55" width="10" height="9" fill="url(#fg)"/>'
+      + '<rect x="36" y="64" width="28" height="6" rx="2" fill="url(#fg)" stroke="#8a6a1f" stroke-width="1"/>'
+      + '<rect x="32" y="70" width="36" height="7" rx="2" fill="#b8913f"/>'
+      + star(50, 34, 8, 3.4, '#fff7dc') });
+    return I;
+  })();
+
+  /* 首页顶部＝游戏中心的段位卡（与 gameHomeOpt 顶部同一套结构与配色） */
+  function homeTierHTML() {
+    var g = growthNow(), t = g.t;
+    var pct = t.next ? Math.min(100, Math.round((g.grow - t.cur.need) / (t.next.need - t.cur.need) * 100)) : 100;
+    var badge = t.cur.img
+      ? '<img src="' + esc(t.cur.img) + '" alt="' + esc(t.cur.t) + '">'
+      : (t.cur.icon || '🔥');
+    return '<div class="gc-tier">' +
+        '<div class="gc-badge">' + badge + '</div>' +
+        '<div class="grow"><div class="nm">' + esc(t.cur.t) + '</div>' +
+        '<div class="gc-sub">成长值 ' + g.grow + (t.next ? ' · 还差 ' + (t.next.need - g.grow) +
+          ' 到「' + esc(t.next.t) + '」' : ' · 已到顶段') + '</div></div></div>' +
+      '<div class="gc-pts"><span>累计积分 ' + g.pts + '</span><span>' + pct + '%</span></div>' +
+      '<div class="gc-bar"><i style="width:' + pct + '%"></i></div>';
+  }
+  function renderHomeGame() {
+    $('hiText').textContent = greet() + '，' + ME.name;
+    $('heroUnit').textContent = ME.unit + ' · ' + ME.post;
+    $('meAvatar').textContent = (ME.name || '林').slice(0, 1);
+    /* 个人信息条整块隐藏，改用段位卡顶上（首页只看游戏） */
+    var heroEl = $('scHome').querySelector('.hero');
+    if (heroEl) heroEl.style.display = 'none';
+    ['stat3', 'todoBox', 'noticeBox'].forEach(function (id) {
+      var el = $(id); if (el && el.closest('.card')) el.closest('.card').style.display = 'none';
+    });
+    /* 首页＝游戏入口卡片墙：去掉段位横幅与「快捷入口」小格子，五个玩法改成大卡片，
+       点卡片直接进对应玩法（未登录先走游戏中心登录动画，完成后自动压入该玩法）；
+       游戏中心入口保留在「我的 → 游戏中心」里 */
+    ['stat3', 'todoBox', 'noticeBox', 'quick', 'studyBox'].forEach(function (id) {
+      var el = $(id);
+      if (el && el.closest('.card')) el.closest('.card').style.display = 'none';
+    });
+    var old = document.getElementById('gameCards');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var ENTS = [
+      { g: 'match',  t: '消消乐训练', m: '类别识别 · 限时闯关' },
+      { g: 'arena',  t: '单人对战',   m: '理论 / 图像 · 匿名竞技' },
+      { g: 'team',   t: '团队 PK',    m: '多人协作 · 技能接力' },
+      { g: 'ranked', t: '无尽模式',   m: '排位赛 · 2v2 / 3v3 / 4v4' },
+      { g: 'solo',   t: '个人赛',     m: '淘汰制 · 混战突围' }
+    ];
+    var oldT = document.getElementById('homeTier');
+    if (oldT && oldT.parentNode) oldT.parentNode.removeChild(oldT);
+    var tier = document.createElement('div');
+    tier.className = 'gc-hero';
+    tier.id = 'homeTier';
+    tier.innerHTML = homeTierHTML();
+    var wrap = document.createElement('div');
+    wrap.className = 'gcg';
+    wrap.id = 'gameCards';
+    wrap.innerHTML = ENTS.map(function (e) {
+      return '<div class="gc-card" data-e="' + e.g + '">' +
+        '<span class="ic">' + (GC_ICONS[e.g] || '') + '</span>' +
+        '<div class="t">' + e.t + '</div><div class="m">' + e.m + '</div></div>';
+    }).join('');
+    var hero = $('scHome').querySelector('.hero');
+    if (hero && hero.parentNode) {
+      hero.parentNode.insertBefore(tier, hero.nextSibling);
+      hero.parentNode.insertBefore(wrap, tier.nextSibling);
+    }
+    var go = { match: playMatch, arena: playArena, team: playTeam, ranked: playRanked, solo: playSolo };
+    wrap.querySelectorAll('[data-e]').forEach(function (el) {
+      el.addEventListener('click', function () { openGameTo(go[el.dataset.e]); });
+    });
+  }
+
   function renderHome() {
+    if (GAME_ONLY) return renderHomeGame();
     $('hiText').textContent = greet() + '，' + ME.name;
     $('heroUnit').textContent = ME.unit + ' · ' + ME.post;
     $('meAvatar').textContent = (ME.name || '李').slice(0, 1);
@@ -1497,6 +1698,7 @@
      成长值、段位门槛、擂台与赛程都读项目里的真实数据（DB.growth / growthTiers / arena / schedules），
      速判玩法的战绩与成长值记在本地，回来还能接着攒——不做假排行、不写死分数。 */
   /* 玩法参数：与 PC 端游戏中心同一份下发（后台「游戏管理」改了两边同时生效） */
+  if (window.GameCfg) GameCfg.KEY = 'demo_ca_game_cfg';   /* 与 PC 端同一存档键：后台「游戏后台」改参数两端同时生效 */
   var GC = (window.GameCfg && GameCfg.load) ? GameCfg.load() : {};
   GC.match = GC.match || { time: 60, base: 10, mode: 'time', moveLimit: 30, targetScore: 1000 };
   GC.arena = GC.arena || { time: 15, rounds: 10, correct: 100, wrong: -30, timeout: -30, aiBase: .65, aiStep: .03, aiMax: .90 };
@@ -1504,24 +1706,208 @@
   GC.ranked = GC.ranked || { time: 600, q: 10, perQ: 10, win: 15, draw: 10, lose: 2, mvp: 5 };
   GC.solo = GC.solo || { time: 600, q: 20, perQ: 10, people: 10, reward: 50, elimFrom: 5, elimEvery: 3 };
 
-  var PLAY_KEY = 'demo_mini_play';
+  /* ---------- 记分板（demo_ca_gboard）：与 PC 端 g-hall 同一份存档 ----------
+     9 个业务科目分项 + 综合题型积分；综合总榜 = 综合 × 50% + 9 分项均值 × 50%。
+     对手积分由期次哈希生成，两端同算法 → 排行榜排名两端一致。 */
+  var GB_ITEMS = [
+    { k: 'theory',  n: '理论知识' },
+    { k: 'imgPage', n: '图像判读 · 翻页' },
+    { k: 'imgSim',  n: '图像判读 · 仿真' },
+    { k: 'verify',  n: '验证' },
+    { k: 'hand',    n: '人身检查' },
+    { k: 'bag',     n: '开包检查' },
+    { k: 'xray',    n: '开机操作' },
+    { k: 'guide',   n: '引导' },
+    { k: 'order',   n: '维序' }
+  ];
+  var GB_RIVALS = ['张晗', '王磊', '刘洋', '陈静', '赵强', '孙倩', '周敏'];
+  function gbHash(str) {
+    var h = 2166136261;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = (h * 16777619) >>> 0; }
+    return h;
+  }
+  function gbPeriod(d) {
+    d = d || new Date();
+    var t = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    var day = (t.getDay() + 6) % 7;            /* 周一 = 0 */
+    t.setDate(t.getDate() - day + 3);          /* ISO 周归属看周四 */
+    var jan4 = new Date(t.getFullYear(), 0, 4);
+    var off = (jan4.getDay() + 6) % 7;
+    var wk = 1 + Math.round(((t - jan4) / 86400000 - 3 + off) / 7);
+    return t.getFullYear() + '-W' + (wk < 10 ? '0' + wk : wk);
+  }
+  function gbRivalPts(nm, key, per) { return 180 + (gbHash(nm + '|' + key + '|' + per) % 460); }
+  function gbComboOf(comboPts, items) {
+    var sum = 0;
+    GB_ITEMS.forEach(function (it) { sum += (items || {})[it.k] || 0; });
+    var avg = sum / GB_ITEMS.length;
+    return { sc: Math.round(comboPts * .5 + avg * .5), avg: Math.round(avg) };
+  }
+  function gbComboRows(o) {
+    var rows = GB_RIVALS.map(function (nm) {
+      var items = {};
+      GB_ITEMS.forEach(function (it) { items[it.k] = gbRivalPts(nm, it.k, o.period); });
+      var c = gbComboOf(gbRivalPts(nm, 'combo', o.period), items);
+      return { n: nm, sc: c.sc, combo: gbRivalPts(nm, 'combo', o.period), avg: c.avg };
+    });
+    var c = gbComboOf((o.me || {}).combo || 0, (o.me || {}).items || {});
+    rows.push({ n: (ME.name || '我') + '（我）', sc: c.sc, combo: (o.me || {}).combo || 0, avg: c.avg, me: true });
+    rows.sort(function (a, b) { return b.sc - a.sc; });
+    return rows;
+  }
+  function gbSeedFame() {
+    var out = [];
+    for (var w = 2; w >= 1; w--) {
+      var d = new Date(); d.setDate(d.getDate() - 7 * w);
+      var per = gbPeriod(d), items = {};
+      GB_ITEMS.forEach(function (it, i) {
+        var nm = GB_RIVALS[(i + w) % GB_RIVALS.length];
+        items[it.k] = { n: nm, pts: gbRivalPts(nm, it.k, per) };
+      });
+      var cNm = GB_RIVALS[w % GB_RIVALS.length], cPts = gbRivalPts(cNm, 'combo', per);
+      var avg = GB_ITEMS.reduce(function (a, it) { return a + items[it.k].pts; }, 0) / GB_ITEMS.length;
+      out.push({ period: per, combo: { n: cNm, pts: cPts }, comboScore: Math.round(cPts * .5 + avg * .5), items: items });
+    }
+    return out;
+  }
+  function gbDefault() {
+    return { period: gbPeriod(), seeded: 1, fame: gbSeedFame(), penalty: 0,
+      me: { combo: 0, solo: 0, plays: 0, items: {} } };
+  }
+  function gbSave(o) { try { localStorage.setItem('demo_ca_gboard', JSON.stringify(o)); } catch (e) { } }
+  function gbLoad() {
+    var o = null;
+    try { o = JSON.parse(localStorage.getItem('demo_ca_gboard') || 'null'); } catch (e) { }
+    if (!o || !o.me || !o.me.items) o = gbDefault();
+    var now = gbPeriod();
+    if (o.period !== now) {
+      /* 跨期：擂主轮换惩罚（上期整期无对战 → 本期 -2），新一期重新累计 */
+      var idle = !(o.me && o.me.plays);
+      o.period = now; o.penalty = idle ? 1 : 0;
+      o.me = { combo: idle ? -2 : 0, solo: 0, plays: 0, items: {} };
+      gbSave(o);
+    }
+    return o;
+  }
+  function gbAdd(key, pts) {
+    if (!pts || pts < 0) return;
+    var o = gbLoad();
+    if (key === 'combo' || key === 'solo') o.me[key] = (o.me[key] || 0) + pts;
+    else { o.me.items = o.me.items || {}; o.me.items[key] = (o.me.items[key] || 0) + pts; }
+    if (key !== 'solo') o.me.plays = (o.me.plays || 0) + 1;
+    gbSave(o);
+  }
+
+  /* ---------- 消消乐关卡体系：与 PC 端同一份十关（进度 demo_ca_glevel 互通） ---------- */
+  var MX_POOL = {
+    '火种':     [['lighter', 'front'], ['lighter', 'top'], ['lighter', 'side']],
+    '充电宝':   [['battery', 'front'], ['battery', 'top']],
+    '枪支武器': [['gun', 'front'], ['gun', 'top']],
+    '弹药':     [['ammo', 'front'], ['ammo', 'top'], ['ammo', 'side']],
+    '管制器具': [['knife', 'front'], ['knife', 'top'], ['knife', 'side']],
+    '锐器工具': [['tool', 'front'], ['tool', 'top'], ['tool', 'side']],
+    '危险液体': [['bottle', 'front'], ['bottle', 'side']],
+    '压力容器': [['aerosol', 'front'], ['aerosol', 'top']],
+    '烟火制品': [['powder', 'front'], ['powder', 'top']],
+    '爆炸物品': [['explosive', 'front'], ['explosive', 'top'], ['explosive', 'side']]
+  };
+  var MX_LEVELS = [
+    { id: 1,  nm: '火种',             time: 180, cats: ['火种', '烟火制品', '充电宝'] },
+    { id: 2,  nm: '充电宝与锂电池',   time: 180, cats: ['充电宝', '危险液体', '锐器工具'] },
+    { id: 3,  nm: '枪支武器',         time: 165, cats: ['枪支武器', '弹药', '管制器具'] },
+    { id: 4,  nm: '弹药',             time: 165, cats: ['弹药', '爆炸物品', '烟火制品'] },
+    { id: 5,  nm: '管制器具',         time: 150, cats: ['管制器具', '锐器工具', '火种'] },
+    { id: 6,  nm: '锐器与工具',       time: 150, cats: ['锐器工具', '管制器具', '压力容器'] },
+    { id: 7,  nm: '危险物品',         time: 140, cats: ['危险液体', '压力容器', '充电宝'] },
+    { id: 8,  nm: '烟火制品',         time: 130, cats: ['烟火制品', '火种', '爆炸物品'] },
+    { id: 9,  nm: '爆炸物品',         time: 120, cats: ['爆炸物品', '弹药', '烟火制品'] },
+    { id: 10, nm: '易混淆混合（笔式物品）', time: 110, cats: ['枪支武器', '管制器具', '锐器工具', '火种'] }
+  ];
+  function mxCatsOf(nms) {
+    var out = nms.map(function (nm) { return { nm: nm, v: (MX_POOL[nm] || [['bottle', 'front']]).slice() }; });
+    /* 首项是本关主修类别，重复放入池子提高出图比例，仍保证 3 类以上棋盘有解 */
+    if (out.length >= 3) out.push(out[0], out[0]);
+    return out;
+  }
+  function mxDay() {
+    var d = new Date();
+    return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+  }
+  function mxProg() { try { return JSON.parse(localStorage.getItem('demo_ca_glevel') || '{}'); } catch (e) { return {}; } }
+  function mxProgSave(p) { try { localStorage.setItem('demo_ca_glevel', JSON.stringify(p)); } catch (e) { } }
+  function mxLevelSettle(lv, sc, cleared) {
+    var p = mxProg();
+    p.lv = p.lv || {}; p.best = p.best || {}; p.stars = p.stars || {};
+    if (cleared && lv.id >= (p.lv[lv.id] || 1)) p.lv[lv.id] = lv.id + 1;   /* 全部消除 → 解锁下一关 */
+    if (!p.best[lv.id] || sc > p.best[lv.id]) p.best[lv.id] = sc;
+    var s3 = (+GC.match.star3 || 1500), s2 = (+GC.match.star2 || 800), s1 = (+GC.match.star1 || 300);
+    var stn = sc >= s3 ? 3 : sc >= s2 ? 2 : sc >= s1 ? 1 : 0;
+    if (cleared && stn > (p.stars[lv.id] || 0)) p.stars[lv.id] = stn;
+    if (cleared && p.daily && p.daily.day === mxDay() && p.daily.id === lv.id) p.daily.done = true;
+    mxProgSave(p);
+  }
+  /* 每日一关：按日期在十关中轮换 */
+  function mxDaily() {
+    var lv = MX_LEVELS[mxDay() % MX_LEVELS.length];
+    var p = mxProg();
+    if (!p.daily || p.daily.day !== mxDay() || p.daily.id !== lv.id) {
+      p.daily = { day: mxDay(), id: lv.id, done: false }; mxProgSave(p);
+    }
+    return lv;
+  }
+  /* 消错的一对类别：记进 PC 端同一份错题存档（demo_ca_gwrong 计数 + demo_ca_gwronglog 明细） */
+  function mxWrongPair(c1, c2) {
+    var k = [MX.CATS[c1].nm, MX.CATS[c2].nm].sort().join(' ↔ ');
+    try {
+      var w = JSON.parse(localStorage.getItem('demo_ca_gwrong') || '{}');
+      w[k] = (w[k] || 0) + 1;
+      localStorage.setItem('demo_ca_gwrong', JSON.stringify(w));
+    } catch (e) { }
+    try {
+      var l = JSON.parse(localStorage.getItem('demo_ca_gwronglog') || '[]');
+      var d = new Date();
+      l.unshift({ cat: k, src: '消消乐', when: d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(),
+        answered: true, state: 'in', joinAt: '' });
+      localStorage.setItem('demo_ca_gwronglog', JSON.stringify(l.slice(0, 200)));
+    } catch (e2) { }
+  }
+
+  /* 游戏版租户的战绩独立存档（demo_ca_play），与 PC 端游戏大厅（g-hall.html）同一份数据边界；
+     成长积分两端共用 demo_ca_growth（PC 端落盘），实现「PC 与手机端数据互通」 */
+  var PLAY_KEY = GAME_ONLY ? 'demo_ca_play' : 'demo_mini_play';
   function playRec() {
     try { return JSON.parse(localStorage.getItem(PLAY_KEY) || '{}'); } catch (e) { return {}; }
   }
   function playSave(o) {
     try { localStorage.setItem(PLAY_KEY, JSON.stringify(o)); } catch (e) { }
   }
-  /* 本局赢来的积分：PC 端写在 DB.growth.points（内存），小程序只记增量，段位按两者之和算 */
+  /* 本局赢来的积分：主站版本 PC 写内存、小程序记增量；游戏版租户两端统一落盘 demo_ca_growth */
   function addPts(n) {
     if (!n) return;
+    if (GAME_ONLY) {
+      try {
+        var g0 = JSON.parse(localStorage.getItem('demo_ca_growth') || '{}');
+        g0.points = (g0.points || 0) + n;
+        localStorage.setItem('demo_ca_growth', JSON.stringify(g0));
+      } catch (e) { }
+      var r0 = playRec();
+      r0.pts = (r0.pts || 0) + n;
+      playSave(r0);
+      return;
+    }
     var r = playRec();
     r.pts = (r.pts || 0) + n;
     playSave(r);
   }
   function growthNow() {
     var r = playRec();
-    var pts = ((DB.growth && DB.growth.points) || 0) + (r.pts || 0);
-    var grow = Math.floor(pts / 100);
+    var base = (DB.growth && DB.growth.points) || 0;
+    if (GAME_ONLY) {
+      try { base = JSON.parse(localStorage.getItem('demo_ca_growth') || '{}').points || 0; } catch (e) { }
+    }
+    var pts = base + (GAME_ONLY ? 0 : (r.pts || 0));
+    /* 成长值换算比例后台可调（GC.growth.exchange），与 PC 端同一口径 */
+    var grow = Math.floor(pts / ((GC.growth && +GC.growth.exchange) || 100));
     return { pts: pts, grow: grow, t: tierOf(grow) };
   }
   /* 战绩：每个玩法的次数与最好成绩 */
@@ -1648,6 +2034,12 @@
     if (!sessionStorage.getItem(GKEY)) return gameLogin();
     gameHome();
   }
+  /* 首页直达玩法：fn 为空进游戏中心，否则登录后直接压入对应玩法 */
+  var pendingPlay = null;
+  function openGameTo(fn) {
+    if (!sessionStorage.getItem(GKEY)) { pendingPlay = fn || null; gameLogin(); return; }
+    if (fn) fn(); else gameHome();
+  }
   function gameLogin() {
     openSub({
       title: '游戏中心',
@@ -1673,6 +2065,8 @@
             clearInterval(timer);
             sessionStorage.setItem(GKEY, '1');
             if (body.parentNode) gameReplace();   /* 同一层替换，返回键直接退回上一层 */
+            /* 首页「直达玩法」：先落到游戏中心（返回键有去处），再自动压入目标玩法 */
+            if (pendingPlay) { var pf = pendingPlay; pendingPlay = null; setTimeout(pf, 80); }
             var ln = body.querySelector('.gc-login');
             if (ln) {
               var d = document.createElement('div');
@@ -1697,8 +2091,10 @@
   }
   function gameReplace() { replaceSub(gameHomeOpt()); gameDepth = subStack.length; }
   function backGame() {
-    if (gameDepth && subStack.length > gameDepth) subStack.length = gameDepth;
-    paintSub();
+    /* 租户小程序没有游戏中心页：退出玩法 = 清空二级页栈 + 直接回首页 */
+    gameDepth = 0;
+    closeSub();
+    tab('home');
   }
   function gameHomeOpt() {
     return {
@@ -1707,7 +2103,7 @@
         var g = growthNow(), t = g.t;
         var pct = t.next ? Math.min(100, Math.round((g.grow - t.cur.need) / (t.next.need - t.cur.need) * 100)) : 100;
         var badge = t.cur.img
-          ? '<img src="assets/img/ranks/' + esc(t.cur.img) + '" alt="' + esc(t.cur.t) + '">'
+          ? '<img src="' + esc(t.cur.img) + '" alt="' + esc(t.cur.t) + '">'
           : (t.cur.icon || '🔥');
         body.innerHTML =
           '<div class="gc-hero"><div class="gc-tier">' +
@@ -1798,14 +2194,56 @@
 
   /* ---------- 元素图像消消乐 ---------- */
   function playMatch() {
+    /* 选关大厅：每日一关提醒 + 十关网格（通过上一关解锁）+ 自由练习 */
+    openSub({
+      title: '元素图像消消乐',
+      render: function (body) {
+        var daily = mxDaily(), p = mxProg();
+        function unlocked(id) { return id === 1 || ((p.lv || {})[id - 1] || 0) >= id; }
+        var h = '<div class="cls-hd"><span>选关</span><span class="small muted">每日一关自动打卡 · 通过上一关解锁下一关</span></div>' +
+          '<div class="card" style="padding:12px 14px;border-color:rgba(34,211,238,.35);margin-bottom:10px">' +
+          ((p.daily && !p.daily.done)
+            ? '<div style="font-weight:600">📌 今日一关：第 ' + daily.id + ' 关「' + esc(daily.nm) + '」待完成</div>' +
+              '<div class="small muted" style="margin-top:3px">完成后自动打卡</div>'
+            : '<div style="color:#4ade80;font-weight:600">✅ 今日一关已完成：第 ' + daily.id + ' 关「' + esc(daily.nm) + '」</div>') +
+          '</div>' +
+          '<div class="bt-pick">' + MX_LEVELS.map(function (lv) {
+            var un = unlocked(lv.id), st2 = (p.stars || {})[lv.id] || 0, best = (p.best || {})[lv.id] || 0;
+            var isD = daily.id === lv.id;
+            return '<button class="opt" data-lv="' + lv.id + '"' + (un ? '' : ' disabled style="opacity:.45"') + '>' +
+              '<div class="grow"><div>第 ' + lv.id + ' 关 · ' + esc(lv.nm) +
+              (isD ? '　<span class="tag tag-blue">今日一关</span>' : '') + '</div>' +
+              '<div class="m">' + esc(lv.cats.join(' / ')) + ' · 限时 ' + lv.time + ' 秒</div></div>' +
+              '<span class="v">' + (un ? (st2 ? '⭐'.repeat(st2) : '☆☆☆') + '<br>最高 ' + best : '🔒') + '</span></button>';
+          }).join('') + '</div>' +
+          '<div style="padding:12px 14px"><button class="btn btn-o" style="width:100%;padding:11px" data-free="1">自由练习（平台默认六类）</button></div>';
+        body.innerHTML = h;
+        body.querySelectorAll('[data-lv]').forEach(function (el) {
+          el.addEventListener('click', function () {
+            if (!unlocked(+el.dataset.lv)) { toast('先通过上一关解锁'); return; }
+            popSub(); matchRun(MX_LEVELS[+el.dataset.lv - 1]);
+          });
+        });
+        body.querySelector('[data-free]').addEventListener('click', function () { popSub(); matchRun(null); });
+        return null;
+      }
+    });
+  }
+  function matchRun(lv) {
+    /* 关卡模式：按关卡的品类池与限时开局；无参（自由练习）回落平台默认六类 */
+    MX.setCats(lv && lv.cats ? mxCatsOf(lv.cats) : 'default');
+    var mode = GC.match.mode || 'time';
+    var mvLimit = +GC.match.moveLimit || 30, target = +GC.match.targetScore || 1000;
+    var limit = (lv && lv.time) ? lv.time : (mode === 'moves' ? mvLimit : (+GC.match.time || 120));
+    var estar = GC.match.enableStars !== false;
     var nb = MX.newBoard();
     var st = {
       board: nb.board, nid: { v: nb.nextId }, score: 0, moves: 0, elim: 0,
-      chain: 0, maxChain: 0, sel: null, left: MX.TIME, closed: false, timer: null, busy: false
+      chain: 0, maxChain: 0, sel: null, left: limit, closed: false, timer: null, busy: false
     };
 
     openSub({
-      title: '元素图像消消乐',
+      title: lv ? '第 ' + lv.id + ' 关 · ' + lv.nm : '元素图像消消乐',
       render: function (body) {
         function stop() { if (st.timer) { clearInterval(st.timer); st.timer = null; } }
 
@@ -1813,8 +2251,8 @@
           var h = '<div class="ex-hd"><span>得分 <b style="color:var(--brand2)">' + st.score + '</b>' +
             '　消除 ' + st.elim + '　最高连锁 ' + st.maxChain + '</span>' +
             '<span class="ex-cd' + (st.left <= 10 ? ' warn' : '') + '">' +
-            (MX.MODE === 'moves' ? '剩 ' + Math.max(0, MX.MOVE_LIMIT - st.moves) + ' 步'
-              : MX.MODE === 'target' ? '目标 ' + MX.TARGET : fmtSec(st.left)) + '</span></div>' +
+            (mode === 'moves' ? '剩 ' + Math.max(0, mvLimit - st.moves) + ' 步'
+              : mode === 'target' ? '目标 ' + target : fmtSec(st.left)) + '</span></div>' +
             '<div class="ex-body"><div class="mx" data-mx style="grid-template-columns:repeat(' + MX.C + ',1fr)">';
           for (var r = 0; r < MX.R; r++) for (var c = 0; c < MX.C; c++) {
             var e = st.board[r][c];
@@ -1822,8 +2260,7 @@
               (st.sel && st.sel.r === r && st.sel.c === c ? ' sel' : '');
             /* 消除动画那 220ms 里格子已被置空，这里画成空位，等下落补新后自然填上 */
             h += '<div class="mx-c' + cls + '" data-r="' + r + '" data-c="' + c + '">' +
-              (e ? '<div class="pic">' + MX.pic(e.cat, e.s) + '</div>' +
-                '<div class="nm">' + esc(MX.CATS[e.cat].nm.replace(/\s/g, '')) + '</div>' : '') +
+              (e ? '<div class="pic">' + MX.pic(e.cat, e.s) + '</div>' : '') +
               '</div>';
           }
           h += '</div><div class="small muted" style="margin-top:10px;line-height:1.8">' +
@@ -1840,6 +2277,7 @@
           if (st.sel && MX.adj(st.sel.r, st.sel.c, r, c)) {
             var a = st.sel; st.sel = null;
             if (!MX.trySwap(st.board, a.r, a.c, r, c)) {
+              mxWrongPair(st.board[a.r][a.c].cat, st.board[r][c].cat);   /* 消错的一对记进错题存档 */
               paint(); toast('这一步消不掉'); return;
             }
             var t = st.board[a.r][a.c]; st.board[a.r][a.c] = st.board[r][c]; st.board[r][c] = t;
@@ -1855,8 +2293,8 @@
           var m = MX.find(st.board);
           if (!m.length) {
             st.busy = false; paint();
-            if (MX.MODE === 'moves' && st.moves >= MX.MOVE_LIMIT) finish();
-            else if (MX.MODE === 'target' && st.score >= MX.TARGET) finish();
+            if (mode === 'moves' && st.moves >= mvLimit) finish();
+            else if (mode === 'target' && st.score >= target) finish();
             else if (MX.moves(st.board) === 0) { MX.shuffle(st.board); paint(); }
             return;
           }
@@ -1877,8 +2315,15 @@
 
         function finish() {
           st.closed = true; stop();
+          var remain = 0, rr, cc;
+          for (rr = 0; rr < st.board.length; rr++) for (cc = 0; cc < st.board[rr].length; cc++) if (st.board[rr][cc]) remain++;
+          var cleared = remain === 0;
           if (st.score > 0) addPts(st.score);        /* 与 PC 端一致：本局得分 1:1 进积分 */
           recWin('match', { best: st.score });
+          if (lv) mxLevelSettle(lv, st.score, cleared);   /* 解锁下一关 / 星级 / 每日打卡 */
+          var stars = (estar && lv) ? (st.score >= (+GC.match.star3 || 1500) ? 3
+            : st.score >= (+GC.match.star2 || 800) ? 2
+            : st.score >= (+GC.match.star1 || 300) ? 1 : 0) : 0;
           var g = growthNow();
           body.innerHTML =
             '<div class="gv-over">' +
@@ -1888,12 +2333,14 @@
                 '<div><b>' + st.maxChain + '</b><span>最高连锁</span></div>' +
                 '<div><b>' + st.moves + '</b><span>步数</span></div>' +
               '</div>' +
-              '<div class="lbl" style="margin-top:14px">积分 +' + st.score + ' · 成长值 ' + g.grow +
-                '（' + esc(g.t.cur.t) + '）</div>' +
+              (stars ? '<div style="font-size:26px;margin-top:8px">' + '⭐'.repeat(stars) +
+                '<span class="small muted">　' + (stars >= 3 ? '完美三星！' : stars >= 2 ? '二星通关' : '一星通关') + '</span></div>' : '') +
+              '<div class="lbl" style="margin-top:14px">' + (cleared ? '违禁品全部消除！' : '再接再厉') +
+                ' · 积分 +' + st.score + ' · 成长值 ' + g.grow + '（' + esc(g.t.cur.t) + '）</div>' +
               '<button class="btn btn-p" style="width:200px;padding:12px;margin-top:16px" data-again="1">再来一局</button>' +
-              '<button class="btn btn-o" style="width:200px;padding:11px;margin-top:8px" data-back="1">返回游戏中心</button>' +
+              '<button class="btn btn-o" style="width:200px;padding:11px;margin-top:8px" data-back="1">返回首页</button>' +
             '</div>';
-          body.querySelector('[data-again]').addEventListener('click', function () { popSub(); playMatch(); });
+          body.querySelector('[data-again]').addEventListener('click', function () { popSub(); matchRun(lv); });
           body.querySelector('[data-back]').addEventListener('click', backGame);
         }
 
@@ -1902,11 +2349,11 @@
           st.left--;
           var cd = body.querySelector('.ex-cd');
           if (cd) {
-            cd.textContent = MX.MODE === 'moves' ? '剩 ' + Math.max(0, MX.MOVE_LIMIT - st.moves) + ' 步'
-              : MX.MODE === 'target' ? '目标 ' + MX.TARGET : fmtSec(st.left);
+            cd.textContent = mode === 'moves' ? '剩 ' + Math.max(0, mvLimit - st.moves) + ' 步'
+              : mode === 'target' ? '目标 ' + target : fmtSec(st.left);
             cd.className = 'ex-cd' + (st.left <= 10 ? ' warn' : '');
           }
-          if (MX.MODE === 'time' && st.left <= 0) finish();
+          if (mode === 'time' && st.left <= 0) finish();
         }, 1000);
         return { destroy: function () { st.closed = true; stop(); } };
       }
@@ -1971,6 +2418,7 @@
           var ok = pick === q.ans;
           if (ok) { st.score += (q.score || o.right || 10); st.right++; }
           else if (o.wrong) st.score = Math.max(0, st.score + o.wrong);
+          st.d.ws = ok ? 0 : ((st.d.ws || 0) + 1);
           if (o.tick) o.tick(st, ok);
           body.querySelectorAll('[data-o]').forEach(function (b, i) {
             b.disabled = true;
@@ -1984,6 +2432,7 @@
           }
           setTimeout(function () {
             if (st.closed) return;
+            if (o.outStrike && st.d.ws >= o.outStrike) { st.out = 1; return finish(); }   /* 连续答错 3 题 OUT */
             if (o.end && o.end(st)) return finish();
             st.i++;
             if (st.i >= st.qs.length || (o.totalSec && st.tleft <= 0)) return finish();
@@ -2021,7 +2470,7 @@
       '<button class="btn btn-p" style="width:200px;padding:12px;margin-top:16px" data-again="1">' +
         esc(o.againT || '再来一局') + '</button>' +
       '<button class="btn btn-o" style="width:200px;padding:11px;margin-top:8px" data-back="1">' +
-        esc(o.backT || '返回游戏中心') + '</button>' +
+        esc(o.backT || '返回首页') + '</button>' +
       '</div>';
   }
 
@@ -2032,14 +2481,66 @@
     openSub({
       title: '技能擂台赛',
       render: function (body) {
-        body.innerHTML = '<div class="cls-hd"><span>选一个赛程攻擂</span></div>' +
+        /* 技术要求 2（4）（6）：前十随机挑战 + 副擂主挑战（排行榜与 PC 端同一份存档 demo_ca_gboard） */
+        var o = gbLoad();
+        var rows = gbComboRows(o);
+        var top9 = rows.filter(function (r) { return !r.me; }).slice(0, 9);
+        var r10 = top9[(Math.random() * top9.length) | 0] || { n: '—', sc: 0 };
+        var refLog = {}; try { refLog = JSON.parse(localStorage.getItem('demo_ca_refuse') || '{}'); } catch (e) { }
+        var refKey = (o.period || '') + '|' + r10.n;
+        var ref10 = !!refLog[refKey];
+        var meTop = rows[0] && rows[0].me, vice = rows[1];
+        var h = '<div class="cls-hd"><span>选一个赛程攻擂</span></div>' +
+          '<div class="card" style="padding:12px 14px;border-color:rgba(34,211,238,.35);margin-bottom:10px">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center"><b>🎲 本期前十随机挑战</b>' +
+          '<span class="tag tag-blue">技术要求 2（4）</span></div>' +
+          '<div class="small muted" style="margin-top:6px;line-height:1.7">挑战对象优先为单人综合总榜前十随机选定；' +
+          '被挑战者有 1 次拒绝机会，第 2 次拒绝将被扣 1 分且排名下降。</div>' +
+          '<div style="margin-top:10px;font-weight:600">🎯 ' + esc(r10.n) + '　<span class="small muted">综合总榜积分 ' + r10.sc +
+          (ref10 ? ' · 已用过唯一拒绝机会，再拒将扣 1 分降排名' : '') + '</span></div>' +
+          '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px">' +
+          '<button class="btn btn-o" style="padding:8px 14px" data-re="1">🔄 换一个</button>' +
+          '<button class="btn btn-p" style="padding:8px 14px" data-go10="1">发起挑战</button></div></div>' +
+          (meTop && vice
+            ? '<div class="card" style="padding:12px 14px;border-color:rgba(251,191,36,.3);margin-bottom:10px">' +
+              '<div style="display:flex;justify-content:space-between;align-items:center"><b>👑 副擂主挑战</b>' +
+              '<span class="tag tag-amber">技术要求 2（6）</span></div>' +
+              '<div class="small muted" style="margin-top:6px;line-height:1.7">你是本期综合总榜擂主；副擂主 <b>' + esc(vice.n) +
+              '</b>（综合分 ' + vice.sc + '）。擂主可挑战副擂主，胜场额外 +2 积分。</div>' +
+              '<div style="display:flex;justify-content:flex-end;margin-top:10px">' +
+              '<button class="btn btn-p" style="padding:8px 14px" data-goVice="1">发起副擂主挑战</button></div></div>'
+            : (vice ? '<div class="small muted" style="margin-bottom:10px">👑 副擂主挑战：现任擂主 ' + esc(rows[0].n) +
+              '（综合分 ' + rows[0].sc + '）· 副擂主 ' + esc(vice.n) + '（综合分 ' + vice.sc + '）· 仅现任擂主可发起</div>' : '')) +
           '<div class="bt-pick">' + list.map(function (a, i) {
             return '<button class="opt" data-a="' + i + '"><div class="grow"><div>' + esc(a.t) + '</div>' +
               '<div class="m">' + esc(a.org) + ' · ' + esc(a.date) + ' · 擂主 ' + esc(a.king) +
               (a.streak ? '（守擂 ' + a.streak + ' 连胜）' : '') + '</div></div></button>';
-          }).join('') + '</div>';
+          }).join('') + '</div>' +
+          '<div style="padding:4px 14px 12px"><button class="btn btn-o" style="width:100%;padding:11px" data-friend="1">' +
+          '🤝 发起面对面友谊赛（不累计积分 · 不改擂主）</button></div>';
+        body.innerHTML = h;
         body.querySelectorAll('[data-a]').forEach(function (b) {
           b.addEventListener('click', function () { arenaRun(list[+b.dataset.a]); });
+        });
+        body.querySelector('[data-re]').addEventListener('click', function () { popSub(); playArena(); });
+        body.querySelector('[data-go10]').addEventListener('click', function () {
+          if (!ref10 && Math.random() < 0.35) {
+            refLog[refKey] = 1;
+            try { localStorage.setItem('demo_ca_refuse', JSON.stringify(refLog)); } catch (e3) { }
+            toast('对方使用了唯一的一次拒绝机会 · 可再次发起（第 2 次拒绝将扣 1 分并降排名）');
+            return;
+          }
+          arenaRun({ id: 't10|' + r10.n + '|' + Date.now(), t: '前十随机挑战',
+            org: '单人综合总榜前十', date: '本期', king: r10.n, unit: '综合总榜', streak: 0 });
+        });
+        var vg = body.querySelector('[data-goVice]');
+        if (vg) vg.addEventListener('click', function () {
+          arenaRun({ id: 'vice|' + vice.n + '|' + Date.now(), t: '副擂主挑战',
+            org: '单人综合总榜', date: '本期', king: vice.n, unit: '综合总榜', streak: 0, vice: 1 });
+        });
+        body.querySelector('[data-friend]').addEventListener('click', function () {
+          arenaRun({ id: 'friendly|' + Date.now(), t: '面对面友谊赛', org: '当面切磋', date: '今天',
+            king: '对面对手', unit: '', streak: 0, friendly: 1 });
         });
         return null;
       }
@@ -2047,13 +2548,14 @@
   }
   function arenaRun(a) {
     var kings = {};
-    try { kings = JSON.parse(localStorage.getItem('demo_arena_king') || '{}'); } catch (e) { kings = {}; }
+    try { kings = JSON.parse(localStorage.getItem(GAME_ONLY ? 'demo_ca_arena_king' : 'demo_arena_king') || '{}'); } catch (e) { kings = {}; }
     var k = kings[a.id] || { name: a.king, unit: a.unit, streak: a.streak || 0 };
     var acc = Math.min((GC.arena.aiBase || .65) + (k.streak || 0) * (GC.arena.aiStep || .03), GC.arena.aiMax || .9);
     var qs = pickImg(GC.arena.rounds).map(mixOpts);
 
     runBattle({
       title: '技能擂台赛', qs: qs, perSec: GC.arena.time, right: GC.arena.correct, wrong: GC.arena.wrong,
+      outStrike: 3,
       init: function (st) { st.d.theirs = 0; st.d.acc = acc; },
       panel: function (st) {
         return '<div class="bt-panel">' +
@@ -2066,19 +2568,31 @@
       again: function () { arenaRun(a); },
       result: function (st) {
         var mine = st.score, theirs = st.d.theirs, won = mine > theirs;
-        var gain = won ? 100 : (mine >= theirs * 0.7 ? 20 : 0);
-        addPts(gain);
-        recWin('arena', { best: mine, win: won });
-        if (kings[a.id]) {
-          if (won) { kings[a.id] = { name: ME.name, unit: ME.unit, streak: 1 }; }
-          else kings[a.id].streak = (kings[a.id].streak || 0) + 1;
-          try { localStorage.setItem('demo_arena_king', JSON.stringify(kings)); } catch (e) { }
+        var gain;
+        if (a.friendly) {
+          /* 面对面友谊赛（技术要求 2（2））：胜负照判、收错题，但不累计积分、不改擂主 */
+          gain = 0;
+        } else {
+          gain = won ? 100 : (mine >= theirs * 0.7 ? 20 : 0);
+          addPts(gain);
+          /* 排行榜记分（技术要求 2（12））：综合题型分 + 图像（翻页）分项；副擂主挑战胜场额外 +2 */
+          if (gain) { gbAdd('combo', gain); gbAdd('imgPage', won ? 60 : 10); }
+          if (won && a.vice) { gbAdd('combo', 2); }
+          if (kings[a.id]) {
+            if (won) { kings[a.id] = { name: ME.name, unit: ME.unit, streak: 1 }; }
+            else kings[a.id].streak = (kings[a.id].streak || 0) + 1;
+            try { localStorage.setItem(GAME_ONLY ? 'demo_ca_arena_king' : 'demo_arena_king', JSON.stringify(kings)); } catch (e) { }
+          }
         }
+        recWin('arena', { best: mine, win: won && !a.friendly });
         var g = growthNow();
         return resultPage({
           lbl: '本场得分', score: mine,
           kv: [['擂主', theirs], ['答对', st.right + ' / ' + qs.length], ['积分', '+' + gain]],
-          note: (won ? '攻擂成功 · 你成为新擂主' : (mine === theirs ? '战平 · 擂主守擂成功' : '攻擂失败 · 擂主守擂 +1')) +
+          note: (st.out ? '连续答错 3 题 · OUT　' : '') +
+            (a.friendly ? '🤝 友谊赛 · 成绩不计积分、不改擂主与排名' :
+              (won ? (a.vice ? '副擂主挑战成功 · 额外 +2 积分' : '攻擂成功 · 你成为新擂主')
+                : (mine === theirs ? '战平 · 擂主守擂成功' : '攻擂失败 · 擂主守擂 +1'))) +
             ' · 成长值 ' + g.grow + '（' + esc(g.t.cur.t) + '）'
         });
       }
@@ -2159,7 +2673,7 @@
         var my = st.d.my.reduce(function (s, m) { return s + m.score; }, 0);
         var fo = st.d.foe.reduce(function (s, m) { return s + m.score; }, 0);
         var mine_ = st.d.my[0].score;
-        var win = my > fo, gain = win ? 100 : 30;
+        var win = my > fo, gain = win ? 40 : 20;   /* 与 PC 端同一口径：胜 +40 / 负 +20 */
         addPts(gain);
         recWin('team', { best: mine_, win: win });
         var g = growthNow();
@@ -2178,26 +2692,54 @@
     openSub({
       title: '排位赛',
       render: function (body) {
-        body.innerHTML = '<div class="cls-hd"><span>选择组队规模</span><span class="small muted">' +
+        /* AI 难度三档：正确率由后台 GC.ranked.ai 下发，与 PC 端同配置 */
+        var ais = (DB.aiLevel || []).map(function (d) {
+          var a = (GC.ranked.ai || {})[d.id];
+          return a != null ? { id: d.id, nm: d.nm, c: d.c, acc: a } : null;
+        }).filter(Boolean);
+        var cur = 'medium';
+        function aiBtns() {
+          return ais.map(function (d) {
+            return '<button class="opt" data-ai="' + d.id + '"><div class="grow"><div>' + esc(d.nm) + '</div>' +
+              '<div class="m">AI 正确率 ' + Math.round(d.acc * 100) + '%</div></div>' +
+              '<span class="tag ' + (d.id === cur ? 'tag-green' : 'tag-gray') + '">' + (d.id === cur ? '已选' : '可选') + '</span></button>';
+          }).join('');
+        }
+        body.innerHTML = '<div class="cls-hd"><span>选择 AI 难度</span><span class="small muted">与 PC 端同配置下发</span></div>' +
+          '<div class="bt-pick" id="rkAi">' + aiBtns() + '</div>' +
+          '<div class="cls-hd" style="margin-top:6px"><span>选择组队规模</span><span class="small muted">' +
           GC.ranked.q + ' 题 · 全场 ' + Math.round(GC.ranked.time / 60) + ' 分钟</span></div>' +
           '<div class="bt-pick">' + [2, 3, 4].map(function (n) {
             return '<button class="opt" data-n="' + n + '"><div class="grow"><div>' + n + 'v' + n + '</div>' +
               '<div class="m">我方 ' + n +' 人（含本人）对对手 ' + n + ' 人</div></div></button>';
           }).join('') + '</div>';
-        body.querySelectorAll('[data-n]').forEach(function (b) {
-          b.addEventListener('click', function () { rankedRun(+b.dataset.n); });
-        });
+        function bind() {
+          body.querySelectorAll('[data-ai]').forEach(function (b) {
+            b.addEventListener('click', function () {
+              cur = b.dataset.ai;
+              body.querySelector('#rkAi').innerHTML = aiBtns();
+              bind();
+            });
+          });
+          body.querySelectorAll('[data-n]').forEach(function (b) {
+            b.addEventListener('click', function () {
+              var d = ais.filter(function (x) { return x.id === cur; })[0] || {};
+              rankedRun(+b.dataset.n, d.acc || .75, d.nm);
+            });
+          });
+        }
+        bind();
         return null;
       }
     });
   }
-  function rankedRun(size) {
+  function rankedRun(size, aiAcc, aiNm) {
     var qs = mixQs(GC.ranked.q);
     if (!qs.length) return toast('排位赛题库为空');
 
     var roster = shuffle((DB.roster || []).slice());
     var mates = roster.slice(0, size - 1).map(function (r) { return { name: r.name, acc: r.acc || .6, score: 0 }; });
-    var foes = roster.slice(size - 1, size * 2 - 1).map(function (r) { return { name: r.name, acc: r.acc || .6, score: 0 }; });
+    var foes = roster.slice(size - 1, size * 2 - 1).map(function (r) { return { name: r.name, acc: aiAcc || .75, score: 0 }; });
     while (foes.length < size) foes.push({ name: '对手', acc: .6, score: 0 });
 
     runBattle({
@@ -2209,7 +2751,8 @@
         return '<div class="bt-panel">' +
           '<div class="bt-row me"><span>我方（' + size + ' 人）</span><b>' + my + '</b></div>' +
           '<div class="bt-row"><span>对手（' + size + ' 人）</span><b>' + fo + '</b></div>' +
-          '<div class="bt-side">每题 ' + GC.ranked.perQ + ' 分 · 队友答对率按各自水平</div></div>';
+          '<div class="bt-side">每题 ' + GC.ranked.perQ + ' 分 · AI 难度：' + esc(aiNm || '标准') +
+          '（正确率 ' + Math.round((aiAcc || .75) * 100) + '%）</div></div>';
       },
       tick: function (st) {
         st.d.mates.forEach(function (m) { if (Math.random() < m.acc) m.score += GC.ranked.perQ; });
@@ -2461,10 +3004,14 @@
     $('meAvatar2').textContent = (ME.name || '李').slice(0, 1);
 
     var wr = LMS.wrongList().length, lg = LMS.learnLog().length, certs = (DB.certs || []).length;
-    $('meStat3').innerHTML =
-      '<div><b>' + certs + '</b><span>我的证书</span></div>' +
-      '<div><b>' + wr + '</b><span>错题</span></div>' +
-      '<div><b>' + lg + '</b><span>学习记录</span></div>';
+    var gMe = growthNow();
+    $('meStat3').innerHTML = GAME_ONLY
+      ? '<div><b>' + esc(gMe.t.cur.t) + '</b><span>段位</span></div>' +
+        '<div><b>' + gMe.grow + '</b><span>成长值</span></div>' +
+        '<div><b>' + ((DB.notices || []).length) + '</b><span>单位通知</span></div>'
+      : '<div><b>' + certs + '</b><span>我的证书</span></div>' +
+        '<div><b>' + wr + '</b><span>错题</span></div>' +
+        '<div><b>' + lg + '</b><span>学习记录</span></div>';
 
     var on = ls(noticeKey) !== '0' ? '1' : '0';
     var msgs = (LMS.allMsgs ? LMS.allMsgs() : (DB.messages || []));
@@ -2481,6 +3028,8 @@
       })(), run: openGame },
       { i: 'img', t: '判图影像库', v: '共 ' + LMS.imgItems().length + ' 张', run: openGallery }
     ];
+    /* 游戏版租户：「我的」只留消息中心（游戏入口统一在首页卡片墙） */
+    if (GAME_ONLY) cells = cells.filter(function (c) { return c.t === '消息中心'; });
     $('meCells').innerHTML =
       '<div style="height:12px"></div>' +
       cells.map(function (c, i) {
@@ -2784,13 +3333,18 @@
       b.classList.toggle('on', t.k === k);
       b.innerHTML = svg(t.i, 22) + '<span>' + t.n + '</span>';
     });
-    $('wxTitle').textContent = '航安云智库';
+    $('wxTitle').textContent = GAME_ONLY ? '货运航安 · 游戏版' : '航安云智库';
   }
   /* 初始渲染四个页签的中文名 + 图标，并绑定点击事件 */
   function initTabs() {
     $('tabbar').querySelectorAll('button').forEach(function (b) {
       var t = TABS.filter(function (x) { return x.k === b.dataset.tab; })[0];
       if (t) b.innerHTML = svg(t.i, 22) + '<span>' + t.n + '</span>';
+    });
+    /* 游戏版租户：底部只留 首页 / 我的，学习 / 训练 / 考核整列隐藏 */
+    if (GAME_ONLY) ['learn', 'train', 'exam'].forEach(function (k) {
+      var b = $('tabbar').querySelector('[data-tab="' + k + '"]');
+      if (b) b.style.display = 'none';
     });
     $('tabbar').onclick = function (e) {
       var b = e.target.closest('button[data-tab]');

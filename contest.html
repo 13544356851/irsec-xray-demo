@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>游戏中心</title>
-<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.515">
 <style>
   .big-screen { background: radial-gradient(800px 400px at 50% 0%, #123a7a, #040c1c); color:#fff; border-radius:16px; padding:24px; }
   .big-screen .team-row { display:flex; align-items:center; gap:12px; padding:12px 14px; margin-bottom:8px; border-radius:10px; background: rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.08); }
@@ -113,11 +113,9 @@
     overflow:hidden; cursor:pointer; background:var(--surface); transition:transform .12s, box-shadow .12s; }
   .mx-cell:hover { border-color:var(--blue); }
   .mx-cell .pic { position:absolute; inset:0; display:grid; place-items:center; }
-  .mx-cell .cat { position:absolute; left:0; right:0; bottom:0; font-size:10px; line-height:16px;
-    text-align:center; background:rgba(10,28,63,.78); color:#fff; }
+  /* 格子上不再压品类名（图片下方的说明文案已去掉） */
   .mx-cell.sel { border-color:var(--amber); transform:translateY(-3px);
     box-shadow:0 4px 12px rgba(245,158,11,.35); }
-  .mx-cell.sel .cat { background:var(--amber); }
   .mx-cell.gone { opacity:.18; pointer-events:none; }
   .mx-hint { min-height:20px; font-size:12px; }
   /* ---- 准备页 ---- */
@@ -162,7 +160,6 @@
   .mx-cell.fade { transform:scale(.15); opacity:0; transition:transform .28s ease, opacity .28s ease; }
   .mx-cell.drop { animation:mxDrop .3s ease; }
   @keyframes mxDrop { from{ transform:translateY(-16px); opacity:.35 } to{ transform:none; opacity:1 } }
-  .mx-cell .cat { pointer-events:none; }
   /* 擂台 / 团队赛 */
   .mt-row { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px dashed var(--line); }
   .mt-row:last-child { border-bottom:0; }
@@ -360,13 +357,13 @@
 </div>
 </div>
 
-<script src="assets/js/xray-cases.js?v=20261014.476"></script>
-<script src="assets/js/xray.js?v=20261014.476"></script>
-<script src="assets/js/data.js?v=20261014.476"></script>
-<script src="assets/js/mx-engine.js?v=20261014.476"></script>
-<script src="assets/js/app.js?v=20261014.476"></script>
-<script src="assets/js/lms.js?v=20261014.476"></script>
-<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script src="assets/js/xray-cases.js?v=20261014.515"></script>
+<script src="assets/js/xray.js?v=20261014.515"></script>
+<script src="assets/js/data.js?v=20261014.515"></script>
+<script src="assets/js/mx-engine.js?v=20261014.515"></script>
+<script src="assets/js/app.js?v=20261014.515"></script>
+<script src="assets/js/lms.js?v=20261014.515"></script>
+<script src="assets/js/xraylib.js?v=20261014.515"></script>
 <script>
 App.mount({ active: 'contest', title: '游戏中心', });
 
@@ -747,8 +744,7 @@ function openMatch() {
         + (a.drop && a.drop[r + ',' + c] ? ' drop' : '')
         + (sel && sel.r === r && sel.c === c ? ' sel' : '');
       h += '<div class="mx-cell' + cls + '" data-r="' + r + '" data-c="' + c + '">'
-        + '<div class="pic">' + mxPic(e.cat, e.s) + '</div>'
-        + '<div class="cat">' + MX_CATS[e.cat].nm + '</div></div>';
+        + '<div class="pic">' + mxPic(e.cat, e.s) + '</div></div>';
     }
     h += '</div>';
     if (floats.length) {
@@ -765,8 +761,9 @@ function openMatch() {
         + '<div class="small muted mt8">违规 ' + viol + ' / 3 次，累计 3 次本局结束</div>'
         + '<button class="btn btn-primary mt16" id="mxResume">继续游戏</button></div></div>';
     }
+    /* .514：无连锁时不再展示「六个类别：…」的品类清单，与租户端保持一致 */
     h += '</div><div class="mx-hint mt8 small muted">'
-      + (combo >= 2 ? '🔥 ' + combo + ' 连锁进行中' : '六个类别：' + MX_CATS.map(function (c) { return c.nm.replace(/\s/g, ''); }).join(' / '))
+      + (combo >= 2 ? '🔥 ' + combo + ' 连锁进行中' : '')
       + '</div>';
     wrap.innerHTML = h;
     wrap.querySelectorAll('.mx-cell').forEach(function (el) {

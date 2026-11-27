@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>统计报表 · 培训结果汇总</title>
-<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.515">
 <style>
   .st-scope { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
   .st-scope .f { display: flex; flex-direction: column; gap: 4px; }
@@ -96,9 +96,9 @@
     </main>
   </div>
 </div>
-<script src="assets/js/app.js?v=20261014.476"></script>
-<script src="assets/js/data.js?v=20261014.476"></script>
-<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/app.js?v=20261014.515"></script>
+<script src="assets/js/data.js?v=20261014.515"></script>
+<script src="assets/js/lms.js?v=20261014.515"></script>
 <script>
 App.mount({ active: 'stats', title: '统计报表' });
 
@@ -402,7 +402,7 @@ function renderBoxes() {
 }
 function renderAll() { renderScope(); renderBoxes(); }
 
-/* 导出：把当前视角的所有明细表拼成一张 CSV */
+/* 导出：把当前视角的所有明细表拼成一张 Excel */
 /* 当前口径的统计汇总行：页面导出与报表下载共用一份，两处数字永远一致 */
 function sumRows(st) {
   return [[`统计报表 · ${st.level.n} · ${st.org} · ${S.year} 年`], []]
@@ -478,12 +478,12 @@ function renderReports() {
 }
 renderReports();
 
-/* 生成月度报告：登记进列表，同时按当前筛选口径真实产出一份 CSV */
+/* 生成月度报告：登记进列表，同时按当前筛选口径真实产出一份 Excel */
 document.getElementById('btnGenReport').addEventListener('click', () => {
   const d = new Date();
   const name = `${d.getFullYear()} 年 ${d.getMonth() + 1} 月培训台账（含明细）`;
   if (REPORTS.some(r => r.n === name)) { App.toast(`《${name}》本月已生成，可在下方列表下载`); return; }
-  const r = { n: name, t: '自动生成', f: 'CSV', d: d.toLocaleDateString('zh-CN'), s: '已生成' };
+  const r = { n: name, t: '自动生成', f: 'Excel', d: d.toLocaleDateString('zh-CN'), s: '已生成' };
   REPORTS.unshift(r);
   saveReports();
   renderReports();

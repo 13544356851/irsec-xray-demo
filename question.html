@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>知识题库 · 教员 / 平台</title>
-<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.515">
 <style>
   .que-row { cursor: pointer; }
   .que-row.sel td { background: rgba(0, 212, 255, .10); }
@@ -173,12 +173,12 @@
 </div>
 </div>
 
-<script src="assets/js/data.js?v=20261014.476"></script>
-<script src="assets/js/app.js?v=20261014.476"></script>
-<script src="assets/js/xray-cases.js?v=20261014.476"></script>
-<script src="assets/js/xray.js?v=20261014.476"></script>
-<script src="assets/js/lms.js?v=20261014.476"></script>
-<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.515"></script>
+<script src="assets/js/app.js?v=20261014.515"></script>
+<script src="assets/js/xray-cases.js?v=20261014.515"></script>
+<script src="assets/js/xray.js?v=20261014.515"></script>
+<script src="assets/js/lms.js?v=20261014.515"></script>
+<script src="assets/js/xraylib.js?v=20261014.515"></script>
 <script>
 App.mount({ active: 'question', title: '知识题库',
   aiOpt: { welcome: '我是教研 AI：可以帮你生成新题、检查知识点覆盖率、清理低区分度题目。', suggestions: ['哪些知识点题目偏少？', '帮我生成 5 道火种类图像题', '清理低区分度题目'] } });
@@ -1169,9 +1169,9 @@ function openImport() {
       ], onSubmit: (v, a) => { a.close(); App.toast(`已导入 240 道${v.type}，${v.auto}已完成，进入入库审核`); } },
       { t: 'html', html: `<div class="sheet-sec"><h4>导入文件</h4>
         <label class="file-drop">
-          <input type="file" data-file accept=".csv,.xlsx,.xls">
+          <input type="file" data-file accept=".xlsx,.xls">
           <span class="btn btn-sm btn-outline fd-btn">选择文件</span>
-          <span class="fd-txt" data-fname>未选择文件 · 支持 CSV / Excel，单次 5,000 道</span>
+          <span class="fd-txt" data-fname>未选择文件 · 支持 .xlsx / .xls，单次 5,000 道</span>
         </label></div>` }
     ],
     actions: [
@@ -1187,7 +1187,7 @@ function openImport() {
     const txt = inp.closest('.file-drop').querySelector('[data-fname]');
     if (!txt) return;
     const f = inp.files[0];
-    txt.textContent = f ? f.name + ' · ' + Math.round(f.size / 1024) + ' KB' : '未选择文件 · 支持 CSV / Excel，单次 5,000 道';
+    txt.textContent = f ? f.name + ' · ' + Math.round(f.size / 1024) + ' KB' : '未选择文件 · 支持 .xlsx / .xls，单次 5,000 道';
     txt.classList.toggle('on', !!f);
   }));
 }

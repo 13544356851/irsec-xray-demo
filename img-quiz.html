@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>X 图图像题库 · 安检培训考核系统</title>
-<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.515">
 <style>
   /* 列表缩略图：判图题的图是 items+seed 实时合成的，列表里直接画出来，
      比原来只写一行「元素 刀具 + 枪支 · 正面视角」直观得多。
@@ -115,15 +115,15 @@
 
 <!-- 必须和 contest.html 保持同样的依赖顺序：xray-cases 要在 xray.js 之前，
      否则 XRay 拿不到真实素材，build() 会退回程序化 SVG —— 预览图和学员端看到的将不是同一张 -->
-<script src="assets/js/xray-cases.js?v=20261014.476"></script>
-<script src="assets/js/xray.js?v=20261014.476"></script>
-<script src="assets/js/data.js?v=20261014.476"></script>
-<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/xray-cases.js?v=20261014.515"></script>
+<script src="assets/js/xray.js?v=20261014.515"></script>
+<script src="assets/js/data.js?v=20261014.515"></script>
+<script src="assets/js/app.js?v=20261014.515"></script>
 <!-- lms.js 提供审核框架（LMS.reviewSubmit / reviewAll），判图题提交审核要用 -->
-<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/lms.js?v=20261014.515"></script>
 <!-- xraylib.js 与元素 / 包裹图像库同序加载：它把单位自采影像注册进 XRay.cases，
      本页的素材分组与缩略图才会和那两个库看到的是同一批图 -->
-<script src="assets/js/xraylib.js?v=20261014.476"></script>
+<script src="assets/js/xraylib.js?v=20261014.515"></script>
 <script>
 App.mount({ active: 'img-quiz', title: 'X 图图像题库' });
 

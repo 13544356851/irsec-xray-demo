@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>运营总览 · 平台运营后台</title>
-<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.515">
 </head>
 <body>
 <div class="app">
@@ -46,9 +46,9 @@
 </div>
 </div>
 
-<script src="assets/js/data.js?v=20261014.476"></script>
-<script src="assets/js/app.js?v=20261014.476"></script>
-<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.515"></script>
+<script src="assets/js/app.js?v=20261014.515"></script>
+<script src="assets/js/lms.js?v=20261014.515"></script>
 <script>
 /* 原本这一页用 5 个页签装下「运营总览 / 租户与授权 / 题库与图库 / 赛程管理 / 部署与信创」，
    侧栏菜单又各有一个入口指向同一页的 hash，成了两套重复入口。现在只留运营总览：
@@ -85,7 +85,7 @@ document.getElementById('indList').innerHTML = inds.map(i => `
   <div class="mb8"><div class="row between small"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${i.c};margin-right:6px"></i>${i.l}</span><span class="strong">${num(i.v)} 人</span></div>
   <div class="bar mt8"><i style="width:${Math.round(i.v / sumU * 100)}%;background:${i.c}"></i></div></div>`).join('');
 
-/* 导出运营报表：真实产出 CSV（总览 + 租户）。
+/* 导出运营报表：真实产出 Excel（总览 + 租户）。
    租户走 LMS.tenants()，与「租户管理」页共用一份，导出的就是页面上改过之后的台账 */
 document.getElementById('btnExportOps').addEventListener('click', () => {
   const rows = [['平台运营月报', new Date().toLocaleDateString('zh-CN')], [], ['指标', '数值', '说明']]

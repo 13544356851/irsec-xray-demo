@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>技能比武 · 实况大屏</title>
+<style>
+  /* 大屏展示模块（技术要求 3（5））：多屏展示 · 实时答题投屏 · 对错结果 · 对抗进度条
+     数据由游戏大厅（g-hall）在团队赛 / 单人对战中实时写入 demo_ca_screen，本页只读渲染。
+     多屏投屏用法：每台显示器各开一个窗口 —— g-screen.html?pane=1 / 2 / 3 / 4。 */
+  :root {
+    --bg: #06090f; --panel: #0d1420; --panel2: #111a28; --line: rgba(255,255,255,.09);
+    --ink: #e9eef6; --ink-500: #93a1b5; --ink-400: #64748b;
+    --red: #f0533f; --blue: #3b82f6; --cyan: #22d3ee; --green: #34d399; --amber: #fbbf24;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: radial-gradient(1100px 620px at 50% -8%, #12213a 0%, transparent 62%), var(--bg);
+    color: var(--ink);
+    font: 14px/1.5 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    overflow: hidden; user-select: none;
+  }
+  .sc { height: 100vh; display: flex; flex-direction: column; padding: 18px 22px 20px; gap: 14px; }
+
+  /* 顶栏 */
+  .sc-hd { display: flex; align-items: center; gap: 14px; flex: 0 0 auto; }
+  .sc-logo { width: 40px; height: 40px; border-radius: 10px; flex: 0 0 auto;
+    background: linear-gradient(135deg, #1d4ed8, #22d3ee); display: grid; place-items: center;
+    font-size: 19px; font-weight: 900; letter-spacing: -.5px; }
+  .sc-tt { min-width: 0; }
+  .sc-tt b { display: block; font-size: 19px; letter-spacing: .3px; }
+  .sc-tt span { display: block; font-size: 12px; color: var(--ink-500); margin-top: 1px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sc-hd .grow { flex: 1; }
+  .sc-badge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+    font-size: 12.5px; font-weight: 700; border: 1px solid var(--line); color: var(--ink-500);
+    background: rgba(255,255,255,.03); white-space: nowrap; }
+  .sc-badge i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .sc-badge.live { color: #6ee7b7; border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.1); }
+  .sc-badge.live i { animation: blink 1.1s infinite; }
+  .sc-badge.end { color: var(--amber); border-color: rgba(251,191,36,.35); background: rgba(251,191,36,.1); }
+  @keyframes blink { 50% { opacity: .25; } }
+  .sc-clock { font-variant-numeric: tabular-nums; font-size: 30px; font-weight: 900; letter-spacing: 1px;
+    color: var(--cyan); min-width: 74px; text-align: right; }
+  .sc-clock.warn { color: #f87171; }
+  .sc-ops { display: flex; gap: 8px; }
+  .sc-btn { border: 1px solid var(--line); background: rgba(255,255,255,.04); color: var(--ink-500);
+    border-radius: 8px; padding: 7px 12px; font-size: 12.5px; cursor: pointer; }
+  .sc-btn:hover { color: var(--ink); border-color: rgba(255,255,255,.24); }
+  .sc-btn.on { color: #0b1220; background: var(--cyan); border-color: var(--cyan); font-weight: 700; }
+
+  /* 主区：红队 | 题目 | 蓝队 */
+  .sc-main { flex: 1; min-height: 0; display: grid;
+    grid-template-columns: minmax(240px, 1fr) minmax(300px, 1.25fr) minmax(240px, 1fr); gap: 14px; }
+  .sc-side { background: linear-gradient(180deg, var(--panel2), var(--panel)); border: 1px solid var(--line);
+    border-radius: 14px; padding: 12px 13px; display: flex; flex-direction: column; min-height: 0; position: relative;
+    overflow: hidden; }
+  .sc-side::before { content: ''; position: absolute; inset: 0 0 auto; height: 3px; }
+  .sc-side.red::before { background: linear-gradient(90deg, var(--red), transparent 82%); }
+  .sc-side.blue::before { background: linear-gradient(90deg, var(--blue), transparent 82%); }
+  .sc-side-hd { display: flex; align-items: baseline; gap: 8px; flex: 0 0 auto; }
+  .sc-side-hd b { font-size: 14.5px; }
+  .sc-side-hd em { font-style: normal; font-size: 11.5px; color: var(--ink-400); }
+  .sc-side-hd .sc-score { margin-left: auto; font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; }
+  .sc-side.red .sc-score { color: #ff8a75; }
+  .sc-side.blue .sc-score { color: #7fb0ff; }
+  .sc-pls { flex: 1; min-height: 0; overflow: auto; margin-top: 10px; display: flex; flex-direction: column; gap: 7px; }
+  .sc-pls::-webkit-scrollbar { width: 0; }
+  .sc-pl { display: flex; align-items: center; gap: 9px; padding: 8px 9px; border-radius: 10px;
+    background: rgba(255,255,255,.032); border: 1px solid rgba(255,255,255,.05); position: relative; }
+  .sc-pl.me { border-color: rgba(34,211,238,.4); background: rgba(34,211,238,.08); }
+  .sc-av { width: 30px; height: 30px; border-radius: 8px; flex: 0 0 auto; display: grid; place-items: center;
+    font-size: 15px; background: rgba(255,255,255,.06); }
+  .sc-pl-main { min-width: 0; flex: 1; }
+  .sc-pl-nm { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sc-pl-sub { font-size: 10.5px; color: var(--ink-400); margin-top: 1px; }
+  .sc-pl-sc { font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums; min-width: 40px; text-align: right; }
+  .sc-pop { position: absolute; right: 52px; top: 6px; font-size: 13px; font-weight: 900; pointer-events: none;
+    animation: pop 1.4s ease forwards; }
+  .sc-pop.ok { color: var(--green); } .sc-pop.no { color: #fb7185; }
+  @keyframes pop { 0% { opacity: 0; transform: translateY(6px); } 22% { opacity: 1; transform: translateY(0); }
+    72% { opacity: 1; } 100% { opacity: 0; transform: translateY(-12px); } }
+  .sc-pl-flag { width: 18px; height: 18px; border-radius: 50%; flex: 0 0 auto; display: grid; place-items: center;
+    font-size: 11px; font-weight: 900; }
+  .sc-pl-flag.ok { background: rgba(52,211,153,.16); color: var(--green); }
+  .sc-pl-flag.no { background: rgba(251,113,133,.16); color: #fb7185; }
+  .sc-pl-flag.wait { background: rgba(255,255,255,.06); color: var(--ink-400); }
+
+  /* 中间：当前题 */
+  .sc-q { background: linear-gradient(180deg, var(--panel2), var(--panel)); border: 1px solid var(--line);
+    border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; min-height: 0; }
+  .sc-q-hd { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--ink-500); flex: 0 0 auto; }
+  .sc-q-hd .sc-idx { color: var(--cyan); font-weight: 700; }
+  .sc-q-hd .sc-stage { margin-left: auto; padding: 2px 9px; border-radius: 999px; font-size: 11px;
+    border: 1px solid var(--line); }
+  .sc-q-img { flex: 1 1 auto; min-height: 0; margin: 10px 0 0; border-radius: 10px; overflow: hidden;
+    background: #000; display: grid; place-items: center; }
+  .sc-q-img img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .sc-q-img.empty { border: 1px dashed rgba(255,255,255,.14); }
+  .sc-q-img.empty::after { content: '图像题位置'; color: var(--ink-400); font-size: 12px; }
+  .sc-q-stem { margin-top: 10px; font-size: 14.5px; line-height: 1.6; font-weight: 650; flex: 0 0 auto;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .sc-q-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 10px; flex: 0 0 auto; }
+  .sc-q-opt { display: flex; gap: 7px; align-items: flex-start; padding: 7px 9px; border-radius: 8px;
+    background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.055); font-size: 12.5px;
+    color: #c7d2e0; line-height: 1.45; }
+  .sc-q-opt b { color: var(--cyan); font-size: 11.5px; flex: 0 0 auto; }
+  .sc-q-opt span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .sc-q-foot { margin-top: 10px; display: flex; align-items: center; gap: 10px; font-size: 11.5px;
+    color: var(--ink-400); flex: 0 0 auto; }
+  .sc-dots { display: flex; gap: 4px; }
+  .sc-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,.14); }
+  .sc-dots i.on { background: var(--cyan); }
+
+  /* 底部：对抗进度条 */
+  .sc-bar { flex: 0 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 11px 16px 13px; }
+  .sc-bar-hd { display: flex; align-items: baseline; gap: 10px; font-size: 12px; color: var(--ink-500); }
+  .sc-bar-hd b { color: var(--ink); font-size: 13px; }
+  .sc-bar-hd .mid { margin: 0 auto; font-variant-numeric: tabular-nums; }
+  .sc-bar-track { height: 14px; border-radius: 999px; margin-top: 9px; overflow: hidden; display: flex;
+    background: rgba(255,255,255,.06); }
+  .sc-bar-track i { height: 100%; transition: width .65s cubic-bezier(.22,.7,.2,1); }
+  .sc-bar-track .r { background: linear-gradient(90deg, #b93626, var(--red)); }
+  .sc-bar-track .b { background: linear-gradient(90deg, var(--blue), #1e40af); }
+  .sc-bar-legend { display: flex; justify-content: space-between; margin-top: 7px; font-size: 11.5px; color: var(--ink-500); }
+  .sc-bar-legend b { color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  /* 待机 */
+  .sc-idle { flex: 1; display: grid; place-items: center; text-align: center; }
+  .sc-idle-card { max-width: 560px; }
+  .sc-idle-ico { width: 78px; height: 78px; margin: 0 auto 18px; border-radius: 20px; display: grid; place-items: center;
+    font-size: 36px; background: linear-gradient(135deg, rgba(29,78,216,.55), rgba(34,211,238,.35));
+    border: 1px solid rgba(34,211,238,.3); }
+  .sc-idle h2 { font-size: 22px; letter-spacing: .5px; }
+  .sc-idle p { margin-top: 9px; font-size: 13.5px; color: var(--ink-500); line-height: 1.75; }
+  .sc-idle .hint { margin-top: 20px; display: inline-flex; gap: 8px; align-items: center; font-size: 12px;
+    color: var(--ink-400); border: 1px dashed var(--line); border-radius: 10px; padding: 9px 14px; }
+  .sc-idle .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); animation: blink 1.2s infinite; }
+
+  /* 分屏单窗模式 */
+  body.pane1 .sc-q, body.pane1 .sc-side.blue, body.pane1 .sc-bar { display: none; }
+  body.pane1 .sc-main { grid-template-columns: 1fr; }
+  body.pane2 .sc-q, body.pane2 .sc-side.red, body.pane2 .sc-bar { display: none; }
+  body.pane2 .sc-main { grid-template-columns: 1fr; }
+  body.pane3 .sc-side, body.pane3 .sc-bar { display: none; }
+  body.pane3 .sc-main { grid-template-columns: 1fr; }
+  body.pane4 .sc-side, body.pane4 .sc-q { display: none; }
+  body.pane4 .sc-main { grid-template-columns: 1fr; }
+  @media (max-width: 1080px) {
+    .sc-main { grid-template-columns: 1fr 1fr; grid-template-rows: auto 1fr; }
+    .sc-q { grid-column: 1 / -1; grid-row: 1; max-height: 42vh; }
+  }
+</style>
+</head>
+<body>
+<div class="sc" id="sc"></div>
+<script>
+(function () {
+  var K = 'demo_ca_screen';
+  var STALE = 25000;                  /* 心跳超时：主播端 25 秒没写入即回待机 */
+  var pane = (new URLSearchParams(location.search)).get('pane') || '';
+  if (pane === '1' || pane === '2' || pane === '3' || pane === '4') document.body.className = 'pane' + pane;
+  var lastPush = 0, lastState = '';
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+  function read() {
+    try { return JSON.parse(localStorage.getItem(K) || 'null'); } catch (e) { return null; }
+  }
+  function alive(o) { return o && o.ts && (Date.now() - o.ts < STALE); }
+
+  /* 阶段徽章 */
+  function stageBadge(st) {
+    if (st === 'end') return '<span class="sc-badge end"><i></i>比赛结束</span>';
+    if (st === 'countdown' || st === 'room') return '<span class="sc-badge"><i></i>赛前准备</span>';
+    return '<span class="sc-badge live"><i></i>比赛进行中</span>';
+  }
+  function sideOf(t, cls) {
+    var sum = t.score || 0;
+    return '<div class="sc-side ' + cls + '">'
+      + '<div class="sc-side-hd"><b>' + esc(t.nm || (cls === 'red' ? '红队' : '蓝队')) + '</b>'
+      + '<em>' + (t.players || []).length + ' 名竞技者</em>'
+      + '<span class="sc-score" data-sc="' + cls + '">' + sum + '</span></div>'
+      + '<div class="sc-pls">' + (t.players || []).map(function (p) {
+        var flag = p.ok === 1 ? 'ok' : (p.ok === 0 ? 'no' : 'wait');
+        return '<div class="sc-pl' + (p.me ? ' me' : '') + '">'
+          + '<span class="sc-av">' + esc(p.av || '👤') + '</span>'
+          + '<div class="sc-pl-main"><div class="sc-pl-nm">' + esc(p.nm) + '</div>'
+          + '<div class="sc-pl-sub">已答 ' + (p.done || 0) + ' 题'
+          + (p.total ? ' · 正确率 ' + Math.round((p.correct || 0) / p.total * 100) + '%' : '') + '</div></div>'
+          + (p.pop ? '<span class="sc-pop ' + (p.ok === 0 ? 'no' : 'ok') + '">' + esc(p.pop) + '</span>' : '')
+          + '<span class="sc-pl-sc">' + (p.score || 0) + '</span>'
+          + '<span class="sc-pl-flag ' + flag + '">' + (flag === 'ok' ? '✓' : flag === 'no' ? '✕' : '·') + '</span>'
+          + '</div>';
+      }).join('') + '</div></div>';
+  }
+  function qOf(o) {
+    var q = o.q || {};
+    var total = q.total || 0, idx = q.idx || 0;
+    var dots = '';
+    for (var i = 0; i < total; i++) dots += '<i class="' + (i < idx - 1 ? 'on' : '') + '"></i>';
+    return '<div class="sc-q">'
+      + '<div class="sc-q-hd"><span class="sc-idx">第 ' + Math.max(idx, 0) + (total ? ' / ' + total : '') + ' 题</span>'
+      + '<span>' + esc(q.nm || (q.stem ? '理论题' : '')) + '</span>'
+      + '<span class="sc-stage">' + esc(q.phase || (o.mode === 'team' ? '团队赛' : '单人对战')) + '</span></div>'
+      + (q.img
+        ? '<div class="sc-q-img"><img src="' + esc(q.img) + '" alt=""></div>'
+        : (q.stem
+          ? '<div class="sc-q-img empty" style="display:none"></div>'
+          : '<div class="sc-q-img empty"></div>'))
+      + (q.stem ? '<div class="sc-q-stem">' + esc(q.stem) + '</div>' : '')
+      + (q.opts && q.opts.length
+        ? '<div class="sc-q-opts">' + q.opts.map(function (x, i) {
+            return '<div class="sc-q-opt"><b>' + 'ABCDEF'[i] + '</b><span>' + esc(x) + '</span></div>';
+          }).join('') + '</div>'
+        : '')
+      + '<div class="sc-q-foot"><span>答题进度</span><span class="sc-dots">' + dots + '</span>'
+      + '<span style="margin-left:auto">' + (o.left != null ? '剩余 <b style="color:#22d3ee">' + o.left + '</b> 秒' : '') + '</span></div>'
+      + '</div>';
+  }
+  function barOf(o) {
+    var A = (o.teams || [])[0] || { nm: '红队', score: 0 };
+    var B = (o.teams || [])[1] || { nm: '蓝队', score: 0 };
+    var s1 = A.score || 0, s2 = B.score || 0, sum = s1 + s2;
+    var w1 = sum ? Math.round(s1 / sum * 100) : 50;
+    return '<div class="sc-bar">'
+      + '<div class="sc-bar-hd"><b style="color:#ff8a75">' + esc(A.nm) + '</b><span class="mid">'
+      + s1 + ' : ' + s2 + '</span><b style="color:#7fb0ff">' + esc(B.nm) + '</b></div>'
+      + '<div class="sc-bar-track"><i class="r" style="width:' + w1 + '%"></i><i class="b" style="width:' + (100 - w1) + '%"></i></div>'
+      + '<div class="sc-bar-legend"><span>对抗进度 <b>' + w1 + '%</b> : <b>' + (100 - w1) + '%</b></span>'
+      + '<span>领先 ' + (s1 === s2 ? '势均力敌' : (s1 > s2 ? esc(A.nm) : esc(B.nm)) + ' ' + Math.abs(s1 - s2) + ' 分') + '</span></div>'
+      + '</div>';
+  }
+  function idle() {
+    return '<div class="sc-hd"><div class="sc-logo">安</div><div class="sc-tt"><b>安检技能比武 · 实况大屏</b>'
+      + '<span>中国国际货运航空 · 安检技能比武竞技系统</span></div><div class="grow"></div>'
+      + '<span class="sc-badge"><i></i>待机中</span>'
+      + '<div class="sc-ops">' + opsHtml() + '</div></div>'
+      + '<div class="sc-idle"><div class="sc-idle-card">'
+      + '<div class="sc-idle-ico">📺</div><h2>等待比赛开始</h2>'
+      + '<p>在游戏大厅发起团队赛或单人对战后，本屏自动接入实时答题投屏：<br>竞技者答题画面、当前答案对错与对抗进度条同步刷新。</p>'
+      + '<div class="hint"><span class="dot"></span>多屏投屏：g-screen.html?pane=1 / 2 / 3 / 4 每台显示器各开一个</div>'
+      + '</div></div>';
+  }
+  function opsHtml() {
+    return '<button class="sc-btn" id="scBack">← 返回大厅</button>'
+      + '<button class="sc-btn" id="scFs">⛶ 全屏</button>'
+      + '<button class="sc-btn" id="scPan">▣ 分屏</button>';
+  }
+  function render() {
+    var o = read(), root = document.getElementById('sc');
+    if (!alive(o)) {
+      if (lastState !== 'idle') { root.innerHTML = idle(); lastState = 'idle'; bindOps(); }
+      return;
+    }
+    var T = o.teams || [];
+    var st = o.stage || 'playing';
+    var html = '<div class="sc-hd"><div class="sc-logo">安</div>'
+      + '<div class="sc-tt"><b>' + esc(o.t || '安检技能比武 · 实况大屏') + '</b>'
+      + '<span>' + (o.mode === 'team' ? '团队 PK 赛 · 技能接力' : '单人对战 · 约战守擂')
+      + ' · ' + (o.sub || '实时答题投屏') + '</span></div><div class="grow"></div>'
+      + stageBadge(st)
+      + '<div class="sc-clock' + (o.left != null && o.left <= 5 ? ' warn' : '') + '">'
+      + (st === 'end' ? 'FINAL' : (o.left != null ? o.left + '"' : '--')) + '</div>'
+      + '<div class="sc-ops">' + opsHtml() + '</div></div>'
+      + '<div class="sc-main">'
+      + sideOf(T[0] || { nm: '红队', score: 0, players: [] }, 'red')
+      + qOf(o)
+      + sideOf(T[1] || { nm: '蓝队', score: 0, players: [] }, 'blue')
+      + '</div>'
+      + barOf(o);
+    root.innerHTML = html;
+    parentBind();
+    lastState = st;
+  }
+  /* 弹字只播一次：整页重绘会让动画反复触发，因此 pop 由推送端给一次就清掉 */
+  function parentBind() { bindOps(); }
+  function bindOps() {
+    var fs = document.getElementById('scFs'), pn = document.getElementById('scPan');
+    if (fs && !fs.dataset.b) {
+      fs.dataset.b = 1;
+      fs.addEventListener('click', function () {
+        if (document.fullscreenElement) document.exitFullscreen();
+        else document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+      });
+    }
+    var bk = document.getElementById('scBack');
+    if (bk && !bk.dataset.b) {
+      bk.dataset.b = 1;
+      bk.addEventListener('click', function () {
+        /* 大厅开的窗口直接关掉回到原标签；直接输网址进的就跳回游戏大厅 */
+        if (window.opener && !window.opener.closed) window.close();
+        else location.href = 'g-hall.html';
+      });
+    }
+    if (pn && !pn.dataset.b) {
+      pn.dataset.b = 1;
+      pn.addEventListener('click', function () {
+        var seq = ['', '1', '2', '3', '4'];
+        var cur = document.body.className.replace('pane', '');
+        var i = seq.indexOf(cur);
+        var next = seq[(i + 1) % seq.length];
+        document.body.className = next ? 'pane' + next : '';
+        pn.textContent = next ? '▣ 第 ' + next + ' 屏' : '▣ 分屏';
+        render();
+      });
+    }
+  }
+  render();
+  window.addEventListener('storage', function (e) { if (e.key === K) render(); });
+  setInterval(render, 1000);   /* 同窗口 / 心跳超时兜底 */
+})();
+</script>
+</body>
+</html>

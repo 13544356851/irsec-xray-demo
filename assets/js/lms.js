@@ -2592,7 +2592,8 @@ const LMS = (function () {
   const BASE_KEYS = LEAVES.filter(l => l.dft).map(l => l.k);
   const STD_EXTRA = ['contest', 'teacherHome', 'teach', 'question', 'paper', 'img',
                      'org', 'clock', 'report', 'roster', 'archive', 'cert-mg', 'sched', 'notice'];
-  const PACKS = { base: BASE_KEYS, std: BASE_KEYS.concat(STD_EXTRA), all: ALL_KEYS.slice() };
+  /* game：定制套餐 —— 中国国际货运航空只买游戏板块（游戏中心 + 游戏管理） */
+  const PACKS = { base: BASE_KEYS, std: BASE_KEYS.concat(STD_EXTRA), game: ['contest', 'gm'], all: ALL_KEYS.slice() };
   function packKeys(p) { return PACKS[p] || PACKS.base; }
 
   function tenants() {

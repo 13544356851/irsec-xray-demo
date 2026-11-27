@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>数据字典 · 单位管理舱</title>
-<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.515">
 <style>
   /* 字典是树形表格：一级行带展开箭头，二级行缩进到与一级名称文字左对齐 */
   .dt-name { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; }
@@ -51,8 +51,8 @@
 </div>
 </div>
 
-<script src="assets/js/data.js?v=20261014.476"></script>
-<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.515"></script>
+<script src="assets/js/app.js?v=20261014.515"></script>
 <script>
 App.mount({ active: 'dict', title: '数据字典', });
 
@@ -76,6 +76,16 @@ function loadDict() {
   } catch (e) {}
   return seedDict();
 }
+/* 租户视角（.512）：字典换成租户口径 —— 岗位按货运安检设，
+   补游戏关卡与玩法科目两组字典，去掉平台侧的考核方式 / 证书类型演示值 */
+const TENANT = App.getRole() === 'caca';
+if (TENANT) DB.sys.dict = [
+  { k: '岗位', v: '货检 / 图像判读 / 开包检查 / 引导 / 维序 / 综合办公' },
+  { k: '游戏关卡', v: '火种 / 充电宝 / 枪支武器 / 管制刀具 / 锐器工具 / 液体凝胶 / 磁性物品 / 压缩气体 / 危险化学品 / 爆炸物品' },
+  { k: '玩法科目', v: '理论知识 / 图像判读·翻页 / 图像判读·仿真 / 验证 / 人身检查 / 开包检查 / 开机操作 / 引导 / 维序' },
+  { k: '题目难度', v: '易 / 中 / 难' },
+  { k: '违章与考核状态', v: '正常 / 关注 / 预警 / 不合格' }
+];
 const dict = loadDict();
 function saveStore() {
   try { localStorage.setItem(K_DICT, JSON.stringify(dict)); } catch (e) {}

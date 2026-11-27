@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>开岗放权管理 · 培训结果汇总</title>
-<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.515">
 <style>
   .rl-scroll { overflow-x: auto; }
   .rl-bar { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
@@ -46,9 +46,9 @@
   </div>
 </div>
 
-<script src="assets/js/data.js?v=20261014.476"></script>
-<script src="assets/js/app.js?v=20261014.476"></script>
-<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.515"></script>
+<script src="assets/js/app.js?v=20261014.515"></script>
+<script src="assets/js/lms.js?v=20261014.515"></script>
 <script>
 App.mount({ active: 'release', title: '开岗放权管理' });
 
@@ -57,7 +57,7 @@ const canEdit = App.can('train.manage');
 const meName = (DB.me || {}).name || '李慕辰';
 const allStaff = LMS.staffAll();
 const list = canEdit ? allStaff : allStaff.filter(s => s.name === meName);
-const POSTS = ['开机', '开包', '验证', '手检', '引导'];
+const POSTS = ['开机', '开包', '验证', '手检', '引导', '维序'];
 const Q = { post: '全部', state: '全部', dept: '全部', key: '' };
 
 const esc = App.esc || (s => String(s == null ? '' : s)
@@ -277,11 +277,83 @@ function openRestore(staffId) {
   });
 }
 
+/* ---------- 导入：按《开岗放权导入模板》批量登记 ---------- */
+/* 模板列：序号,姓名,身份证号码,引导放权,手检放权,验证放权,开包放权,开机放权,维序放权 */
+const IMP_COLS = [
+  { col: 3, post: '引导' }, { col: 4, post: '手检' }, { col: 5, post: '验证' },
+  { col: 6, post: '开包' }, { col: 7, post: '开机' }, { col: 8, post: '维序' }
+];
+/* 模板里是 Excel 风格 2018/2/13，台账内部统一成 2018-02-13；认不出来的当没填 */
+function normDate(v) {
+  const m = String(v == null ? '' : v).trim().match(/^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+  if (!m) return '';
+  const mm = +m[2], dd = +m[3];
+  if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return '';
+  return m[1] + '-' + (mm < 10 ? '0' : '') + mm + '-' + (dd < 10 ? '0' : '') + dd;
+}
+
+function openImport() {
+  App.sheet({
+    title: '导入开岗放权', width: 580,
+    sections: [{ t: 'html', html: `
+      <div class="row wrap" style="gap:8px">
+        <button class="btn btn-sm btn-outline" id="relTpl">下载导入模板</button>
+        <button class="btn btn-sm btn-primary" id="relPick">选择 Excel 文件</button>
+        <input type="file" id="relFile" accept=".xlsx,.xls" style="display:none">
+      </div>` }],
+    actions: [{ text: '关闭', cls: 'btn-outline', on: a => a.close() }]
+  });
+  document.getElementById('relTpl').addEventListener('click', () => {
+    App.download('开岗放权导入模板.csv', [
+      ['序号', '姓名', '身份证号码', '引导放权', '手检放权', '验证放权', '开包放权', '开机放权', '维序放权'],
+      ['1', '张三', '110101199001010011', '2018/2/13', '2018/2/13', '2018/2/13', '2018/2/13', '2018/2/13', '2018/2/13']
+    ]);
+  });
+  document.getElementById('relPick').addEventListener('click', () => document.getElementById('relFile').click());
+  document.getElementById('relFile').addEventListener('change', e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    App.readTable(f, rows => {
+      let ppl = 0, added = 0, kept = 0;
+      const bad = [];
+      rows.forEach(c => {
+        const name = c[1] || '', idNo = c[2] || '';
+        if (!name || name === '姓名') return;              /* 表头 / 空行 */
+        const s = (idNo && allStaff.filter(x => String(x.idNo) === idNo)[0]) || allStaff.filter(x => x.name === name)[0];
+        if (!s) { bad.push(name + '：员工档案里没有此人'); return; }
+        /* 与单条放权同一口径：证书失效期间不得新开放权 */
+        const cv = LMS.certValid(s.id);
+        if (!cv.ok) { bad.push(s.name + '：' + cv.msg); return; }
+        let rec = LMS.relOf(s.id);
+        if (!rec) rec = LMS.addRelease({ id: 'RL' + Date.now().toString(36) + Math.floor(Math.random() * 1e3), staffId: s.id, staff: s.name, posts: [], stops: [] });
+        const posts = (rec.posts || []).slice();
+        IMP_COLS.forEach(p => {
+          const t = normDate(c[p.col]);
+          if (!t) return;
+          if (posts.some(x => x.post === p.post)) { kept++; return; }
+          posts.push({ post: p.post, time: t }); added++;
+        });
+        LMS.patchRelease(rec.id, { posts: posts });
+        ppl++;
+      });
+      document.querySelectorAll('.sheet-mask,.sheet').forEach(x => x.remove());
+      /* 成功与跳过合成一条，免得第二条把第一条顶掉，看不到「新增了几条」 */
+      App.toast(`导入完成：${ppl} 人，新增 ${added} 条放权`
+        + (kept ? `，${kept} 条已存在保留原时间` : '')
+        + (bad.length ? `；跳过 ${bad.length} 行（` + bad.slice(0, 2).join('；') + (bad.length > 2 ? ' 等' : '') + '）' : ''));
+      relPage.page = 1; renderTable();
+    });
+  });
+}
+
 /* ---------- 导出 ---------- */
 document.getElementById('headOps').innerHTML = canEdit
-  ? `<button class="btn btn-sm btn-outline" id="btnGrant">登记放权</button>
+  ? `<button class="btn btn-sm btn-outline" id="btnImpRel">导入</button>
+     <button class="btn btn-sm btn-outline" id="btnGrant">登记放权</button>
      <button class="btn btn-sm btn-outline" id="btnExpRel">导出</button>`
   : `<span class="small muted">本人放权情况（只读）</span>`;
+const bI = document.getElementById('btnImpRel');
+if (bI) bI.addEventListener('click', openImport);
 const bG = document.getElementById('btnGrant');
 if (bG) bG.addEventListener('click', () => openGrant(null));
 const bE = document.getElementById('btnExpRel');

@@ -221,6 +221,40 @@
           { k: 'profile', n: '个人中心', i: 'users', h: 'profile.html' }
         ]}
       ]
+    },
+    /* 租户账号：中国国际货运航空 —— 按合同定制开通，只买游戏板块（PC 端与小程序端同一份边界）。
+       菜单即权限：pageAllowed 按这份清单拦页面，直接输网址访问未开通模块会落在「未开通」页 */
+    caca: {
+      home: 'g-hall.html',
+      groups: [
+        { t: '游戏板块', items: [
+          { k: 'ghall', n: '游戏大厅', i: 'trophy', h: 'g-hall.html' },
+          { k: 'gadmin', n: '游戏后台', i: 'gear', h: 'g-admin.html' },
+          /* 游戏题目的三个来源库直接平铺在这一组里（不另起「游戏题目来源」父菜单）：
+             消消乐出图靠元素图像库、判图对战靠图像题库、综合对战理论题靠知识题库，
+             与主站共用同一份库（技术要求第 5 条），租户在这里改的图与题两端即时生效 */
+          { k: 'g-gallery', n: '元素图像库', i: 'img', h: 'gallery.html' },
+          { k: 'g-pkg', n: '包裹图像库', i: 'db', h: 'pkg.html' },
+          { k: 'g-imgquiz', n: '图像题库', i: 'img', h: 'img-quiz.html' },
+          { k: 'g-ques', n: '知识题库', i: 'db', h: 'question.html' }
+        ]},
+        /* 系统管理：整体搬主站这一组（父级 + 五个子项同一套结构与图标）。
+           租户要自己管人来用（角色权限）、管自己公司的员工花名册（员工培训档案）、
+           管基础字典与公告、出事查日志。租户管理 tenant.html 仍属平台侧，不搬 */
+        { t: '系统管理', items: [
+          { k: 'sys', n: '系统管理', i: 'gear', subs: [
+            { k: 'perm', n: '权限管理', i: 'key', h: 'perm.html' },
+            { k: 'archive', n: '员工档案', i: 'users', h: 'archive.html' },
+            { k: 'dict', n: '数据字典', i: 'gear', h: 'dict.html' },
+            { k: 'notice', n: '系统公告', i: 'bell', h: 'notice.html' },
+            { k: 'audit', n: '日志管理', i: 'eye', h: 'audit.html' }
+          ] }
+        ]},
+        { t: '我的', items: [
+          { k: 'messages', n: '消息中心', i: 'bell', h: 'messages.html' },
+          { k: 'profile', n: '个人中心', i: 'users', h: 'profile.html' }
+        ]}
+      ]
     }
   };
 
@@ -255,7 +289,14 @@
     admin: ['learn', 'train.take', 'exam.take', 'cert.self', 'cert.verify', 'contest',
       'train.manage', 'lib.view', 'lib.manage', 'exam.view', 'ques.view', 'ques.edit',
       'paper.compose', 'org.manage', 'org.perm', 'cert.sign', 'cert.manage',
-      'tenant.manage', 'sys.user', 'sys.audit', 'sys.config', 'message', 'profile', 'review.do']
+      'tenant.manage', 'sys.user', 'sys.audit', 'sys.config', 'message', 'profile', 'review.do'],
+    /* 租户账号（中国国际货运航空）：游戏板块（含三个题目来源库的编辑权）+ 个人基本功能。
+       不放开 lib/ques 权限的话，三个库能进但「新增图像 / 出题 / 新建题目」按钮会被 App.can 隐藏 */
+    caca: ['contest', 'message', 'profile',
+      'lib.view', 'lib.manage', 'ques.view', 'ques.edit',
+      /* 系统管理：权限管理走 org.perm，数据字典 / 系统公告的保存按钮走 org.manage，
+         员工培训档案的「编辑 / 授权」按钮走 train.manage */
+      'org.perm', 'org.manage', 'train.manage']
   };
 
   /* 权限覆盖：单位管理员可在「权限管理」页按角色勾选，结果存 demo_perm，
@@ -287,7 +328,8 @@
     student: { n: '学员', u: '首都机场 · 旅检一大队' },
     teacher: { n: '教员', u: '智慧航安教研中心' },
     org: { n: '单位管理员', u: '首都机场安检站' },
-    admin: { n: '超级管理员', u: '智慧航安运营中心' }
+    admin: { n: '超级管理员', u: '智慧航安运营中心' },
+    caca: { n: '租户管理员', u: '中国国际货运航空' }
   };
 
   /* ---------------- 用户 - 角色指派 ----------------
@@ -314,7 +356,10 @@
   /* 可指派的角色。超级管理员是平台级身份，单位管理员不该有资格把人提成超管，
      所以只有当前登录身份本身就是超级管理员时才列出它 */
   function roleOptions() {
+    const tenant = getRole() === 'caca';
     return allRoles().filter(function (r) {
+      /* 租户视角：可指派的内置角色只有租户管理员（员工档案授权下拉同样生效） */
+      if (tenant && r.builtin && r.code !== 'caca') return false;
       return r.code !== 'admin' || getRole() === 'admin';
     });
   }
@@ -356,7 +401,8 @@
     student: { name: '李慕辰', unit: '首都机场 · 旅检一大队', post: '安检员', grade: '初级安检员' },
     teacher: { name: '陈砚秋', unit: '智慧航安教研中心', post: '教员', grade: '高级教员' },
     org: { name: '赵怀安', unit: '首都机场安检站', post: '单位管理员', grade: '一级安检技师' },
-    admin: { name: '周允', unit: '智慧航安运营中心', post: '超级管理员', grade: '高级工程师' }
+    admin: { name: '周允', unit: '智慧航安运营中心', post: '超级管理员', grade: '高级工程师' },
+    caca: { name: '林远航', unit: '中国国际货运航空', post: '游戏板块管理员', grade: '定制版租户' }
   };
 
   function mount(cfg) {
@@ -1235,7 +1281,7 @@
     return list.slice(start, start + state.size);
   }
 
-  /* data 传字节数组且 type='pdf' 时按二进制下载，其余按文本（CSV / HTML / TXT）处理 */
+  /* data 传字节数组且 type='pdf' 时按二进制下载；默认导出 Excel，显式传 type 才按 CSV / HTML / TXT 处理 */
   function saveBlob(name, blob) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -1243,25 +1289,86 @@
     document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
   }
+  /* ---------- Excel（SheetJS）：按需加载，只有真要导出 / 解析时才拉这 861KB ---------- */
+  const XLSX_SRC = 'assets/js/vendor/xlsx.full.min.js?v=20261014.515';
+  let xlsxP = null;
+  function xlsxReady() {
+    if (window.XLSX) return Promise.resolve(window.XLSX);
+    if (xlsxP) return xlsxP;
+    xlsxP = new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = XLSX_SRC;
+      s.onload = () => res(window.XLSX);
+      s.onerror = () => rej(new Error('xlsx load fail'));
+      document.head.appendChild(s);
+    });
+    return xlsxP;
+  }
+  /* 下载名统一成 .xlsx（调用处写的还是 .csv 也照样换掉） */
+  function xlsxName(name) {
+    return String(name).replace(/\.(csv|xls|xlsx)$/i, '') + '.xlsx';
+  }
+  /* 二维数组 → 工作表；列宽按内容自适应，免得打开后一屏全是 #### */
+  function toSheet(rows) {
+    const grid = rows.map(r => (Array.isArray(r) ? r : [r]).map(c => (c == null ? '' : c)));
+    const ws = XLSX.utils.aoa_to_sheet(grid);
+    const w = [];
+    grid.forEach(r => r.forEach((c, i) => {
+      const n = String(c).replace(/[^\x00-\xff]/g, 'aa').length;
+      if (n > (w[i] || 0)) w[i] = n;
+    }));
+    ws['!cols'] = w.map(n => ({ wch: Math.min(42, Math.max(8, n + 2)) }));
+    return ws;
+  }
+
   function download(name, data, type) {
-    type = type || 'csv';
+    type = type || 'xlsx';
     if (type === 'pdf') {
       saveBlob(name, new Blob([data], { type: 'application/pdf' }));
       return;
     }
-    let content = data;
-    if (Array.isArray(data)) {
-      content = data.map(r => r.map(c => {
-        const s = String(c == null ? '' : c);
-        return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-      }).join(',')).join('\r\n');
-      content = '\ufeff' + content; // Excel 中文 BOM
+    if (type === 'csv' || type === 'html' || type === 'txt' || type === 'text') {
+      let content = data;
+      if (Array.isArray(data)) {
+        content = data.map(r => r.map(c => {
+          const s = String(c == null ? '' : c);
+          return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+        }).join(',')).join('\r\n');
+        content = '\ufeff' + content; // Excel 中文 BOM
+      }
+      const mime = type === 'csv' ? 'text/csv;charset=utf-8'
+        : type === 'html' ? 'text/html;charset=utf-8'
+          : 'text/plain;charset=utf-8';
+      saveBlob(name, new Blob([content], { type: mime }));
+      toast('已下载：' + name);
+      return;
     }
-    const mime = type === 'csv' ? 'text/csv;charset=utf-8'
-      : type === 'html' ? 'text/html;charset=utf-8'
-        : 'text/plain;charset=utf-8';
-    saveBlob(name, new Blob([content], { type: mime }));
-    toast('已下载：' + name);
+    /* 默认：导出 Excel */
+    const nm = xlsxName(name);
+    const rows = Array.isArray(data) ? data : [[String(data == null ? '' : data)]];
+    xlsxReady().then(X => {
+      const wb = X.utils.book_new();
+      X.utils.book_append_sheet(wb, toSheet(rows), '导出数据');
+      X.writeFile(wb, nm);
+      toast('已下载：' + nm);
+    }).catch(() => toast('Excel 组件加载失败，请刷新页面重试'));
+  }
+
+  /* 导入：读用户选的 Excel / CSV，统一回调二维数组（字符串，首行通常是表头） */
+  function readTable(file, cb) {
+    xlsxReady().then(X => {
+      const rd = new FileReader();
+      rd.onload = () => {
+        try {
+          const wb = X.read(new Uint8Array(rd.result), { type: 'array' });
+          const ws = wb.Sheets[wb.SheetNames[0]];
+          const rows = X.utils.sheet_to_json(ws, { header: 1, raw: false, defval: '', blankrows: false });
+          cb(rows.map(r => (Array.isArray(r) ? r : [r]).map(c => String(c == null ? '' : c).trim())));
+        } catch (e) { cb([]); }
+      };
+      rd.onerror = () => cb([]);
+      rd.readAsArrayBuffer(file);
+    }).catch(() => { toast('Excel 组件加载失败，请刷新页面重试'); cb([]); });
   }
 
   /* 跨页跳转并可定位到指定页签 */
@@ -1301,7 +1408,7 @@
   }
 
   /* ---------------- 通用动作绑定：让「只有一句提示」的按钮具备真实行为 ----------------
-     支持的 data-act：export（导出所在表格 / 卡片数据为 CSV）、detail（打开该行详情抽屉）、
+     支持的 data-act：export（导出所在表格 / 卡片数据为 Excel）、detail（打开该行详情抽屉）、
      confirm（二次确认并标记已处理）、sheet（说明抽屉）、go（跳转并定位页签）          */
   function tableRows(tb) {
     const head = [...tb.querySelectorAll('thead th')].map(th => th.textContent.trim());
@@ -1543,7 +1650,7 @@
     permOf: permOf, setPerm: setPerm, resetPerm: resetPerm,
     roleName, roleOptions: roleOptions, userRole: userRole, setUserRole: setUserRole,
     roleLabel: roleLabel, ICONS, PERMS, ROLE_TEXT, bindTabs, bindReveal, bindCounter,
-    sheet, confirmBox, download, go, restoreTab, esc, bindActions, qrHTML,
+    sheet, confirmBox, download, readTable, go, restoreTab, esc, bindActions, qrHTML,
     knCascade,
     pageBar, pageSlice,
     openMsg, msgList,

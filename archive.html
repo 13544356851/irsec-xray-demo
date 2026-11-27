@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>员工培训档案 · 培训结果汇总</title>
-<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.515">
 <style>
   /* 内容区不再限宽，随主区域铺满，与页签右端对齐 */
   .ar-wrap { max-width: none; }
@@ -114,20 +114,36 @@
   </div>
 </div>
 
-<script src="assets/js/data.js?v=20261014.476"></script>
-<script src="assets/js/app.js?v=20261014.476"></script>
-<script src="assets/js/lms.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.515"></script>
+<script src="assets/js/app.js?v=20261014.515"></script>
+<script src="assets/js/lms.js?v=20261014.515"></script>
 <script>
 /* 学员端唯一的个人入口：培训档案与账号信息统一在「个人中心」；
    其余角色仍为「员工培训档案」（可切换人员查看辖内档案） */
 App.mount({
   active: 'archive',
-  title: App.getRole() === 'student' ? '个人中心' : '员工培训档案'
+  title: App.getRole() === 'student' ? '个人中心'
+    : (App.getRole() === 'caca' ? '员工档案' : '员工培训档案')
 });
 
 /* 维护权限：文档里档案由科队培训教员 / 培训职能部门维护，这里落到 train.manage——
    学员本人没有，只能看自己的档案；其余角色可切换人并在辖内查看 */
 const canEdit = App.can('train.manage');
+/* 租户视角（.512）：页面叫「员工档案」，只维护员工信息——
+   资格（职业技能等级）与放权两个板块、培训学时 / 放权状态字段都不出现 */
+const TENANT = App.getRole() === 'caca';
+if (TENANT) {
+  document.title = '员工档案 · 中国国际货运航空';
+  document.querySelectorAll('.tabs[data-tabs="arch"] button').forEach(function (b) {
+    if (b.dataset.key === 'skill' || b.dataset.key === 'release') b.remove();
+  });
+  ['paneSkill', 'paneRel'].forEach(function (id) { var el = document.getElementById(id); if (el) el.remove(); });
+  const tb = document.getElementById('lstBody');
+  if (tb) tb.closest('table').querySelectorAll('thead th').forEach(function (th) {
+    const t = th.textContent.trim();
+    if (t === '培训学时' || t === '放权状态') th.remove();
+  });
+}
 /* 授权角色属于单位事务：单位管理员走 org.manage，超级管理员手里是 org.perm，
    两者都能授权；教员可以改档案但不能给人派角色 */
 const canGrant = App.can('org.manage') || App.can('org.perm');
@@ -185,7 +201,7 @@ function headHtml(s) {
       <div class="ar-tags">
         <span class="tag ${s.post === '安检岗' ? 'tag-green' : 'tag-gray'}">${esc(s.post || '—')}</span>
         <span class="tag tag-blue">${esc(lv)}</span>
-        <span class="tag ${st.c}">放权状态：${esc(st.t)}</span>
+        ${TENANT ? '' : '<span class="tag ' + st.c + '">放权状态：' + esc(st.t) + '</span>'}
         <span class="tag tag-purple">安检工龄 ${LMS.seniorityOf(s)} 年</span>
         <span class="tag ${s.dgCate ? 'tag-green' : 'tag-gray'}">危险品资质 ${s.dgCate || '无'}</span>
       </div>
@@ -236,7 +252,7 @@ function paneInfo(s) {
       ${field('科室', s.section)}
       ${field('分队', s.team)}
       ${field('班组', s.group)}
-      ${field('是否开机放权', xray ? '是' : '否', 1)}
+      ${TENANT ? '' : field('是否开机放权', xray ? '是' : '否', 1)}
       ${field('危险品资质类别', s.dgCate)}
       ${field('安全职鉴等级', LMS.topLevel(s.id), 1)}
     </div>
@@ -485,12 +501,16 @@ function paneGame(s) {
 function render() {
   if (!cur) {
     document.getElementById('paneInfo').innerHTML = '<div class="ar-empty">没有可查看的档案</div>';
-    who.innerHTML = '<option value="">无匹配人员</option>';
+    /* 原来这里还有一句 who.innerHTML（那个人选下拉早就不存在了），
+       任何没有档案的身份进来都会 ReferenceError，顺手删掉 */
     return;
   }
   document.getElementById('paneInfo').innerHTML = paneInfo(cur);
-  document.getElementById('paneSkill').innerHTML = paneSkill(cur);
-  document.getElementById('paneRel').innerHTML = paneRel(cur);
+  /* 租户视角没有资格 / 放权两个板块（页签与容器都移除了），跳过渲染 */
+  if (!TENANT) {
+    document.getElementById('paneSkill').innerHTML = paneSkill(cur);
+    document.getElementById('paneRel').innerHTML = paneRel(cur);
+  }
   document.getElementById('paneTrain').innerHTML = paneTrain(cur);
   const pa = document.getElementById('paneAccount');
   if (pa) pa.innerHTML = paneAccount(cur);
@@ -500,13 +520,16 @@ function render() {
 
 /* ---------- 导出 PDF：文档要求「有查看权限的人均可导出」，这里按现有做法生成可直接打印的档案文件 ---------- */
 function buildDoc(s) {
-  const keep = ['paneInfo', 'paneSkill', 'paneRel', 'paneTrain', 'paneGame'];
+  const keep = TENANT ? ['paneInfo', 'paneTrain', 'paneGame']
+    : ['paneInfo', 'paneSkill', 'paneRel', 'paneTrain', 'paneGame'];
+  const titles = TENANT ? ['个人信息', '培训信息', '游戏成长']
+    : ['个人信息', '职业技能等级情况', '岗位放权（放单）时间', '培训信息', '游戏成长'];
   const body = keep.map((id, i) => {
-    const title = ['个人信息', '职业技能等级情况', '岗位放权（放单）时间', '培训信息', '游戏成长'][i];
+    const title = titles[i];
     return `<h2>${title}</h2>${document.getElementById(id).innerHTML}`;
   }).join('');
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
-<title>员工培训档案 · ${esc(s.name)}</title>
+<title>${TENANT ? '员工档案' : '员工培训档案'} · ${esc(s.name)}</title>
 <style>
   body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;padding:24px;background:var(--surface);color:#0e1c33}
   h1{font-size:20px;margin:0 0 4px} .cap{font-size:12px;color:#6b7d99;margin-bottom:18px}
@@ -539,7 +562,7 @@ ${body}</body></html>`;
 }
 document.getElementById('btnPdf').addEventListener('click', () => {
   if (!cur) return;
-  App.download('员工培训档案_' + cur.name + '.pdf.html', buildDoc(cur));
+  App.download((TENANT ? '员工档案_' : '员工培训档案_') + cur.name + '.pdf.html', buildDoc(cur));
 });
 
 render();
@@ -589,16 +612,16 @@ function renderList() {
           + '<td class="small">' + esc(s.unit) + '<br><span class="muted">' + esc(s.dept) + '</span></td>'
           + '<td class="small">' + esc(s.title || s.post || '—') + '</td>'
           + '<td><span class="tag tag-blue">' + esc(LMS.topLevel(s.id)) + '</span></td>'
-          + '<td class="small">' + lstHours(s) + ' h</td>'
+          + (TENANT ? '' : '<td class="small">' + lstHours(s) + ' h</td>')
           + '<td class="small">' + lstCerts(s) + ' 张</td>'
-          + '<td><span class="tag ' + r.c + '">' + esc(r.t) + '</span></td>'
+          + (TENANT ? '' : '<td><span class="tag ' + r.c + '">' + esc(r.t) + '</span></td>')
           + '<td><div class="row" style="gap:6px;justify-content:center">'
           + '<button class="btn btn-sm btn-outline" data-edit="' + esc(s.id) + '">编辑</button>'
           + (canGrant ? '<button class="btn btn-sm btn-outline" data-grant="' + esc(s.id) + '">授权</button>' : '')
           + '<a class="btn btn-sm btn-outline" href="archive.html?id=' + esc(s.id) + '">查看</a>'
           + '</div></td></tr>';
       }).join('')
-    : '<tr><td colspan="8"><div class="ar-empty">没有符合条件的员工</div></td></tr>';
+    : '<tr><td colspan="' + (TENANT ? 6 : 8) + '"><div class="ar-empty">没有符合条件的员工</div></td></tr>';
   App.pageBar('lstPager', lstPage, rows.length, renderList);
 }
 
@@ -691,7 +714,7 @@ function nextStaffId() {
    - 身份证号联动性别（第17位奇男偶女）+ 出生日期（7-14 位）+ 年龄
    - 岗位=安检岗时按 secHire 自动算工龄（每年 +1，非整数年数取整）
    - 荣誉 / 工作简历支持多条录入（弹窗内列表编辑器）
-   - 批量导入：CSV 按中文表头匹配，列顺序任意，同名跳过，缺姓名失败
+   - 批量导入：Excel 按中文表头匹配，列顺序任意，同名跳过，缺姓名失败
    荣誉 / 简历两条多条字段 CSV 单行表达复杂，导入暂只支持基础字段，
    导入后管理员在档案详情里补录 */
 
@@ -1035,7 +1058,7 @@ function staffTplData() {
   ]];
 }
 
-/* ---------- CSV 解析（支持引号内逗号 / 双引号转义 / BOM）---------- */
+/* ---------- 以下是早期手写 CSV 解析，导入已改走 App.readTable（Excel / CSV 通吃），保留备用 ---------- */
 function parseCSV(text) {
   if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
   const rows = []; let row = []; let cur = ''; let inQ = false;
@@ -1062,9 +1085,7 @@ function parseCSV(text) {
 function doStaffImport(api) {
   const fobj = api._file;
   if (!fobj) { App.toast('请先选择文件'); return; }
-  const reader = new FileReader();
-  reader.onload = function (ev) {
-    const rows = parseCSV(String(ev.target.result || ''));
+  App.readTable(fobj, function (rows) {
     if (rows.length < 2) { App.toast('文件无有效内容（少于 2 行）'); return; }
     const head = rows[0].map(x => String(x || '').trim());
     const idx = n => head.indexOf(n);
@@ -1126,8 +1147,7 @@ function doStaffImport(api) {
       (fail ? '，失败 ' + fail + ' 行（姓名缺失）' : '');
     App.toast('导入完成：新增 ' + added + ' 人' + tail);
     renderList();
-  };
-  reader.readAsText(fobj);
+  });
 }
 
 function openImportStaff() {
@@ -1136,12 +1156,12 @@ function openImportStaff() {
     sections: [
       { t: 'html', html: '<div class="sheet-sec"><h4>导入模板</h4>' +
         '<div class="small muted">按模板字段填写后导入；「姓名」必填且不能与现有人员同名，编号由系统自动分配。荣誉 / 简历请在档案详情里补录。</div>' +
-        '<button class="btn btn-sm btn-outline mt8" data-dl-tpl>下载导入模板（CSV）</button></div>' },
+        '<button class="btn btn-sm btn-outline mt8" data-dl-tpl>下载导入模板（Excel）</button></div>' },
       { t: 'html', html: '<div class="sheet-sec"><h4>导入文件</h4>' +
         '<label class="file-drop">' +
-        '<input type="file" data-staff-file accept=".csv">' +
+        '<input type="file" data-staff-file accept=".xlsx,.xls">' +
         '<span class="btn btn-sm btn-outline fd-btn">选择文件</span>' +
-        '<span class="fd-txt" data-fname>未选择文件 · 仅支持 CSV（UTF-8 / 含 BOM 可被 Excel 打开）</span>' +
+        '<span class="fd-txt" data-fname>未选择文件 · 支持 .xlsx / .xls</span>' +
         '</label></div>' }
     ],
     actions: [
@@ -1158,7 +1178,7 @@ function openImportStaff() {
     inp.addEventListener('change', function () {
       const txt = inp.closest('.file-drop').querySelector('[data-fname]');
       const f = inp.files[0];
-      txt.textContent = f ? f.name + ' · ' + Math.round(f.size / 1024) + ' KB' : '未选择文件 · 仅支持 CSV（UTF-8 / 含 BOM 可被 Excel 打开）';
+      txt.textContent = f ? f.name + ' · ' + Math.round(f.size / 1024) + ' KB' : '未选择文件 · 支持 .xlsx / .xls';
       txt.classList.toggle('on', !!f);
       api._file = f;
     });

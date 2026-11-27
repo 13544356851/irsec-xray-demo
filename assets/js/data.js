@@ -74,36 +74,38 @@ const DB = {
                  弹药(xrc-17)、无违禁品(xrc-06/09/13/14/15/19/20)。
      正确答案由 opts[ans] 决定，nm 仅用于列表显示，故同名前缀可区分是第几张图。 */
   { nm: '火种识别 · 01', caseId: 'xrc-01', view: 'front', mode: 'color', cat1: '违禁品图库', cat: '可燃物质及装置', cat3: '打火机',
-    opts: ['打火机', '管制刀具', '弹药', '喷雾罐'], ans: 0 },
+    pos: [2, 0], opts: ['打火机', '管制刀具', '弹药', '喷雾罐'], ans: 0 },
   { nm: '火种识别 · 02', caseId: 'xrc-03', view: 'mirror', mode: 'color', cat1: '违禁品图库', cat: '可燃物质及装置', cat3: '打火机',
-    opts: ['喷雾罐', '打火机', '充电宝', '管制刀具'], ans: 1 },
+    pos: [0, 1], opts: ['喷雾罐', '打火机', '充电宝', '管制刀具'], ans: 1 },
   { nm: '火种识别 · 03', caseId: 'xrc-05', view: 'front', mode: 'gray', cat1: '违禁品图库', cat: '可燃物质及装置', cat3: '打火机',
-    opts: ['弹药', '喷雾罐', '打火机', '充电宝'], ans: 2 },
+    pos: [0, 1], opts: ['弹药', '喷雾罐', '打火机', '充电宝'], ans: 2 },
   { nm: '火种识别 · 04', caseId: 'xrc-08', view: 'top', mode: 'color', cat1: '违禁品图库', cat: '可燃物质及装置', cat3: '打火机',
-    opts: ['管制刀具', '充电宝', '喷雾罐', '打火机'], ans: 3 },
+    pos: [1, 1], opts: ['管制刀具', '充电宝', '喷雾罐', '打火机'], ans: 3 },
   { nm: '火种识别 · 05', caseId: 'xrc-11', view: 'front', mode: 'enhance', cat1: '违禁品图库', cat: '可燃物质及装置', cat3: '打火机',
-    opts: ['打火机', '弹药', '未发现危险物品', '管制刀具'], ans: 0 },
+    pos: [1, 1], opts: ['打火机', '弹药', '未发现危险物品', '管制刀具'], ans: 0 },
   { nm: '锐器识别 · 01', caseId: 'xrc-16', view: 'front', mode: 'color', cat1: '违禁品图库', cat: '刀具', cat3: '匕首',
-    opts: ['管制刀具', '打火机', '充电宝', '喷雾罐'], ans: 0 },
+    pos: [2, 1], opts: ['管制刀具', '打火机', '充电宝', '喷雾罐'], ans: 0 },
   { nm: '锐器识别 · 02', caseId: 'xrc-18', view: 'mirror', mode: 'color', cat1: '违禁品图库', cat: '刀具', cat3: '匕首',
-    opts: ['打火机', '管制刀具', '弹药', '未发现危险物品'], ans: 1 },
+    pos: [1, 0], opts: ['打火机', '管制刀具', '弹药', '未发现危险物品'], ans: 1 },
   { nm: '锐器识别 · 03', caseId: 'xrc-16', view: 'side', mode: 'enhance', cat1: '违禁品图库', cat: '刀具', cat3: '匕首',
-    opts: ['喷雾罐', '弹药', '管制刀具', '打火机'], ans: 2 },
+    pos: [2, 1], opts: ['喷雾罐', '弹药', '管制刀具', '打火机'], ans: 2 },
   { nm: '弹药识别 · 01', caseId: 'xrc-17', view: 'front', mode: 'color', cat1: '违禁品图库', cat: '武器枪支&警用器材', cat3: '弹药',
-    opts: ['弹药', '管制刀具', '打火机', '未发现危险物品'], ans: 0 },
+    pos: [1, 1], opts: ['弹药', '管制刀具', '打火机', '未发现危险物品'], ans: 0 },
   { nm: '弹药识别 · 02', caseId: 'xrc-17', view: 'mirror', mode: 'enhance', cat1: '违禁品图库', cat: '武器枪支&警用器材', cat3: '弹药',
-    opts: ['打火机', '弹药', '喷雾罐', '管制刀具'], ans: 1 },
+    pos: [1, 1], opts: ['打火机', '弹药', '喷雾罐', '管制刀具'], ans: 1 },
   { nm: '安全件 · 01', caseId: 'xrc-06', view: 'front', mode: 'color', cat1: '日常用品图库', cat: '办公/日常用品', cat3: '钥匙',
-    opts: ['未发现危险物品', '打火机', '管制刀具', '弹药'], ans: 0 },
+    pos: null, opts: ['未发现危险物品', '打火机', '管制刀具', '弹药'], ans: 0 },
   { nm: '安全件 · 02', caseId: 'xrc-09', view: 'top', mode: 'color', cat1: '日常用品图库', cat: '办公/日常用品', cat3: '钥匙',
-    opts: ['管制刀具', '未发现危险物品', '弹药', '打火机'], ans: 1 },
+    pos: null, opts: ['管制刀具', '未发现危险物品', '弹药', '打火机'], ans: 1 },
   { nm: '安全件 · 03', caseId: 'xrc-14', view: 'front', mode: 'gray', cat1: '日常用品图库', cat: '办公/日常用品', cat3: '钥匙',
-    opts: ['弹药', '打火机', '未发现危险物品', '喷雾罐'], ans: 2 },
+    pos: null, opts: ['弹药', '打火机', '未发现危险物品', '喷雾罐'], ans: 2 },
   { nm: '安全件 · 04', caseId: 'xrc-19', view: 'front', mode: 'organic-off', cat1: '日常用品图库', cat: '办公/日常用品', cat3: '钥匙',
-    opts: ['打火机', '喷雾罐', '充电宝', '未发现危险物品'], ans: 3 }
+    pos: null, opts: ['打火机', '喷雾罐', '充电宝', '未发现危险物品'], ans: 3 }
 ],
 
   gameCfg: {
+    /* 错题本规则（裁判设定）：off=默认不加入只归类记录 / now=立即 / afterExam=考完 / days=N 天后（1-30） */
+    wrongRule: { mode: 'off', days: 7 },
     /* 成长主线 */
     /* 成长体系：exchange 为「多少积分 = 1 成长值」；need2~need5 为 2~5 段所需成长值（第 1 段固定 0） */
     growth: { exchange: 100, need2: 10, need3: 30, need4: 70, need5: 120 },
@@ -121,8 +123,16 @@ const DB = {
       mode: 'time', moveLimit: 30, targetScore: 1000,
       star1: 300, star2: 800, star3: 1500, enableStars: true },
     /* 技能擂台赛：AI 守擂者难度 = base + 连胜×step，上限 max */
-    arena: { rounds: 10, time: 15, correct: 100, wrong: -30, timeout: -30,
+    /* 识图对战每页 3 秒（技术要求 2（10）），中间正上方红色数字倒计时 */
+    /* 题库排列顺序（技术要求 2（8））：fixed=固定顺序 / type=同题型打乱（默认） / cross=跨题型打乱 */
+    /* 图像对战模式（技术要求 2（8））：mode=page 翻页模式 / sim 仿真模式（传送带滚动出图）
+       belt=传送带速度（0.2 / 0.4 米每秒） / posType=posType 指明位置及类型 / pos 仅指明位置 */
+    arena: { rounds: 10, time: 3, order: 'type', mode: 'page', belt: 0.2, posType: 'posType',
+      correct: 100, wrong: -30, timeout: -30,
       aiBase: .65, aiStep: .03, aiMax: .90, winPts: 100, joinPts: 20, joinRatio: .7 },
+    /* 理论知识对决（技术要求 2（8）理论）：抽相同试卷（先单选、后多选、再判断），限时到自动交卷，
+       胜负正确率优先，正确率一致比「实际用时 + 错题数 × 10 秒」 */
+    theory: { count: 10, time: 600 },
     /* 技能团队赛：先锋赛局 → 主将对决 */
     team: { size: 5, time: 15, vanQ: 2, vanScore: 100, aceQ: 3, aceScore: 200, wrong: -30 },
     /* 排位赛 */
@@ -329,10 +339,10 @@ const DB = {
       { n: '陈子昂', p: '特勤分队', sx: '男', idc: '440304199301095510', tel: '15823456790', h: '29.5', g: 88.7, s: '正常', c: 'tag-green' }
     ],
     reports: [
-      { n: '2026 年 9 月培训台账（含明细）', t: '自动生成', f: 'CSV', d: '2026-10-01', s: '已生成' },
-      { n: '2026 年三季度持证情况报告', t: '自动生成', f: 'CSV', d: '2026-10-01', s: '已生成' },
-      { n: '月度考核成绩分析报告', t: 'AI 生成', f: 'CSV', d: '2026-10-02', s: '已生成' },
-      { n: '年度学时汇总表', t: '自定义模板', f: 'CSV', d: '2026-09-30', s: '待生成' }
+      { n: '2026 年 9 月培训台账（含明细）', t: '自动生成', f: 'Excel', d: '2026-10-01', s: '已生成' },
+      { n: '2026 年三季度持证情况报告', t: '自动生成', f: 'Excel', d: '2026-10-01', s: '已生成' },
+      { n: '月度考核成绩分析报告', t: 'AI 生成', f: 'Excel', d: '2026-10-02', s: '已生成' },
+      { n: '年度学时汇总表', t: '自定义模板', f: 'Excel', d: '2026-09-30', s: '待生成' }
     ],
     /* 今日打卡（单位管理员的「打卡管理」页签用） */
     clockIn: { total: 52, done: 48, leave: 1, miss: 3, rate: 92 },
@@ -385,6 +395,7 @@ const DB = {
       { l: '今日在线学习', v: '4,860', d: '峰值并发 9,240', u: true }
     ],
     tenants: [
+      { n: '中国国际货运航空', i: '民航', u: 1268, pack: 'game', s: '正常', c: 'tag-green' },
       { n: '首都机场航空安保有限公司', i: '民航', u: 486, pack: 'std', s: '正常', c: 'tag-green' },
       { n: 'XX 省邮政业安全', i: '邮政', u: 1240, pack: 'std', s: '正常', c: 'tag-green' },
       { n: 'XX 市中级人民法院', i: '法院', u: 210, pack: 'base', s: '正常', c: 'tag-green' },

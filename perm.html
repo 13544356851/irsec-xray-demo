@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>权限管理 · 单位管理舱</title>
-<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.515">
 <style>
   /* 功能权限：树形勾选。一级是功能分组，二级缩进，勾父节点连带全选子项 */
   .ptree { padding-right: 4px; }
@@ -68,8 +68,8 @@
   </div>
 </div>
 
-<script src="assets/js/data.js?v=20261014.476"></script>
-<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.515"></script>
+<script src="assets/js/app.js?v=20261014.515"></script>
 <script>
 App.mount({ active: 'perm', title: '权限管理', });
 
@@ -116,6 +116,16 @@ const PERM_DEFS = [
   ] }
 ];
 
+/* 租户视角（.512）：功能清单只保留游戏板块与系统管理相关的项，
+   抽屉里不再出现考核中心 / 试卷库 / 证书签发这类租户没有的模块 */
+const TENANT = App.getRole() === 'caca';
+const PERM_DEFS_TENANT_KEEP = ['contest', 'train.manage', 'lib.manage', 'ques.view', 'ques.edit',
+  'org.manage', 'org.perm', 'message', 'profile'];
+if (TENANT) for (let i = PERM_DEFS.length - 1; i >= 0; i--) {
+  PERM_DEFS[i].items = PERM_DEFS[i].items.filter(it => PERM_DEFS_TENANT_KEEP.indexOf(it[0]) >= 0);
+  if (!PERM_DEFS[i].items.length) PERM_DEFS.splice(i, 1);
+}
+
 /* ---------- 角色数据 ----------
    内置 4 个角色是系统运行的前提（菜单、权限判断都按编码取），不可删除；
    自定义角色存 demo_roles，功能权限存 demo_perm[编码]，与 App.can 共用同一份 */
@@ -125,6 +135,11 @@ const BUILTIN = [
   { code: 'org', n: '单位管理员', d: '单位人事与培训主管，负责本单位培训全流程与台账', at: '2024-05-06 09:14' },
   { code: 'admin', n: '超级管理员', d: '平台运营与系统运维，拥有全部功能权限', at: '2024-01-08 08:30' }
 ].map(r => Object.assign({ builtin: true }, r));
+
+/* 租户视角：内置角色只留「租户管理员」，列表与授权下拉里
+   不再出现 学员 / 教员 / 单位管理员 / 超级管理员 这类平台侧数据 */
+if (TENANT) BUILTIN.splice(0, BUILTIN.length,
+  { code: 'caca', n: '租户管理员', d: '租户游戏板块管理员，管理玩法参数、题目来源库与员工档案', at: '2026-09-01 09:00' });
 
 const K_ROLES = 'demo_roles';
 function customRoles() { try { return JSON.parse(localStorage.getItem(K_ROLES) || '[]'); } catch (e) { return []; } }
@@ -146,6 +161,7 @@ let Q = { kw: '', type: '' };
 function filtered() {
   const kw = Q.kw.trim().toLowerCase();
   return allRoles().filter(r => {
+    if (TENANT && r.builtin && r.code !== 'caca') return false;
     if (Q.type === 'builtin' && !r.builtin) return false;
     if (Q.type === 'custom' && r.builtin) return false;
     if (!kw) return true;

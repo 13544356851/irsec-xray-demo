@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>系统公告 · 单位管理舱</title>
-<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.515">
 </head>
 <body>
 <div class="app">
@@ -47,8 +47,8 @@
 </div>
 </div>
 
-<script src="assets/js/data.js?v=20261014.476"></script>
-<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.515"></script>
+<script src="assets/js/app.js?v=20261014.515"></script>
 <script>
 App.mount({ active: 'notice', title: '系统公告', });
 
@@ -64,6 +64,15 @@ if (!CAN_CFG) {
 const K_BULLETIN = 'demo_bulletins';
 function myBulletins() {
   try { return JSON.parse(localStorage.getItem(K_BULLETIN) || '[]'); } catch (e) { return []; }
+}
+/* 租户视角（.512）：平台公告只保留面向全部用户的，
+   再补两条租户自己的演示公告 —— 不出现「首都机场安检站」这类别家单位的定向通知 */
+const TENANT = App.getRole() === 'caca';
+if (TENANT) {
+  DB.sys.notices = DB.sys.notices.filter(n => n.r === '全部用户').concat([
+    { t: '中国国际货运航空 · 游戏板块上线公告', s: '已发布', r: '全部用户', d: '11-01 09:00', ty: '系统公告' },
+    { t: '图像题库更新：新增火种 / 充电宝判读题 60 道', s: '已发布', r: '全部用户', d: '11-05 14:00', ty: '活动通知' }
+  ]);
 }
 const BULLETINS = myBulletins().concat(DB.sys.notices.map(n => ({
   t: n.t, r: n.r, d: n.d, s: n.s, files: []

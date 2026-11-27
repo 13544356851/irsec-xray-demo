@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>日志管理 · 单位管理舱</title>
-<link rel="stylesheet" href="assets/css/main.css?v=20261014.476">
+<link rel="stylesheet" href="assets/css/main.css?v=20261014.515">
 <style>
   .lv-风险 { color:#b91c1c; font-weight:700; }
   .lv-敏感 { color:#b45309; font-weight:700; }
@@ -58,12 +58,32 @@
 </div>
 </div>
 
-<script src="assets/js/data.js?v=20261014.476"></script>
-<script src="assets/js/app.js?v=20261014.476"></script>
+<script src="assets/js/data.js?v=20261014.515"></script>
+<script src="assets/js/app.js?v=20261014.515"></script>
 <script>
 App.mount({ active: 'audit', title: '日志管理', });
 
 const optPage = { page: 1, size: 10 }, loginPage = { page: 1, size: 10 };
+
+/* 租户视角（.512）：日志演示数据换成租户自己的 ——
+   操作人是租户员工，动作是玩法参数 / 题库 / 员工档案这类租户侧操作 */
+const TENANT = App.getRole() === 'caca';
+if (TENANT) {
+  DB.sys.optLogs = [
+    { t: '11-11 15:42', u: '王芳', a: '发布图像题 40 道（火种 / 充电宝）', ip: '10.66.1.18', l: '普通' },
+    { t: '11-11 10:08', u: '陈静', a: '新增员工档案 8 人（货检一部）', ip: '10.66.1.22', l: '普通' },
+    { t: '11-10 17:31', u: '刘伟', a: '调整擂台赛回合数 6 → 8', ip: '10.66.1.31', l: '普通' },
+    { t: '11-10 09:26', u: '孙悦', a: '导出登录日志（10 月）', ip: '10.66.1.35', l: '敏感' },
+    { t: '11-09 20:14', u: '钱峰', a: '修改消消乐第 3 关限时 90 → 75 秒', ip: '10.66.1.19', l: '普通' },
+    { t: '11-09 08:03', u: '未知账户', a: '连续 5 次口令错误，账号临时锁定', ip: '203.0.113.9', l: '风险' }
+  ];
+  DB.sys.loginLogs = [
+    { u: '王芳', d: '11-11 08:31', dev: 'PC · Chrome', loc: '上海 · 货运航安大厦', st: '成功' },
+    { u: '陈静', d: '11-11 08:12', dev: '微信小程序', loc: '上海 · 浦东机场货运区', st: '成功' },
+    { u: '刘伟', d: '11-10 19:44', dev: 'PC · Edge', loc: '上海 · 货运航安大厦', st: '成功' },
+    { u: '孙悦', d: '11-10 08:57', dev: 'PC · Chrome', loc: '北京 · 驻场办公室', st: '成功（二次验证）' }
+  ];
+}
 
 function renderLog() {
   const lv = document.getElementById('logLv').value;

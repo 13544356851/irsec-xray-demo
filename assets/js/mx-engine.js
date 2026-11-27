@@ -29,8 +29,10 @@
     : MODE === 'target' ? '目标 ' + TARGET + ' 分'
       : '限时 ' + TIME + ' 秒';
 
-  /* 六个违禁品类 × 三种视觉（不同元素 / 不同视角） */
-  const CATS = [
+  /* 违禁品品类 × 视觉（不同元素 / 不同视角）。
+     默认六类供主站玩法使用；租户关卡制（g-hall.html）按《安检游戏开发技术要求》
+     用 setCats() 换成十类违禁品关卡池，元素仍然取自平台图库（XRay.build 现场渲染）。 */
+  let CATS = [
     { nm: '爆炸物品', v: [['explosive', 'front'], ['explosive', 'top'], ['explosive', 'side']] },
     { nm: '枪支弹药', v: [['gun', 'front'], ['gun', 'top'], ['ammo', 'front']] },
     { nm: '管制刀具', v: [['knife', 'front'], ['knife', 'top'], ['knife', 'side']] },
@@ -38,6 +40,25 @@
     { nm: '火　种', v: [['lighter', 'front'], ['lighter', 'top'], ['lighter', 'side']] },
     { nm: '危险物品', v: [['bottle', 'front'], ['aerosol', 'front'], ['battery', 'front']] }
   ];
+  const CATS_DEF = [
+    { nm: '爆炸物品', v: [['explosive', 'front'], ['explosive', 'top'], ['explosive', 'side']] },
+    { nm: '枪支弹药', v: [['gun', 'front'], ['gun', 'top'], ['ammo', 'front']] },
+    { nm: '管制刀具', v: [['knife', 'front'], ['knife', 'top'], ['knife', 'side']] },
+    { nm: '锐器工具', v: [['tool', 'front'], ['tool', 'top'], ['tool', 'side']] },
+    { nm: '火　种', v: [['lighter', 'front'], ['lighter', 'top'], ['lighter', 'side']] },
+    { nm: '危险物品', v: [['bottle', 'front'], ['aerosol', 'front'], ['battery', 'front']] }
+  ];
+  /* 关卡切换：传品类子集（至少 3 类才能铺出可消棋盘）或 'default' 恢复平台默认；清掉图像缓存 */
+  function setCats(list) {
+    if (list === 'default') list = CATS_DEF;
+    if (Array.isArray(list) && list.length >= 3) {
+      /* 就地替换而不是换引用：MX.CATS 是加载时导出的同一数组，
+         换引用会让页面侧（准备页类别、格子类别名）还看着旧品类池 */
+      CATS.length = 0;
+      list.forEach(function (x) { CATS.push(x); });
+      Object.keys(PIC).forEach(function (k) { delete PIC[k]; });
+    }
+  }
 
   /* 18 种图预渲染缓存：棋盘每变一次要重绘 36 格，不缓存会明显卡 */
   const PIC = {};
@@ -64,7 +85,8 @@
         if (r >= 2 && b[r - 1][c].cat === b[r - 2][c].cat) ex.push(b[r - 1][c].cat);
         let cat;
         do { cat = (Math.random() * CATS.length) | 0; } while (ex.indexOf(cat) >= 0);
-        b[r].push({ id: id++, cat: cat, s: (Math.random() * 3) | 0, row: r, col: c });
+        /* 视角数按当前品类池的 v 长度取，租户关卡里有的品类只有 2 个视角 */
+        b[r].push({ id: id++, cat: cat, s: (Math.random() * CATS[cat].v.length) | 0, row: r, col: c });
       }
     }
     /* 兜底：小棋盘（如 6×3）配多类别极易生成「一步都走不了」的死局，这里重排到有解为止 */
@@ -159,9 +181,10 @@
     });
     for (let c = 0; c < C; c++) for (let r = 0; r < R; r++) {
       if (!nb[r][c]) {
+        const nc = (Math.random() * CATS.length) | 0;
         nb[r][c] = {
-          id: nid.v++, cat: (Math.random() * CATS.length) | 0,
-          s: (Math.random() * 3) | 0, row: r, col: c, isNew: 1
+          id: nid.v++, cat: nc,
+          s: (Math.random() * CATS[nc].v.length) | 0, row: r, col: c, isNew: 1
         };
       }
     }
@@ -174,7 +197,7 @@
   function multiplier(chain) { return chain <= 1 ? 1 : (CHAIN_BASE + (chain - 2) * CHAIN_STEP); }
 
   global.MX = {
-    GC: GC, CATS: CATS,
+    GC: GC, CATS: CATS, setCats: setCats,
     R: R, C: C, TIME: TIME, BASE: BASE, MODE: MODE, MODE_LABEL: MODE_LABEL,
     MOVE_LIMIT: MOVE_LIMIT, TARGET: TARGET, CHAIN_BASE: CHAIN_BASE, CHAIN_STEP: CHAIN_STEP,
     pic: pic, newBoard: newBoard, find: find, trySwap: trySwap, moves: movesOf,
